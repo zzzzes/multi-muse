@@ -4,15 +4,16 @@
 
 ## 项目定位
 
-Agent-Me 是基于 Tauri 2 + 原生 TypeScript/Vite 的跨平台（macOS / Windows / Android / iOS）多 AI 账号隔离工作台：每个账号独立 WebView profile，叠加原生协议直连（Muse / Hark / Cue / 小豆 / Dot）、多智能体群聊、代理池（Mihomo 主 + Xray 辅）、零知识同步、内置浏览器 + Chrome MV3 扩展、IM 渠道与定时任务。
+multi-muse 是基于 Tauri 2 + 原生 TypeScript/Vite 的跨平台（macOS / Windows / Android / iOS）多 AI 账号隔离工作台：每个账号独立 WebView profile，叠加原生协议直连（Muse / Hark / Cue / 小豆 / Dot）、多智能体群聊、代理池（Mihomo 主 + Xray 辅）、零知识同步、内置浏览器 + Chrome MV3 扩展、IM 渠道、定时任务与原创 Y2K 四套多极性皮肤体系。
 
-安装名称为 **AgentMe**，identifier 为 `com.yangxule1707.accountmanager`，版本以 `package.json` 为准（当前 0.8.24，Apache-2.0）。完整架构见 [`docs/architecture.md`](docs/architecture.md)。
+桌面安装包 identifier 保留为 `com.yangxule1707.accountmanager`（保障历史数据目录与构建兼容），面向用户界面与品牌标识统一为 **multi-muse**，版本以 `package.json` 为准（当前 0.9.0，Apache-2.0）。完整架构见 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 目录地图
 
 | 路径 | 说明 |
 | --- | --- |
-| `src/views/`、`src/utils/` | 前端面板与纯逻辑模块；新功能优先放这里，不要继续膨胀 `main.ts` |
+| `src/views/`、`src/utils/` | 前端面板与纯逻辑模块（含 Y2K 皮肤状态 `y2kSkin.ts`）；新功能优先放这里，不要继续膨胀 `main.ts` |
+| `src/styles/y2k-theme.css` | 原创 Y2K 多皮肤样式层（`data-skin` × `data-theme`，纯 CSS 零外链，严守 6 条原生 WebView 几何红线） |
 | `src/main.ts` | 约 1.99 万行的前端巨石：UI 状态、事件订阅、`callCommand`、`render`、`bootstrap` |
 | `src/locales/en.ts` | 英文映射，中文原文即 key |
 | `src-tauri/src/lib.rs` | 应用装配与全部 `#[tauri::command]`、`generate_handler![]` |
@@ -69,7 +70,7 @@ node scripts/version.mjs --check --release  # 发版前额外校验 latest.json 
 - **代理内核**：`singbox_sidecar/`（实为 Mihomo/Xray）、`proxy_bridge.rs` 的配置/端口/测速/路由粘性；排错顺序见 README 对应小节。
 - **同步加密格式**：`sync_bundle.rs` 的 PBKDF2 + AES-GCM 信封与 `SYNC_BUNDLE_VERSION=1`，改动会破坏多端互操作。
 - **Cookie 保险库与本地安全边界**：`cookie_vault.rs`、`browser_bridge.rs`（仅 127.0.0.1 + Bearer token）；不要把 token/密钥写日志或文档。
-- **窗口与 WebView 生命周期**：Windows WebView2 子窗口/z-order/导航竞态、macOS WKWebView、移动端原生插件差异大，非目标平台只保证可编译。
+- **窗口与 WebView 生命周期与 6 条几何红线**：Windows WebView2 子窗口/z-order/导航竞态、macOS WKWebView、移动端原生插件差异大，非目标平台只保证可编译。修改 `src/styles/y2k-theme.css` 或基础样式时不得破坏 6 条几何红线：`.wx-sidebar-edge-dock` 固定 `18px`、`.wx-stage-header` 固定 `52px` 且无上边距、`.wx-webview-mount-hole` 保持透明、`.wx-detail-drawer` 固定 `258px`、`#bb-split-resizer` 固定 `8px`、`.wx-rail.is-collapsed` / `.wx-middle-col.is-collapsed` 必须归零左右边框宽以匹配 `getDesktopLeftPaneWidth()` 公式，且不得改动 macOS/Windows/移动端安全区变量。
 
 ## 手动测试前
 
