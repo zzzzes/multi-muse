@@ -5,25 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="multi-muse 是面向多 AI 账号隔离、插件化主题体系与安全优先多智能体协同的跨平台工作台。"
+      content="multi-muse 是面向多 AI 账号隔离、Alma 极简工作台、插件化主题体系与安全优先多智能体协同的跨平台工作台。"
     />
-    <meta name="theme-color" content="#f4f5f7" id="theme-color" />
+    <meta name="theme-color" content="#ffffff" id="theme-color" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="multi-muse · 插件化主题多账号 AI 工作台" />
+    <meta property="og:title" content="multi-muse · Alma 极简多账号 AI 工作台" />
     <meta
       property="og:description"
-      content="独立 WebView Profile、Live Deck 低延迟切号、多智能体群聊、双内核代理、端到端加密同步，以及支持本地热重载的插件化主题体系。"
+      content="单统一可折叠侧栏、42px 面包屑顶栏、去气泡编辑风对话流与居中悬浮圆角输入台；独立 WebView Profile、Live Deck 低延迟切号、多智能体群聊、双内核代理、端到端加密同步，以及 4 套内置主题 × 浅 / 深与本地热重载主题插件。"
     />
     <link rel="icon" type="image/png" href="./assets/app-logo.png" />
     <link rel="stylesheet" href="./styles.css" />
-    <title>multi-muse · 插件化主题多账号 AI 工作台</title>
+    <title>multi-muse · Alma 极简多账号 AI 工作台</title>
     <script>
       (function () {
         try {
           var themeId = localStorage.getItem("multi-muse:theme-id");
           var theme = localStorage.getItem("multi-muse:theme");
           if (
-            ["default", "retro-platinum", "retro-instrument"].indexOf(themeId) !== -1
+            ["default", "alma-soft-dark", "retro-platinum", "retro-instrument"].indexOf(themeId) !== -1
           ) {
             document.documentElement.dataset.themeId = themeId;
           }
@@ -43,13 +43,13 @@
           <img class="brand-logo" src="./assets/app-logo.png" width="44" height="44" alt="" />
           <span class="brand-text">
             <strong>multi-muse</strong>
-            <small>PLUGGABLE THEME WORKBENCH</small>
+            <small>ALMA MINIMAL WORKBENCH</small>
           </span>
         </a>
 
         <nav class="site-nav" aria-label="主导航">
           <a href="#workbench">工作台</a>
-          <a href="#themes">官方主题</a>
+          <a href="#themes">内置主题</a>
           <a href="#plugins">插件主题</a>
           <a href="#features">能力</a>
           <a href="#security">安全</a>
@@ -57,9 +57,17 @@
         </nav>
 
         <div class="appearance-panel" aria-label="外观切换">
-          <div class="theme-switcher" role="group" aria-label="官方主题">
+          <div class="theme-switcher" role="group" aria-label="内置主题">
             <button type="button" class="theme-chip" data-theme-option="default" aria-pressed="true">
-              <span class="chip-dot" aria-hidden="true"></span>极简默认
+              <span class="chip-dot" aria-hidden="true"></span>极简石墨
+            </button>
+            <button
+              type="button"
+              class="theme-chip"
+              data-theme-option="alma-soft-dark"
+              aria-pressed="false"
+            >
+              <span class="chip-dot" aria-hidden="true"></span>柔和深灰
             </button>
             <button
               type="button"
@@ -94,15 +102,17 @@
       <div class="ticker" aria-hidden="true">
         <div class="ticker-track">
           <span class="ticker-group">
-            <span>PLUGGABLE THEME SYSTEM</span>
+            <span>ALMA UNIFIED SIDEBAR</span>
             <span>·</span>
-            <span>3 OFFICIAL THEMES × LIGHT / DARK</span>
+            <span>42PX BREADCRUMB TOPBAR</span>
+            <span>·</span>
+            <span>4 BUILT-IN THEMES × LIGHT / DARK</span>
             <span>·</span>
             <span>HOT-RELOAD LOCAL THEME PLUGINS</span>
             <span>·</span>
             <span>--MM-* SEMANTIC TOKENS</span>
             <span>·</span>
-            <span>6 GEOMETRY GUARDRAILS</span>
+            <span>5 GEOMETRY GUARDRAILS</span>
             <span>·</span>
             <span>ISOLATED WEBVIEW PROFILES</span>
             <span>·</span>
@@ -112,15 +122,17 @@
             <span>·</span>
           </span>
           <span class="ticker-group">
-            <span>PLUGGABLE THEME SYSTEM</span>
+            <span>ALMA UNIFIED SIDEBAR</span>
             <span>·</span>
-            <span>3 OFFICIAL THEMES × LIGHT / DARK</span>
+            <span>42PX BREADCRUMB TOPBAR</span>
+            <span>·</span>
+            <span>4 BUILT-IN THEMES × LIGHT / DARK</span>
             <span>·</span>
             <span>HOT-RELOAD LOCAL THEME PLUGINS</span>
             <span>·</span>
             <span>--MM-* SEMANTIC TOKENS</span>
             <span>·</span>
-            <span>6 GEOMETRY GUARDRAILS</span>
+            <span>5 GEOMETRY GUARDRAILS</span>
             <span>·</span>
             <span>ISOLATED WEBVIEW PROFILES</span>
             <span>·</span>
@@ -137,20 +149,23 @@
       <section class="hero wrap" aria-labelledby="hero-title">
         <div class="hero-copy">
           <p class="eyebrow">
-            <span class="led led-pulse" aria-hidden="true"></span>PLUGGABLE THEME MULTI-ACCOUNT WORKBENCH
+            <span class="led led-pulse" aria-hidden="true"></span>ALMA MINIMAL MULTI-ACCOUNT WORKBENCH
           </p>
           <h1 id="hero-title">把多个 AI 账号，<span class="title-accent">收进一扇克制的窗。</span></h1>
           <p class="hero-lead">
             <strong>multi-muse</strong>
-            是为多 AI 账号隔离、插件化主题体系与安全优先多智能体协同而生的跨平台工作台。独立 WebView Profile、Live Deck 低延迟切号、多智能体群聊、双内核代理与端到端加密同步，全部装进同一套可实时换肤、也可热重载本地主题插件的桌面。
+            是为多 AI 账号隔离、插件化主题体系与安全优先多智能体协同而生的跨平台工作台。桌面端采用
+            Alma 极简工作台布局：单统一可折叠侧栏、42px
+            面包屑顶栏、去气泡编辑风对话流与居中悬浮圆角输入台；独立 WebView Profile、Live Deck
+            低延迟切号、多智能体群聊、双内核代理与端到端加密同步，全部装进同一扇可实时换肤、也可热重载本地主题插件的窗。
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#download">获取 multi-muse</a>
             <a class="btn btn-secondary" href="https://github.com/zzzzes/multi-muse">查看源码</a>
           </div>
           <ul class="hero-specs" aria-label="产品特性摘要">
-            <li><strong>3</strong><span>套官方主题</span></li>
-            <li><strong>2</strong><span>种明暗极性</span></li>
+            <li><strong>4</strong><span>套内置主题</span></li>
+            <li><strong>8</strong><span>种主题 × 极性模式</span></li>
             <li><strong>2</strong><span>代理内核</span></li>
             <li><strong>0</strong><span>外部资源依赖</span></li>
           </ul>
@@ -160,13 +175,13 @@
         <figure
           class="demo-window window"
           id="workbench"
-          aria-label="multi-muse 桌面工作台演示：三栏账号、对话与额度面板"
+          aria-label="multi-muse Alma 极简工作台演示：单统一可折叠侧栏、42px 面包屑顶栏、去气泡编辑风对话流与居中悬浮圆角输入台"
         >
           <div class="window-titlebar">
             <div class="titlebar-left">
               <img src="./assets/app-logo.png" width="22" height="22" alt="" />
-              <span class="titlebar-title">multi-muse — 多账号工作台</span>
-              <span class="titlebar-badge" id="demo-theme-label">极简默认 · 浅色</span>
+              <span class="titlebar-title">multi-muse — Alma 工作台</span>
+              <span class="titlebar-badge" id="demo-theme-label">Alma 极简石墨 · 浅色</span>
             </div>
             <div class="window-controls" aria-hidden="true">
               <span class="win-btn">_</span>
@@ -175,189 +190,273 @@
             </div>
           </div>
 
-          <div class="window-menubar" aria-hidden="true">
-            <span>文件</span>
-            <span>编辑</span>
-            <span>视图</span>
-            <span>账号</span>
-            <span>协同</span>
-            <span>同步</span>
-            <span>帮助</span>
-            <span class="menubar-spacer"></span>
-            <span class="menubar-status"><span class="led led-small"></span>Live Deck 6/6</span>
-          </div>
-
-          <div class="demo-body">
-            <aside class="demo-rail" aria-label="演示账号列表">
-              <div class="rail-head">
-                <span class="rail-title">账号轨道</span>
-                <span class="rail-count">4 在线</span>
-              </div>
-
-              <div class="account-card is-active" aria-current="true">
-                <div class="account-top">
-                  <span class="platform-pill pill-muse">Muse</span>
-                  <span class="account-name">主号</span>
-                  <span class="led led-small" aria-hidden="true"></span>
+          <div class="demo-shell alma-shell" id="demo-shell">
+            <aside class="alma-sidebar wx-middle-col" id="demo-sidebar" aria-label="演示统一侧栏">
+              <div class="alma-sb-head">
+                <div class="alma-sb-brand">
+                  <span class="alma-sb-brand-img-wrap">
+                    <img class="alma-sb-brand-img" src="./assets/app-logo.png" width="18" height="18" alt="" />
+                  </span>
+                  <span class="alma-sb-brand-name">multi-muse</span>
                 </div>
-                <div class="account-meta">
-                  <span>剩余 72% · 6 天</span>
-                  <svg class="ring" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
-                    <circle class="ring-track" cx="16" cy="16" r="12.5"></circle>
-                    <circle class="ring-value" cx="16" cy="16" r="12.5" style="--pct: 72"></circle>
-                  </svg>
+                <div class="alma-sb-head-actions">
+                  <button
+                    id="demo-sidebar-collapse"
+                    class="alma-icon-btn"
+                    type="button"
+                    title="收起侧边栏"
+                    aria-label="收起侧边栏"
+                    aria-pressed="false"
+                    aria-controls="demo-sidebar"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+                  </button>
+                  <button class="alma-icon-btn" type="button" title="打开全局命令面板 (Ctrl+K)" aria-label="打开全局命令面板">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
+                  </button>
+                  <button class="alma-icon-btn" type="button" title="快速新建 / 管理" aria-label="快速新建 / 管理">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  </button>
                 </div>
               </div>
 
-              <div class="account-card">
-                <div class="account-top">
-                  <span class="platform-pill pill-hark">Hark</span>
-                  <span class="account-name">备用</span>
-                  <span class="led led-small" aria-hidden="true"></span>
-                </div>
-                <div class="account-meta">
-                  <span>剩余 41% · 12 天</span>
-                  <svg class="ring" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
-                    <circle class="ring-track" cx="16" cy="16" r="12.5"></circle>
-                    <circle class="ring-value" cx="16" cy="16" r="12.5" style="--pct: 41"></circle>
-                  </svg>
+              <div class="alma-sb-modes" role="tablist" aria-label="工作台分区">
+                <button class="alma-sb-mode active" role="tab" aria-selected="true" type="button">
+                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9" y1="4" x2="9" y2="20"/></svg></span>
+                  <span class="alma-sb-mode-label">工作台</span>
+                  <span class="alma-sb-mode-dot unread" data-count="3">3</span>
+                </button>
+                <button class="alma-sb-mode" role="tab" aria-selected="false" type="button">
+                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+                  <span class="alma-sb-mode-label">群聊</span>
+                  <span class="alma-sb-mode-dot unread" data-count="1">1</span>
+                </button>
+                <button class="alma-sb-mode" role="tab" aria-selected="false" type="button">
+                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+                  <span class="alma-sb-mode-label">代理池</span>
+                </button>
+                <button class="alma-sb-mode" role="tab" aria-selected="false" type="button">
+                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
+                  <span class="alma-sb-mode-label">笔记</span>
+                </button>
+              </div>
+
+              <div class="alma-sb-search">
+                <div class="wx-search-box alma-sb-search-box">
+                  <span class="wx-search-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg></span>
+                  <input class="wx-search-input" type="text" placeholder="搜索会话 / 群聊…" autocomplete="off" aria-label="搜索会话或群聊" />
                 </div>
               </div>
 
-              <div class="account-card">
-                <div class="account-top">
-                  <span class="platform-pill pill-cue">Cue</span>
-                  <span class="account-name">设计</span>
-                  <span class="led led-small" aria-hidden="true"></span>
+              <div class="wx-chat-filter-bar alma-provider-strip" role="tablist" aria-label="平台筛选">
+                <button class="wx-chat-filter-pill alma-sb-chip active" role="tab" aria-selected="true" type="button"><span class="alma-sb-chip-label">全部</span></button>
+                <button class="wx-chat-filter-pill alma-sb-chip" role="tab" aria-selected="false" type="button"><span class="alma-sb-chip-label">Muse</span></button>
+                <button class="wx-chat-filter-pill alma-sb-chip" role="tab" aria-selected="false" type="button"><span class="alma-sb-chip-label">Hark</span><i class="wx-filter-dot unread alma-sb-chip-dot" aria-hidden="true"></i></button>
+                <button class="wx-chat-filter-pill alma-sb-chip" role="tab" aria-selected="false" type="button"><span class="alma-sb-chip-label">Cue</span></button>
+                <button class="wx-chat-filter-pill alma-sb-chip alma-sb-picker-btn" type="button" title="平台收纳" aria-label="平台收纳">
+                  <span class="alma-sb-chip-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+                </button>
+              </div>
+
+              <div class="alma-sb-scroll">
+                <div class="alma-sb-row wx-chat-row active" aria-current="true">
+                  <span class="alma-sb-lead">
+                    <span class="alma-sb-ico is-muse">M</span>
+                    <span class="alma-sb-dot online" title="在线"></span>
+                  </span>
+                  <span class="alma-sb-main">
+                    <span class="alma-sb-name">主号</span>
+                    <span class="alma-sb-sub">原生通道 · 剩余 72%</span>
+                  </span>
+                  <span class="alma-sb-tail"><span class="alma-sb-quota" style="--pct: 72">72%</span></span>
                 </div>
-                <div class="account-meta">
-                  <span>剩余 63% · 9 天</span>
-                  <svg class="ring" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
-                    <circle class="ring-track" cx="16" cy="16" r="12.5"></circle>
-                    <circle class="ring-value" cx="16" cy="16" r="12.5" style="--pct: 63"></circle>
-                  </svg>
+
+                <div class="alma-sb-row wx-chat-row">
+                  <span class="alma-sb-lead">
+                    <span class="alma-sb-ico is-group"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+                    <span class="alma-sb-dot online" title="在线"></span>
+                  </span>
+                  <span class="alma-sb-main">
+                    <span class="alma-sb-name">发布评审组</span>
+                    <span class="alma-sb-sub">4 位成员 · 14:02</span>
+                  </span>
+                  <span class="alma-sb-tail"><span class="alma-sb-unread">1</span></span>
+                </div>
+
+                <div class="alma-sb-row wx-chat-row">
+                  <span class="alma-sb-lead">
+                    <span class="alma-sb-ico is-hark">H</span>
+                    <span class="alma-sb-dot online" title="在线"></span>
+                  </span>
+                  <span class="alma-sb-main">
+                    <span class="alma-sb-name">备用</span>
+                    <span class="alma-sb-sub">网页通道 · 剩余 41%</span>
+                  </span>
+                  <span class="alma-sb-tail"><span class="alma-sb-unread">2</span></span>
+                </div>
+
+                <div class="alma-sb-row wx-chat-row">
+                  <span class="alma-sb-lead">
+                    <span class="alma-sb-ico is-cue">C</span>
+                    <span class="alma-sb-dot limited" title="已限额"></span>
+                  </span>
+                  <span class="alma-sb-main">
+                    <span class="alma-sb-name">设计</span>
+                    <span class="alma-sb-sub">原生通道 · 剩余 63%</span>
+                  </span>
+                  <span class="alma-sb-tail"><span class="alma-sb-quota low" style="--pct: 63">63%</span></span>
+                </div>
+
+                <div class="alma-sb-row wx-chat-row">
+                  <span class="alma-sb-lead">
+                    <span class="alma-sb-ico is-dot">D</span>
+                    <span class="alma-sb-dot online" title="在线"></span>
+                  </span>
+                  <span class="alma-sb-main">
+                    <span class="alma-sb-name">研究</span>
+                    <span class="alma-sb-sub">网页通道 · 剩余 88%</span>
+                  </span>
+                  <span class="alma-sb-tail"></span>
+                </div>
+
+                <div class="alma-sb-row wx-chat-row">
+                  <span class="alma-sb-lead">
+                    <span class="alma-sb-ico is-ext"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
+                    <span class="alma-sb-dot unknown" title="本地 CLI 直连"></span>
+                  </span>
+                  <span class="alma-sb-main">
+                    <span class="alma-sb-name">Claude Code</span>
+                    <span class="alma-sb-sub">本地 CLI · 3 分钟前</span>
+                  </span>
+                  <span class="alma-sb-tail"></span>
                 </div>
               </div>
 
-              <div class="account-card">
-                <div class="account-top">
-                  <span class="platform-pill pill-dot">Dot</span>
-                  <span class="account-name">研究</span>
-                  <span class="led led-small led-signal" aria-hidden="true"></span>
+              <div class="alma-sb-footer">
+                <div class="alma-sb-footer-left">
+                  <button class="alma-icon-btn" type="button" title="更多功能" aria-label="更多功能">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                    <i class="alma-more-dot" aria-hidden="true"></i>
+                  </button>
                 </div>
-                <div class="account-meta">
-                  <span>剩余 88% · 18 天</span>
-                  <svg class="ring" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
-                    <circle class="ring-track" cx="16" cy="16" r="12.5"></circle>
-                    <circle class="ring-value" cx="16" cy="16" r="12.5" style="--pct: 88"></circle>
-                  </svg>
+                <div class="alma-sb-footer-right">
+                  <button class="alma-icon-btn" type="button" title="外观主题：浅色（点击切换）" aria-label="外观主题：浅色">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/></svg>
+                  </button>
+                  <button class="alma-icon-btn" type="button" title="设置" aria-label="设置">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+                  </button>
                 </div>
-              </div>
-
-              <span class="rail-add" aria-hidden="true">＋ 新建隔离账号</span>
-              <div class="rail-foot">
-                <span class="led led-small" aria-hidden="true"></span>Cookie 保险库已加密
               </div>
             </aside>
+            <div class="alma-sidebar-resizer" aria-hidden="true"></div>
 
-            <section class="demo-chat" aria-label="演示对话区">
-              <header class="chat-head">
-                <div class="chat-identity">
-                  <span class="chat-title">Muse · 主号</span>
-                  <span class="chat-sub">原生通道 · 独立 Profile</span>
+            <main class="wx-stage" aria-label="演示舞台">
+              <header class="alma-topbar wx-stage-header" aria-label="42px 面包屑顶栏">
+                <div class="alma-topbar-cluster" data-alma-cluster="collapsed" id="demo-stage-cluster" hidden>
+                  <button class="alma-icon-btn" type="button" title="展开侧边栏" aria-label="展开侧边栏" data-demo-expand>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+                  </button>
+                  <button class="alma-icon-btn" type="button" title="打开全局命令面板 (Ctrl+K)" aria-label="打开全局命令面板">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
+                  </button>
+                  <button class="alma-icon-btn" type="button" title="快速新建 / 管理" aria-label="快速新建 / 管理">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  </button>
                 </div>
-                <div class="chat-tabs" aria-hidden="true">
-                  <span class="is-active">单聊</span>
-                  <span>群聊</span>
-                  <span>笔记</span>
-                  <span>浏览器</span>
+                <div class="alma-topbar-crumb">
+                  <span class="wx-hdr-presence online" title="在线"></span>
+                  <nav class="alma-crumb" aria-label="面包屑">
+                    <span class="alma-crumb-root">Muse</span>
+                    <span class="alma-crumb-sep" aria-hidden="true">/</span>
+                    <span class="alma-crumb-leaf">主号</span>
+                  </nav>
+                  <span class="alma-mode-seg">原生</span>
+                  <span class="wx-stage-quota-pill ok">剩余 72% · 6 天</span>
+                </div>
+                <div class="alma-topbar-actions">
+                  <button class="alma-hdr-btn icon-only" type="button" title="内置浏览器" aria-label="内置浏览器">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>
+                  </button>
+                  <button class="alma-hdr-btn icon-only" type="button" title="搜索当前对话" aria-label="搜索当前对话">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
+                  </button>
+                  <button class="alma-hdr-btn icon-only" type="button" title="导出为 Markdown" aria-label="导出为 Markdown">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  </button>
+                  <button class="alma-hdr-btn" type="button">新对话</button>
                 </div>
               </header>
 
-              <div class="paper chat-paper">
-                <div class="message user-message">
-                  <span class="message-author">我 · 14:08</span>
-                  <p>帮我比较一下 Muse 和 Hark 的剩余额度，再把结论写进全局笔记。</p>
-                </div>
-                <div class="message ai-message">
-                  <span class="message-author">
-                    <span class="led led-small" aria-hidden="true"></span>multi-muse 协同回复
-                  </span>
-                  <p>
-                    Muse 剩余 <strong>72%</strong>，Hark 剩余 <strong>41%</strong>。已把对照结论整理成待审批的笔记条目，确认后会通过端到端加密同步到其他设备。
-                  </p>
-                  <div class="message-tags">
-                    <span class="tag tag-signal">笔记审批</span>
-                    <span class="tag">A2A 接力</span>
-                    <span class="tag">SSRF 拦截</span>
+              <div class="alma-chat-flow" aria-label="演示去气泡编辑风对话流">
+                <div class="alma-flow-turn is-user">
+                  <span class="alma-flow-author">我 · 14:08</span>
+                  <div class="alma-flow-body">
+                    <p>帮我比较一下 Muse 和 Hark 的剩余额度，再把结论写进全局笔记。</p>
                   </div>
                 </div>
-                <div class="note-banner">
-                  <span class="note-dot" aria-hidden="true"></span>
-                  <div class="note-copy">
-                    <strong>全局笔记本 · 额度对照结论</strong>
-                    <span>等待审批写入 · 可一键撤销</span>
+                <div class="alma-flow-turn is-ai">
+                  <span class="alma-flow-author"><span class="alma-sb-dot online" aria-hidden="true"></span>Muse · 主号 · 14:08</span>
+                  <div class="alma-flow-body">
+                    <p>
+                      Muse 剩余 <strong>72%</strong>，Hark 剩余 <strong>41%</strong>。已把对照结论整理成待审批的笔记条目，确认后会通过端到端加密同步到其他设备。
+                    </p>
+                    <div class="alma-flow-note">
+                      <span class="alma-note-dot" aria-hidden="true"></span>
+                      <div class="alma-note-copy">
+                        <strong>全局笔记本 · 额度对照结论</strong>
+                        <span>等待审批写入 · 可一键撤销</span>
+                      </div>
+                      <span class="tag tag-signal">批准 / 撤销</span>
+                    </div>
                   </div>
-                  <span class="tag tag-signal">批准 / 撤销</span>
+                </div>
+                <div class="alma-flow-turn is-ai is-streaming">
+                  <span class="alma-flow-author"><span class="alma-sb-dot online" aria-hidden="true"></span>Hark · 备用 · 正在接力</span>
+                  <div class="alma-flow-body">
+                    <p>补充 Hark 侧 12 天后的重置窗口，并与代理池路由粘性一起归档<span class="alma-caret" aria-hidden="true"></span></p>
+                  </div>
                 </div>
               </div>
 
-              <div class="composer" aria-hidden="true">
-                <span class="composer-prompt">›</span>
-                <span class="composer-field">输入指令…</span>
-                <span class="composer-hint">Ctrl + Enter</span>
-                <span class="btn btn-mini">发送</span>
-              </div>
-            </section>
-
-            <aside class="demo-side" aria-label="演示额度与路由面板">
-              <div class="side-panel">
-                <h3>额度表盘</h3>
-                <div class="quota-row"><span>Muse 主号</span><strong>72%</strong></div>
-                <div class="meter"><span style="--value: 72%"></span></div>
-                <div class="quota-row"><span>Hark 备用</span><strong>41%</strong></div>
-                <div class="meter"><span style="--value: 41%"></span></div>
-                <div class="quota-row"><span>Cue 设计</span><strong>63%</strong></div>
-                <div class="meter"><span style="--value: 63%"></span></div>
-              </div>
-
-              <div class="side-panel">
-                <h3>代理路由</h3>
-                <div class="route-row">
-                  <span class="led led-small" aria-hidden="true"></span>Mihomo 主内核<strong>86ms</strong>
+              <div class="alma-composer-wrap">
+                <div class="alma-composer-anchor">
+                  <div class="wx-composer-card alma-composer-card">
+                    <div class="alma-composer-input" role="textbox" aria-readonly="true" aria-label="演示输入台">
+                      <span class="alma-composer-placeholder">继续追问，或输入 / 唤起技能…</span>
+                    </div>
+                    <div class="alma-composer-footer">
+                      <div class="alma-composer-footer-left">
+                        <button class="alma-icon-btn" type="button" title="添加附件" aria-label="添加附件">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                        </button>
+                        <button class="alma-icon-btn" type="button" title="多模态文件互传" aria-label="多模态文件互传">
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                        </button>
+                      </div>
+                      <div class="alma-composer-footer-right">
+                        <span class="alma-composer-kbd-hint">Enter 发送</span>
+                        <button class="alma-send-btn" type="button" title="发送" aria-label="发送">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><line x1="5" y1="12" x2="12" y2="5"/><line x1="19" y1="12" x2="12" y2="5"/></svg>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div class="route-row">
-                  <span class="led led-small led-signal" aria-hidden="true"></span>Xray XHTTP 辅<strong>待命</strong>
-                </div>
-                <p class="side-note">按账号隔离路由 · 统一测速</p>
               </div>
-
-              <div class="side-panel">
-                <h3>同步与安全</h3>
-                <div class="route-row">
-                  <span class="led led-small" aria-hidden="true"></span>零知识同步<strong>已加密</strong>
-                </div>
-                <p class="side-note">PBKDF2 + AES-GCM · SHA-256 MAC</p>
-              </div>
-            </aside>
-          </div>
-
-          <div class="window-statusbar" aria-hidden="true">
-            <span class="status-chip"><span class="led led-small"></span>就绪</span>
-            <span class="status-chip">草稿已持久化</span>
-            <span class="status-chip">诊断已脱敏</span>
-            <span class="status-spacer"></span>
-            <span class="status-clock">LIVE DECK READY</span>
+            </main>
           </div>
         </figure>
       </section>
 
       <section class="section wrap" id="themes" aria-labelledby="themes-title">
         <div class="section-head">
-          <p class="eyebrow">3 OFFICIAL THEMES × LIGHT / DARK</p>
-          <h2 id="themes-title">三套官方主题，克制而真正复古</h2>
+          <p class="eyebrow">4 BUILT-IN THEMES × LIGHT / DARK = 8 MODES</p>
+          <h2 id="themes-title">四套内置主题，从 Alma 石墨到低饱和复古</h2>
           <p>
-            默认主题干净克制，与明暗 AI 网页自然融合；两套内置官方插件示例取材自经典白金与复古仪器的低饱和配色。全部主题由纯 CSS 变量构建，零外部字体、图片或 CDN 依赖；点击右上角或任意主题卡片即可实时换肤。
+            默认主题 <code>default</code> 是无彩色的 Alma 极简石墨，<code>alma-soft-dark</code>
+            是专为中文长文防晕光调校的柔和深灰 + 暖白纸面；两套复古主题作为官方插件示例取材自经典白金与复古仪器的低饱和配色。全部主题由纯
+            CSS 变量构建，零外部字体、图片或 CDN 依赖；点击右上角或任意主题卡片即可实时换肤，浅 / 深极性独立切换。
           </p>
         </div>
 
@@ -366,20 +465,20 @@
             <div class="theme-preview" aria-hidden="true">
               <div
                 class="preview-half preview-light"
-                style="--pv-bg: #f4f5f7; --pv-panel: #ffffff; --pv-title-a: #fbfcfd; --pv-title-b: #eef1f5; --pv-title-ink: #1d232c; --pv-accent: #3b5b7a; --pv-signal: #8a6f52; --pv-ink: #181b20; --pv-line: #dde2e9"
+                style="--pv-bg: #ffffff; --pv-panel: #f4f4f6; --pv-title-a: #ffffff; --pv-title-b: #f4f4f6; --pv-title-ink: #1c1c21; --pv-accent: #45474e; --pv-ink: #1c1c21; --pv-line: #e3e3e8"
               >
                 <span class="preview-label">LIGHT</span>
-                <span class="preview-title">极简默认</span>
+                <span class="preview-title">Alma 极简石墨</span>
                 <span class="preview-line"></span>
                 <span class="preview-line short"></span>
                 <span class="preview-chip"></span>
               </div>
               <div
                 class="preview-half preview-dark"
-                style="--pv-bg: #101216; --pv-panel: #181b20; --pv-title-a: #1b1f25; --pv-title-b: #16191e; --pv-title-ink: #e8ecf2; --pv-accent: #8fb0d2; --pv-signal: #c0a07b; --pv-ink: #e7eaf0; --pv-line: #2a3039"
+                style="--pv-bg: #1a1a1e; --pv-panel: #232327; --pv-title-a: #232327; --pv-title-b: #1a1a1e; --pv-title-ink: #ededf1; --pv-accent: #c6c8ce; --pv-ink: #ededf1; --pv-line: #2e2e35"
               >
                 <span class="preview-label">DARK</span>
-                <span class="preview-title">极简默认</span>
+                <span class="preview-title">Alma 极简石墨</span>
                 <span class="preview-line"></span>
                 <span class="preview-line short"></span>
                 <span class="preview-chip"></span>
@@ -387,17 +486,63 @@
             </div>
             <div class="theme-card-body">
               <div class="theme-card-head">
-                <h3>极简默认</h3>
-                <span class="theme-code">CLEAN DEFAULT</span>
+                <h3>Alma 极简石墨</h3>
+                <span class="theme-code">ALMA GRAPHITE · DEFAULT</span>
               </div>
-              <p>中性灰阶、细腻边框与低饱和板岩蓝强调色，与暗色 / 亮色 AI 网页自然融合，把注意力留给内容本身。</p>
+              <p>无彩色石墨体系：纯白画布、发丝线边框与安静的纯白浮卡选中态；深色为深石墨底配亮石墨强调色，零色偏，把注意力留给内容本身。</p>
               <div class="palette-row" aria-hidden="true">
                 <span class="swatch" style="background: #ffffff"></span>
-                <span class="swatch" style="background: #3b5b7a"></span>
-                <span class="swatch" style="background: #8a6f52"></span>
-                <code>#FFFFFF · #3B5B7A · #8A6F52</code>
+                <span class="swatch" style="background: #f4f4f6"></span>
+                <span class="swatch" style="background: #45474e"></span>
+                <code>#FFFFFF · #F4F4F6 · #45474E</code>
               </div>
               <button type="button" class="btn btn-mini theme-apply" data-theme-option="default" aria-pressed="true">
+                应用主题
+              </button>
+            </div>
+          </article>
+
+          <article class="theme-card" data-theme-card="alma-soft-dark">
+            <div class="theme-preview" aria-hidden="true">
+              <div
+                class="preview-half preview-light"
+                style="--pv-bg: #fcfbf9; --pv-panel: #f3f1ec; --pv-title-a: #ffffff; --pv-title-b: #f3f1ec; --pv-title-ink: #22201d; --pv-accent: #4c4842; --pv-ink: #22201d; --pv-line: #e2dfd7"
+              >
+                <span class="preview-label">LIGHT · WARM PAPER</span>
+                <span class="preview-title">Alma 柔和深灰</span>
+                <span class="preview-line"></span>
+                <span class="preview-line short"></span>
+                <span class="preview-chip"></span>
+              </div>
+              <div
+                class="preview-half preview-dark"
+                style="--pv-bg: #222226; --pv-panel: #2a2a2f; --pv-title-a: #2a2a2f; --pv-title-b: #222226; --pv-title-ink: #e2e2e7; --pv-accent: #c6c8ce; --pv-ink: #e2e2e7; --pv-line: #383840"
+              >
+                <span class="preview-label">DARK · SOFT GRAPHITE</span>
+                <span class="preview-title">Alma 柔和深灰</span>
+                <span class="preview-line"></span>
+                <span class="preview-line short"></span>
+                <span class="preview-chip"></span>
+              </div>
+            </div>
+            <div class="theme-card-body">
+              <div class="theme-card-head">
+                <h3>Alma 柔和深灰</h3>
+                <span class="theme-code">ALMA SOFT DARK</span>
+              </div>
+              <p>专为中文长文阅读防晕光调校：深色为 <code>#222226</code> 柔和深灰纸面而非纯黑，浅色为 <code>#FCFBF9</code> 暖白纸面，长时间阅读与写作不刺眼。</p>
+              <div class="palette-row" aria-hidden="true">
+                <span class="swatch" style="background: #fcfbf9"></span>
+                <span class="swatch" style="background: #f3f1ec"></span>
+                <span class="swatch" style="background: #4c4842"></span>
+                <code>#FCFBF9 · #F3F1EC · #4C4842</code>
+              </div>
+              <button
+                type="button"
+                class="btn btn-mini theme-apply"
+                data-theme-option="alma-soft-dark"
+                aria-pressed="false"
+              >
                 应用主题
               </button>
             </div>
@@ -407,7 +552,7 @@
             <div class="theme-preview" aria-hidden="true">
               <div
                 class="preview-half preview-light"
-                style="--pv-bg: #e6e2d8; --pv-panel: #f4f1e9; --pv-title-a: #d9d5ca; --pv-title-b: #cbc6ba; --pv-title-ink: #24221e; --pv-accent: #3d5970; --pv-signal: #8a6a4b; --pv-ink: #24221e; --pv-line: #c3bdb0"
+                style="--pv-bg: #e4e2dc; --pv-panel: #f4f2ec; --pv-title-a: #e9e7e1; --pv-title-b: #dfdace; --pv-title-ink: #26251f; --pv-accent: #39485e; --pv-ink: #26251f; --pv-line: #b9b4a8"
               >
                 <span class="preview-label">LIGHT</span>
                 <span class="preview-title">经典白金</span>
@@ -417,7 +562,7 @@
               </div>
               <div
                 class="preview-half preview-dark"
-                style="--pv-bg: #1b1a17; --pv-panel: #26241f; --pv-title-a: #302d26; --pv-title-b: #27241e; --pv-title-ink: #efe9dc; --pv-accent: #93b0c4; --pv-signal: #c7a27b; --pv-ink: #ebe5d8; --pv-line: #3c3830"
+                style="--pv-bg: #1a1b1e; --pv-panel: #212226; --pv-title-a: #26272b; --pv-title-b: #1a1b1e; --pv-title-ink: #e8e5dc; --pv-accent: #9cb4d6; --pv-ink: #e8e5dc; --pv-line: #35373d"
               >
                 <span class="preview-label">DARK</span>
                 <span class="preview-title">经典白金</span>
@@ -431,12 +576,12 @@
                 <h3>经典白金</h3>
                 <span class="theme-code">RETRO PLATINUM</span>
               </div>
-              <p>暖灰白金机身、克制细边框与低饱和钢青强调色，保留经典桌面时代的秩序感，却不过度怀旧。</p>
+              <p>Classic Mac OS 9 纸感斜切高光与 NeXTSTEP 暗炭工作站：3px 小圆角、细扫描线顶栏与低饱和钢青强调色，保留经典桌面时代的秩序感。</p>
               <div class="palette-row" aria-hidden="true">
-                <span class="swatch" style="background: #f4f1e9"></span>
-                <span class="swatch" style="background: #3d5970"></span>
-                <span class="swatch" style="background: #8a6a4b"></span>
-                <code>#F4F1E9 · #3D5970 · #8A6A4B</code>
+                <span class="swatch" style="background: #f4f2ec"></span>
+                <span class="swatch" style="background: #39485e"></span>
+                <span class="swatch" style="background: #9cb4d6"></span>
+                <code>#F4F2EC · #39485E · #9CB4D6</code>
               </div>
               <button
                 type="button"
@@ -453,7 +598,7 @@
             <div class="theme-preview" aria-hidden="true">
               <div
                 class="preview-half preview-light"
-                style="--pv-bg: #ded9c9; --pv-panel: #ece8da; --pv-title-a: #c9c3ae; --pv-title-b: #bab39d; --pv-title-ink: #24231b; --pv-accent: #3f5a45; --pv-signal: #9a5b32; --pv-ink: #26251d; --pv-line: #bdb6a0"
+                style="--pv-bg: #e9e3d8; --pv-panel: #f5f0e6; --pv-title-a: #efe9de; --pv-title-b: #e5ded1; --pv-title-ink: #231f1b; --pv-accent: #b85316; --pv-ink: #231f1b; --pv-line: #cfc6b6"
               >
                 <span class="preview-label">LIGHT</span>
                 <span class="preview-title">复古仪器</span>
@@ -463,7 +608,7 @@
               </div>
               <div
                 class="preview-half preview-dark"
-                style="--pv-bg: #14160f; --pv-panel: #1d2017; --pv-title-a: #252a1d; --pv-title-b: #1e2217; --pv-title-ink: #e7e3d1; --pv-accent: #a9bd92; --pv-signal: #c88f5d; --pv-ink: #dfdccb; --pv-line: #343829"
+                style="--pv-bg: #141312; --pv-panel: #1a1816; --pv-title-a: #211e1b; --pv-title-b: #141312; --pv-title-ink: #f0ebe2; --pv-accent: #d97736; --pv-ink: #f0ebe2; --pv-line: #2e2a26"
               >
                 <span class="preview-label">DARK</span>
                 <span class="preview-title">复古仪器</span>
@@ -477,12 +622,12 @@
                 <h3>复古仪器</h3>
                 <span class="theme-code">RETRO INSTRUMENT</span>
               </div>
-              <p>旧仪器面板的橄榄灰、刻度感细线与氧化铜色信号点，像一台低噪声的模拟仪表，安静而精确。</p>
+              <p>Braun 工业仪器面板与温润陶土图纸：24px 仪表网格背景、暖琥珀指示色与等宽数字额度读数，像一台低噪声的模拟仪表，安静而精确。</p>
               <div class="palette-row" aria-hidden="true">
-                <span class="swatch" style="background: #ece8da"></span>
-                <span class="swatch" style="background: #3f5a45"></span>
-                <span class="swatch" style="background: #9a5b32"></span>
-                <code>#ECE8DA · #3F5A45 · #9A5B32</code>
+                <span class="swatch" style="background: #f5f0e6"></span>
+                <span class="swatch" style="background: #b85316"></span>
+                <span class="swatch" style="background: #d97736"></span>
+                <code>#F5F0E6 · #B85316 · #D97736</code>
               </div>
               <button
                 type="button"
@@ -502,7 +647,7 @@
           <p class="eyebrow">PLUGGABLE THEME SYSTEM</p>
           <h2 id="plugins-title">本地主题插件，热重载秒生效</h2>
           <p>
-            除了 3 套官方主题，multi-muse 还支持在 <code>&lt;dataDir&gt;/themes/</code> 中编写与热重载本地主题插件：目录插件由 <code>manifest.json</code> + <code>theme.css</code> 组成，也可使用单文件 <code>&lt;id&gt;.theme.json</code>。编辑保存后点击「重新加载插件」立即生效，无需重启应用。
+            除了 4 套内置主题，multi-muse 还支持在 <code>&lt;dataDir&gt;/themes/</code> 中编写与热重载本地主题插件：目录插件由 <code>manifest.json</code> + <code>theme.css</code> 组成，也可使用单文件 <code>&lt;id&gt;.theme.json</code>。编辑保存后点击「重新加载插件」立即生效，无需重启应用。
           </p>
         </div>
 
@@ -528,14 +673,14 @@
                   <strong>编辑文件</strong>
                   <span>
                     修改 <code>--mm-*</code> Token 与安全 CSS；内置
-                    <code>default</code> / <code>retro-platinum</code> / <code>retro-instrument</code>
+                    <code>default</code> / <code>alma-soft-dark</code> / <code>retro-platinum</code> / <code>retro-instrument</code>
                     ID 受保护不可覆盖。
                   </span>
                 </li>
                 <li>
                   <strong>重新加载</strong>
                   <span>
-                    在设置中点击「重新加载插件」秒生效；同时支持一键导入、删除插件与一键恢复默认主题。
+                    在双栏可搜索设置页中点击「重新加载插件」秒生效；同时支持一键导入、删除插件与一键恢复默认主题。
                   </span>
                 </li>
               </ol>
@@ -552,6 +697,10 @@
               <ul class="plugin-points">
                 <li>
                   禁用 <code>@import</code>、<code>&lt;/style</code>、远程 <code>url()</code>、<code>expression()</code>、<code>behavior:</code>、<code>-moz-binding</code>，并拒绝符号链接。
+                </li>
+                <li>
+                  受保护布局变量 <code>--mm-sidebar-w</code> / <code>--mm-topbar-h</code> / <code>--wx-rail-w</code> / <code>--wx-list-w</code> / <code>--wx-list-search-pl</code> / <code>--wx-stage-header-pl</code>
+                  由前端 <code>auditThemeCss</code> 与 Rust <code>audit_css</code> 双端拦截赋值，仅放行 <code>var()</code> 只读引用。
                 </li>
                 <li>
                   目录插件 <code>manifest.json</code> ≤ 64 KiB、CSS ≤ 256 KiB；单文件插件 ≤ 256 KiB，均使用 UTF-8。
@@ -632,19 +781,26 @@
               </div>
 
               <div class="code-panel" data-code-panel="css" role="tabpanel" hidden>
-                <pre><code><span class="tok-comment">/* 修改后点击「重新加载插件」，无需重启应用 */</span>
+                <pre><code><span class="tok-comment">/* 修改后点击「重新加载插件」，无需重启应用
+   布局变量只能在 var() 中读取，重新赋值会被拒绝 */</span>
 <span class="tok-prop">:root</span> {
   <span class="tok-key">--mm-retro-border</span>: <span class="tok-num">1px</span> solid <span class="tok-fn">var</span>(<span class="tok-key">--mm-border-subtle</span>);
 }
 
-<span class="tok-prop">button, input, select, textarea</span> {
-  <span class="tok-key">border-radius</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-radius-sm</span>);
-  <span class="tok-key">border-color</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-border</span>);
+<span class="tok-comment">/* 统一侧栏与 42px 面包屑顶栏：只调边框色，不碰几何 */</span>
+<span class="tok-prop">.alma-sidebar,
+.wx-stage-header</span> {
+  <span class="tok-key">border-color</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-border-subtle</span>);
 }
 
-<span class="tok-prop">.card, .panel</span> {
-  <span class="tok-key">background</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-card-bg</span>, <span class="tok-fn">var</span>(<span class="tok-key">--mm-surface</span>));
-  <span class="tok-key">border</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-retro-border</span>);
+<span class="tok-comment">/* 悬浮圆角输入台：柔和纸面 + 细边框 */</span>
+<span class="tok-prop">.alma-composer-card</span> {
+  <span class="tok-key">border-radius</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-radius</span>);
+  <span class="tok-key">box-shadow</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-retro-bevel</span>);
+}
+
+<span class="tok-prop">.wx-chat-row.active</span> {
+  <span class="tok-key">box-shadow</span>: inset <span class="tok-num">2px</span> <span class="tok-num">0</span> <span class="tok-num">0</span> <span class="tok-fn">var</span>(<span class="tok-key">--mm-accent</span>);
 }</code></pre>
               </div>
 
@@ -663,49 +819,47 @@
           <div class="geometry-head">
             <div>
               <p class="eyebrow">GEOMETRY GUARDRAILS</p>
-              <h3><code>#mm-theme-geometry-guard</code> 锁定的 6 条原生 WebView 几何红线</h3>
+              <h3><code>#mm-theme-geometry-guard</code> 锁定的 5 条 Alma 原生 WebView 几何红线</h3>
             </div>
             <p>
-              主题运行时在样式层尾部挂载守卫层，以 <code>!important</code> 强制锁死以下几何值。主题插件 CSS 可以换肤，但不能破坏原生子 WebView 对齐，也不得改动安全区变量。
+              主题运行时在样式层尾部挂载 <code>@layer mm-guard</code> 守卫层，以 <code>!important</code> 强制锁死以下几何值。主题插件 CSS 可以换肤，但不能破坏原生子 WebView 对齐，也不能重新赋值受保护的布局变量。
             </p>
           </div>
           <ul class="geometry-grid">
-            <li>
-              <span class="geo-value">52px</span>
-              <strong>顶部工作区栏</strong>
+            <li class="geo-item" data-geo="header">
+              <span class="geo-figure geo-figure-header" aria-hidden="true"><i class="geo-bar"></i><i class="geo-marker"></i></span>
+              <span class="geo-value">42px</span>
+              <strong>面包屑顶栏</strong>
               <code>.wx-stage-header</code>
-              <p>固定 52px 且无上边距</p>
+              <p>固定 42px 高、<code>flex: 0 0 42px</code>，且无上下外边距</p>
             </li>
-            <li>
+            <li class="geo-item" data-geo="hole">
+              <span class="geo-figure geo-figure-hole" aria-hidden="true"><i class="geo-hole"></i></span>
               <span class="geo-value">透明</span>
               <strong>子 WebView 挂载孔</strong>
               <code>.wx-webview-mount-hole</code>
-              <p>保持背景透明</p>
+              <p>背景、背景色与背景图全部保持透明</p>
             </li>
-            <li>
-              <span class="geo-value">18px</span>
-              <strong>侧栏折叠条</strong>
-              <code>.wx-sidebar-edge-dock</code>
-              <p>固定 18px</p>
-            </li>
-            <li>
+            <li class="geo-item" data-geo="drawer">
+              <span class="geo-figure geo-figure-drawer" aria-hidden="true"><i class="geo-drawer"></i></span>
               <span class="geo-value">258px</span>
               <strong>详情抽屉</strong>
               <code>.wx-detail-drawer</code>
-              <p>固定 258px</p>
+              <p>固定 258px 宽、<code>flex: 0 0 258px</code>，左右外边距归零</p>
             </li>
-            <li>
+            <li class="geo-item" data-geo="resizer">
+              <span class="geo-figure geo-figure-resizer" aria-hidden="true"><i class="geo-pane"></i><i class="geo-resizer"></i><i class="geo-pane"></i></span>
               <span class="geo-value">8px</span>
-              <strong>分隔条</strong>
-              <code>#bb-split-resizer</code>
-              <p>固定 8px</p>
+              <strong>内置浏览器分栏拖条</strong>
+              <code>#bb-split-resizer</code> <code>.bb-split-resizer</code>
+              <p>固定 8px 宽、<code>flex: 0 0 8px</code></p>
             </li>
-            <li>
-              <span class="geo-value">0 边框</span>
-              <strong>折叠态侧栏</strong>
-              <code>.wx-rail.is-collapsed</code>
-              <code>.wx-middle-col.is-collapsed</code>
-              <p>左右边框宽归零，匹配面板宽度公式</p>
+            <li class="geo-item" data-geo="collapsed">
+              <span class="geo-figure geo-figure-collapsed" aria-hidden="true"><i class="geo-pane"></i><i class="geo-collapsed"></i><i class="geo-pane"></i></span>
+              <span class="geo-value">0</span>
+              <strong>折叠态归零</strong>
+              <code>.alma-sidebar.is-collapsed</code> <code>.wx-middle-col.is-collapsed</code>
+              <p>宽高、内外边距、<code>box-shadow</code> 与左右边框宽全部归零，匹配 <code>getDesktopLeftPaneWidth()</code></p>
             </li>
           </ul>
         </div>
@@ -713,8 +867,8 @@
 
       <section class="section wrap" id="features" aria-labelledby="features-title">
         <div class="section-head">
-          <p class="eyebrow">ALL FOUR PILLARS IN ONE WINDOW</p>
-          <h2 id="features-title">从账号隔离到多智能体，再到同步与安全</h2>
+          <p class="eyebrow">ALL PILLARS IN ONE WINDOW</p>
+          <h2 id="features-title">从 Alma 极简工作台到账号隔离、多智能体、同步与安全</h2>
           <p>只保留真正影响日常使用的核心能力，把复杂留在后台，把清晰交还给桌面。</p>
         </div>
 
@@ -722,20 +876,23 @@
           <article class="feature-card window">
             <div class="feature-head">
               <span class="feature-index">01</span>
-              <h3>插件化主题体系</h3>
+              <h3>Alma 极简工作台与插件化主题</h3>
             </div>
             <p>
-              干净克制的现代默认主题与经典白金 / 复古仪器两套低饱和真复古官方插件示例；支持
-              <code>&lt;dataDir&gt;/themes/</code>
-              目录插件与单文件插件热重载、一键导入与示例创建，并由
-              <code>#mm-theme-geometry-guard</code> 守住 6 条原生 WebView 几何红线。
+              桌面端采用单统一可折叠侧栏（工作台 / 群聊 / 代理池 / 笔记四分区 + 平台筛选条）、42px
+              面包屑顶栏、去气泡编辑风单聊 / 群聊对话流与居中悬浮圆角输入台；设置为双栏可搜索页面。内置 Alma 极简石墨 / 柔和深灰与经典白金 /
+              复古仪器 4 套主题，支持 <code>&lt;dataDir&gt;/themes/</code> 目录插件与单文件插件热重载，并由
+              <code>#mm-theme-geometry-guard</code> 守住 5 条原生 WebView 几何红线。
             </p>
             <ul class="chip-list">
-              <li>极简默认</li>
-              <li>经典白金</li>
-              <li>复古仪器</li>
+              <li>统一可折叠侧栏</li>
+              <li>42px 面包屑顶栏</li>
+              <li>去气泡对话流</li>
+              <li>悬浮圆角输入台</li>
+              <li>双栏可搜索设置</li>
+              <li>4 套内置主题</li>
               <li>插件热重载</li>
-              <li>几何护栏</li>
+              <li>5 条几何护栏</li>
             </ul>
           </article>
 
@@ -808,7 +965,7 @@
               <p class="eyebrow">SECURITY BY DEFAULT</p>
               <h2 id="security-title">把安全边界写进每一层</h2>
               <p>
-                从浏览器命令到自动更新，从本地凭据到同步服务端，关键链路默认拒绝不可信输入，并在异常时选择更安全的失败方式。主题插件同样经过严格 CSS 安全审计，并拒绝符号链接。
+                从浏览器命令到自动更新，从本地凭据到同步服务端，关键链路默认拒绝不可信输入，并在异常时选择更安全的失败方式。主题插件同样经过前后端双端 CSS 安全审计，拦截受保护布局变量赋值，并拒绝符号链接。
               </p>
               <ul class="security-badges">
                 <li>SSRF 拦截</li>
@@ -980,11 +1137,20 @@
               </p>
             </article>
             <article>
+              <h3>界面设计参考</h3>
+              <p>
+                Alma 极简工作台的界面设计灵感参考自
+                <a href="https://github.com/yetone/alma">yetone/alma</a>：单统一可折叠侧栏、42px
+                面包屑顶栏、去气泡编辑风对话流与居中悬浮圆角输入台；内置 Alma 极简石墨与柔和深灰两套配色对照其
+                <code>theme.go</code> 色板调校，特此致谢。
+              </p>
+            </article>
+            <article>
               <h3>主题系统</h3>
               <p>
-                内置极简默认主题与经典白金 / 复古仪器两套官方插件示例均为原创纯 CSS 实现，遵循
-                <code>--mm-*</code>
-                语义 Token 契约与 6 条原生 WebView 几何红线，零外部字体与网络依赖。开发规范见
+                内置 Alma 极简石墨 / 柔和深灰与经典白金 / 复古仪器 4 套主题均为原创纯 CSS
+                实现，遵循 <code>--mm-*</code> 语义 Token 契约与 5 条原生 WebView
+                几何红线，零外部字体与网络依赖。开发规范见
                 <a href="https://github.com/zzzzes/multi-muse/blob/main/docs/theme-plugin-spec.md"
                   >docs/theme-plugin-spec.md</a
                 >。
@@ -1010,7 +1176,7 @@
           <img src="./assets/app-logo.png" width="36" height="36" alt="" />
           <div>
             <strong>multi-muse</strong>
-            <span>插件化主题多账号 AI 工作台</span>
+            <span>Alma 极简多账号 AI 工作台</span>
           </div>
         </div>
         <nav class="footer-nav" aria-label="项目链接">
@@ -1019,6 +1185,7 @@
           <a href="https://github.com/zzzzes/multi-muse/issues">问题反馈</a>
           <a href="https://github.com/zzzzes/multi-muse/blob/main/LICENSE">Apache-2.0</a>
           <a href="https://github.com/zzzzes/multi-muse/blob/main/docs/theme-plugin-spec.md">主题插件规范</a>
+          <a href="https://github.com/yetone/alma">yetone/alma</a>
         </nav>
         <p class="footer-note">© multi-muse contributors · 纯 CSS 主题体系，零外部资源依赖。</p>
       </div>
@@ -1039,14 +1206,17 @@
         var demoThemeLabel = document.getElementById("demo-theme-label");
 
         var names = {
-          default: "极简默认",
+          default: "Alma 极简石墨",
+          "alma-soft-dark": "Alma 柔和深灰",
           "retro-platinum": "经典白金",
           "retro-instrument": "复古仪器",
         };
+        /* 与 src/utils/themePlugins.ts 内置主题 preview.bg 逐字对齐 */
         var metaColors = {
-          default: { light: "#f4f5f7", dark: "#101216" },
-          "retro-platinum": { light: "#e6e2d8", dark: "#1b1a17" },
-          "retro-instrument": { light: "#ded9c9", dark: "#14160f" },
+          default: { light: "#ffffff", dark: "#1a1a1e" },
+          "alma-soft-dark": { light: "#fcfbf9", dark: "#222226" },
+          "retro-platinum": { light: "#e4e2dc", dark: "#1a1b1e" },
+          "retro-instrument": { light: "#e9e3d8", dark: "#141312" },
         };
 
         function writePreference(key, value) {
@@ -1103,6 +1273,36 @@
           );
         });
 
+        /* 演示：统一侧栏折叠 / 展开（复现 .alma-sidebar.is-collapsed 几何红线） */
+        var demoSidebar = document.getElementById("demo-sidebar");
+        var demoCollapse = document.getElementById("demo-sidebar-collapse");
+        var demoCluster = document.getElementById("demo-stage-cluster");
+        function setSidebarCollapsed(collapsed) {
+          if (!demoSidebar) return;
+          demoSidebar.classList.toggle("is-collapsed", collapsed);
+          if (demoCollapse) {
+            demoCollapse.setAttribute("aria-pressed", collapsed ? "true" : "false");
+            demoCollapse.title = collapsed ? "展开侧边栏" : "收起侧边栏";
+            demoCollapse.setAttribute("aria-label", demoCollapse.title);
+          }
+          if (demoCluster) {
+            if (collapsed) demoCluster.removeAttribute("hidden");
+            else demoCluster.setAttribute("hidden", "");
+          }
+        }
+        if (demoCollapse) {
+          demoCollapse.addEventListener("click", function () {
+            setSidebarCollapsed(!demoSidebar.classList.contains("is-collapsed"));
+          });
+        }
+        Array.prototype.slice
+          .call(document.querySelectorAll("[data-demo-expand]"))
+          .forEach(function (button) {
+            button.addEventListener("click", function () {
+              setSidebarCollapsed(false);
+            });
+          });
+
         var codeTabs = Array.prototype.slice.call(
           document.querySelectorAll("[data-code-tab]")
         );
@@ -1131,8 +1331,8 @@
         if (reloadButton && reloadStatus) {
           var reloadMessages = [
             "热重载完成 · 无需重启 · 已应用 12 个 --mm-* Token",
-            "已扫描主题目录 · 1 个用户插件 · 0 条校验错误",
-            "热重载完成 · 6 条几何护栏已由 #mm-theme-geometry-guard 锁定",
+            "已扫描主题目录 · 1 个用户插件 · 0 条校验错误 · 布局变量赋值 0 次",
+            "热重载完成 · 5 条几何护栏已由 #mm-theme-geometry-guard 锁定",
           ];
           var reloadIndex = 0;
           reloadButton.addEventListener("click", function () {

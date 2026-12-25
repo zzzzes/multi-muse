@@ -6,19 +6,28 @@
 
 <p align="center"><strong>简体中文</strong> | <a href="README.en.md">English</a></p>
 
-<p align="center">面向多 AI 账号隔离、插件化主题体系与安全优先多智能体协同的跨平台工作台。<br>
-基于 Tauri 2 · 原生 TypeScript / Vite · v1.1.0 · Apache-2.0 · 仓库 <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+<p align="center">面向多 AI 账号隔离、Alma 极简工作台、插件化主题体系与安全优先多智能体协同的跨平台工作台。<br>
+基于 Tauri 2 · 原生 TypeScript / Vite · v2.0.0 · Apache-2.0 · 仓库 <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## 为什么做 multi-muse
 
-多账号 AI 工作台不该只有千篇一律的扁平界面，也不该在账号隔离、协同编排与安全边界之间做取舍。`multi-muse` 把独立隔离的多平台账号、干净克制的插件化主题体系、多智能体协同和端到端加密同步收进同一扇窗里，并把安全默认值写进每一条关键链路。
+多账号 AI 工作台不该只有千篇一律的扁平界面，也不该在账号隔离、协同编排与安全边界之间做取舍。`multi-muse` 把独立隔离的多平台账号、干净克制的 Alma 极简工作台与插件化主题体系、多智能体协同和端到端加密同步收进同一扇窗里，并把安全默认值写进每一条关键链路。
+
+### Alma 极简工作台 UI（Alma Minimal Workbench）
+
+- **单统一可折叠侧栏**：取代旧的多栏骨架，桌面端只保留一个侧栏——「工作台 / 群聊 / 代理池 / 笔记」四分区切换、全局检索框、平台筛选条与轻量会话列表行（状态点 / 额度微指示 / 未读），支持拖拽缩放宽度、双击恢复默认、拖至最左收起；收起后顶栏内嵌「展开 + 搜索 + 新建」图标簇。
+- **42px 面包屑顶栏**：`平台 / 账号` 面包屑 + 原生 / 网页模式标签 + 额度胶囊，右侧收纳内置浏览器、搜索、导出 Markdown、历史话题与新对话等操作。
+- **去气泡编辑风对话流**：单聊与群聊统一采用无气泡的编辑器式排版——用户发言落在柔和纸面块上，AI 回复直接落在舞台纸面上，长文阅读不割裂。
+- **居中悬浮圆角输入台**：悬浮于舞台底部的圆角输入卡（附件 / 多模态文件 / `Enter` 发送），不随消息滚动，键盘焦点始终稳定。
+- **双栏可搜索设置页**：左侧分组导航 + 右侧内容页，顶部即时搜索定位设置项。
+- **空态欢迎舞台**：徽标 + 一行副标题 + 轻操作按钮，第一次打开不迷路。
 
 ### 插件化主题体系（Pluggable Theme System）
 
-- **干净克制的现代基础主题**：默认主题 `default`（极简默认 / Clean Default）以中性灰阶与低饱和强调色为主，与暗色 / 亮色 AI 网页自然融合，不抢内容焦点。
+- **Alma 极简石墨默认主题 + 柔和深灰**：`default`（Alma 极简石墨 / Alma Graphite）是无彩色石墨体系——纯白画布、发丝线边框与安静的纯白浮卡选中态，深色为深石墨底配亮石墨强调色，零色偏；`alma-soft-dark`（Alma 柔和深灰 / Alma Soft Dark）专为中文长文防晕光调校：深色为 `#222226` 柔和深灰纸面而非纯黑，浅色为 `#FCFBF9` 暖白纸面。
 - **内置 2 套低饱和真复古官方插件示例**：`retro-platinum`（经典白金 / Retro Platinum）与 `retro-instrument`（复古仪器 / Retro Instrument），均由纯 CSS 与 `--mm-*` 语义 Token 构建，零外部字体与网络依赖。
 - **本地热重载插件**：支持 `<dataDir>/themes/` 目录插件（`<id>/manifest.json` + `theme.css`）与单文件插件（`<id>.theme.json`），提供一键导入、创建示例插件、删除插件与一键恢复默认；在设置中重新加载即可秒级生效，无需重启应用。
-- **安全与几何护栏**：插件 CSS 强制执行安全审计（禁止 `@import`、`</style`、远程 `url()`、`expression()` 等危险语法并拒绝符号链接），全部主题插件命令仅限 `manager` WebView；运行时以 `#mm-theme-geometry-guard` 锁定 6 条原生 WebView 几何红线。
+- **安全与几何护栏**：插件 CSS 强制执行安全审计（禁止 `@import`、`</style`、远程 `url()`、`expression()` 等危险语法并拒绝符号链接），前后端双端拦截受保护布局变量（`--mm-sidebar-w` / `--mm-topbar-h` / `--wx-rail-w` / `--wx-list-w` / `--wx-list-search-pl` / `--wx-stage-header-pl`）的重新赋值、仅放行 `var()` 只读引用，全部主题插件命令仅限 `manager` WebView；运行时以 `#mm-theme-geometry-guard` 锁定 5 条 Alma 原生 WebView 几何红线。
 - 完整插件目录 / 单文件规范、字段与 `--mm-*` Token 速查表、安全限制及可直接复制的复古主题示例见 [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md)。
 
 ### 多平台强隔离账号工作台
@@ -57,11 +66,11 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/` | 原生 TypeScript + Vite 前端、插件化主题宿主与主题插件模块、各功能面板 |
+| `src/` | 原生 TypeScript + Vite 前端、Alma 极简工作台壳层（`src/views/almaSidebar.ts`）、插件化主题宿主与主题插件模块、各功能面板 |
 | `src-tauri/src/` | Tauri 2 命令、平台协议适配、会话 / 群聊 / 代理 / 同步 / 安全与主题插件模块 |
 | `browser-extension/`、`browser-connector/` | Chrome MV3 扩展与本地中继 |
 | `sync-server/`、`sync-server-cf/`、`relay-worker/` | 自建 Rust 同步服务端、Cloudflare Workers 同步与中继 |
-| `website/` | 交互式官网（3 套官方主题 × 浅 / 深实时换肤与插件化主题展示）与本地资源 |
+| `website/` | 交互式官网（4 套内置主题 × 浅 / 深共 8 种模式实时换肤、Alma 工作台可折叠侧栏交互演示、插件化主题与 5 条几何红线可视化）与本地资源 |
 | `scripts/`、`docs/`、`updates/` | 构建与验证脚本、架构 / 主题插件规范与发布文档、更新清单 |
 
 ## 本地开发、验证与构建
@@ -108,6 +117,7 @@ npm run check:version             # 校验四处构建版本一致
 
 ## 参考与致谢
 
-- **架构借鉴与演进**：multi-muse 的核心设计与架构借鉴并演进自开源项目 **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)**（Apache-2.0 License），特此致谢。上游开源致谢链同时保留：[ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager)、[qybaihe/botark](https://github.com/qybaihe/botark)、[Resinat/Resin](https://github.com/Resinat/Resin)。
-- **主题体系**：内置极简默认主题与经典白金 / 复古仪器两套官方插件示例均为原创纯 CSS 实现，遵循 `--mm-*` 语义 Token 契约与 6 条原生 WebView 几何红线，零外部字体与网络依赖。主题插件开发规范见 [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md)。
+- **基础架构借鉴与演进**：multi-muse 的核心设计与架构借鉴并演进自开源项目 **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)**（Apache-2.0 License），特此致谢。上游开源致谢链同时保留：[ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager)、[qybaihe/botark](https://github.com/qybaihe/botark)、[Resinat/Resin](https://github.com/Resinat/Resin)。
+- **界面设计参考**：Alma 极简工作台（单统一可折叠侧栏、42px 面包屑顶栏、去气泡编辑风对话流与居中悬浮圆角输入台）的桌面界面设计灵感参考自 **[yetone/alma](https://github.com/yetone/alma)**，内置 Alma 极简石墨 / 柔和深灰两套配色对照其 `theme.go` 色板调校，特此致谢。
+- **主题体系**：内置 Alma 极简石墨 / 柔和深灰与经典白金 / 复古仪器 4 套主题均为原创纯 CSS 实现，遵循 `--mm-*` 语义 Token 契约与 5 条 Alma 原生 WebView 几何红线，零外部字体与网络依赖。主题插件开发规范见 [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md)。
 - **开源协议**：本项目遵循 **[Apache-2.0](LICENSE)** 协议开源，第三方组件声明见 [`src-tauri/notices/`](src-tauri/notices)。

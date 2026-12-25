@@ -6,19 +6,28 @@
 
 <p align="center"><a href="README.md">简体中文</a> | <strong>English</strong></p>
 
-<p align="center">A cross-platform workbench for isolated multi-account AI, a pluggable theme system, and security-first multi-agent collaboration.<br>
-Built with Tauri 2 · native TypeScript / Vite · v1.1.0 · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+<p align="center">A cross-platform workbench for isolated multi-account AI, the Alma minimal workbench, a pluggable theme system, and security-first multi-agent collaboration.<br>
+Built with Tauri 2 · native TypeScript / Vite · v2.0.0 · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## Why multi-muse
 
-A multi-account AI workbench should not settle for a generic flat template, nor should it trade away account isolation, agent orchestration, or security boundaries. `multi-muse` gathers isolated multi-platform accounts, a clean and restrained pluggable theme system, multi-agent collaboration, and end-to-end encrypted sync into one window, with secure defaults wired into every critical path.
+A multi-account AI workbench should not settle for a generic flat template, nor should it trade away account isolation, agent orchestration, or security boundaries. `multi-muse` gathers isolated multi-platform accounts, a clean and restrained Alma minimal workbench with a pluggable theme system, multi-agent collaboration, and end-to-end encrypted sync into one window, with secure defaults wired into every critical path.
+
+### Alma Minimal Workbench UI
+
+- **Single unified collapsible sidebar**: the old multi-column skeleton is replaced by one sidebar — four sections (Workbench / Group chats / Proxy pools / Notes), a global search box, a platform filter strip, and lightweight conversation rows (presence dot / quota micro-indicator / unread badge). Drag to resize, double-click to restore the default width, drag fully left to collapse; once collapsed, the top bar embeds an expand + search + new icon cluster.
+- **42px breadcrumb top bar**: a `Platform / Account` breadcrumb plus the native / web mode label and quota pill, with the built-in browser, search, Markdown export, topic history, and new-conversation actions on the right.
+- **Bubble-free editor-style conversation flow**: direct and group chats share a bubble-free, editor-like layout — user turns sit on a soft paper block while AI replies land directly on the stage, so long-form reading stays unbroken.
+- **Centered floating rounded composer**: a rounded input card (attachments / multimodal files / `Enter` to send) floating above the bottom of the stage, never scrolling with messages.
+- **Two-pane searchable settings**: a grouped navigation pane on the left, content on the right, and instant search at the top to jump to any setting.
+- **Empty-state welcome stage**: logo + one-line subtitle + lightweight actions, so the first launch is never confusing.
 
 ### Pluggable Theme System
 
-- **Clean, restrained default theme**: the built-in `default` theme (Clean Default) uses neutral grays and a low-saturation accent so it blends naturally with light and dark AI web pages without competing for attention.
+- **Alma Graphite default theme + Alma Soft Dark**: `default` (Alma Graphite) is an achromatic graphite system — pure white canvas, hairline borders, and a calm floating white selected row; its dark mode pairs a deep graphite base with a light graphite accent and zero color cast. `alma-soft-dark` (Alma Soft Dark) is tuned for glare-free long-form Chinese reading: a soft `#222226` graphite dark surface instead of pure black, and a warm `#FCFBF9` paper light surface.
 - **Two built-in low-saturation retro plugin examples**: `retro-platinum` (Retro Platinum) and `retro-instrument` (Retro Instrument), both built from pure CSS and `--mm-*` semantic tokens with zero external fonts or network dependencies.
 - **Local hot-reloading plugins**: supports directory plugins (`<id>/manifest.json` + `theme.css`) and single-file plugins (`<id>.theme.json`) under `<dataDir>/themes/`, with one-click import, sample plugin creation, plugin deletion, and one-click restore to default; reload in Settings and changes apply instantly without restarting the app.
-- **Safety and geometry guardrails**: plugin CSS passes a strict security audit (blocking `@import`, `</style`, remote `url()`, `expression()`, and other dangerous syntax, and rejecting symlinks), all theme plugin commands are restricted to the `manager` WebView, and the runtime locks six native WebView geometry redlines through `#mm-theme-geometry-guard`.
+- **Safety and geometry guardrails**: plugin CSS passes a strict security audit (blocking `@import`, `</style`, remote `url()`, `expression()`, and other dangerous syntax, and rejecting symlinks); reassigning protected layout variables (`--mm-sidebar-w` / `--mm-topbar-h` / `--wx-rail-w` / `--wx-list-w` / `--wx-list-search-pl` / `--wx-stage-header-pl`) is rejected on both the frontend and the Rust backend while `var()` read-only references stay allowed; all theme plugin commands are restricted to the `manager` WebView, and the runtime locks the five Alma native WebView geometry redlines through `#mm-theme-geometry-guard`.
 - See [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md) for the complete directory / single-file specification, field and `--mm-*` token reference, security limits, and a copy-paste retro theme example.
 
 ### Strongly Isolated Multi-Platform Account Workbench
@@ -57,11 +66,11 @@ See [`docs/architecture.md`](docs/architecture.md) for detailed module coordinat
 
 | Path | Responsibility |
 | --- | --- |
-| `src/` | Native TypeScript + Vite frontend, pluggable theme host and theme plugin modules, and feature panels |
+| `src/` | Native TypeScript + Vite frontend, the Alma minimal workbench shell (`src/views/almaSidebar.ts`), pluggable theme host and theme plugin modules, and feature panels |
 | `src-tauri/src/` | Tauri 2 commands, provider protocols, session / group chat / proxy / sync / security, and theme plugin modules |
 | `browser-extension/`, `browser-connector/` | Chrome MV3 extension and local relay |
 | `sync-server/`, `sync-server-cf/`, `relay-worker/` | Self-hosted Rust sync server, Cloudflare Workers sync, and relay |
-| `website/` | Interactive showcase site (3 official themes × light / dark live switching and plugin theme showcase) with local assets |
+| `website/` | Interactive showcase site (4 built-in themes × light / dark = 8 modes with live switching, a collapsible-sidebar Alma workbench demo, and a visual guide to the pluggable theme system and 5 geometry guardrails) with local assets |
 | `scripts/`, `docs/`, `updates/` | Build and verification scripts, architecture / theme plugin spec and release docs, update manifest |
 
 ## Local Development, Verification, and Build
@@ -109,5 +118,6 @@ Get platform builds from **[GitHub Releases](https://github.com/zzzzes/multi-mus
 ## References & License
 
 - **Architecture inspiration and evolution**: multi-muse's core design and architecture are inspired by and evolved from the open-source project **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)** (Apache-2.0 License). The upstream acknowledgement chain is preserved: [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager), [qybaihe/botark](https://github.com/qybaihe/botark), and [Resinat/Resin](https://github.com/Resinat/Resin).
-- **Theme system**: the built-in Clean Default theme and the Retro Platinum / Retro Instrument official plugin examples are original pure-CSS implementations following the `--mm-*` semantic token contract and the six native WebView geometry redlines, with zero external fonts or network dependencies. See [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md) for the theme plugin specification.
+- **UI design reference**: the Alma minimal workbench (single unified collapsible sidebar, 42px breadcrumb top bar, bubble-free editor-style conversation flow, and centered floating rounded composer) takes its desktop interface design inspiration from **[yetone/alma](https://github.com/yetone/alma)**; the built-in Alma Graphite and Alma Soft Dark palettes are tuned against its `theme.go` color tables. Thank you.
+- **Theme system**: the built-in Alma Graphite / Alma Soft Dark and Retro Platinum / Retro Instrument themes (4 in total) are original pure-CSS implementations following the `--mm-*` semantic token contract and the five Alma native WebView geometry redlines, with zero external fonts or network dependencies. See [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md) for the theme plugin specification.
 - **License**: released under **[Apache-2.0](LICENSE)**. Third-party notices live in [`src-tauri/notices/`](src-tauri/notices).

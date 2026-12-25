@@ -1,7 +1,7 @@
 # multi-muse 主题插件开发规范
 
 > 适用版本：multi-muse v1.1.0 插件化主题体系
-> 契约基线：`schemaVersion: 1` · 5 个 IPC 命令 · `--mm-*` 语义 Token · 6 条原生 WebView 几何红线
+> 契约基线：`schemaVersion: 1` · 5 个 IPC 命令 · `--mm-*` 语义 Token · 4 个内置保留 ID · 5 条 Alma 原生 WebView 几何红线
 
 multi-muse 的主题插件是**纯 CSS + JSON** 的本地扩展：不执行 JavaScript、不加载远程资源。你可以在应用数据目录的 `themes/` 下编写目录插件或单文件插件，在设置中重新加载即可热更新，无需重启应用。
 
@@ -67,10 +67,11 @@ multi-muse 的主题插件是**纯 CSS + JSON** 的本地扩展：不执行 Java
 - **合法 ID**：`^[a-z0-9][a-z0-9_-]{0,47}$`（1–48 个字符，只允许小写字母、数字、`-`、`_`，且首字符不能是 `-` 或 `_`）。
 - **Windows 保留设备名不可用**：`con`、`prn`、`aux`、`nul`、`com1`–`com9`、`lpt1`–`lpt9`（大小写不敏感）不可用作插件 ID，即使符合上述正则也会被拒绝。
 - **schemaVersion 必须为 `1`**，其他值会被拒绝。
-- 以下内置 ID 为保留值，用户插件**不可覆盖、不可导入、不可删除**：
-  - `default` — 极简默认 / Clean Default
-  - `retro-platinum` — 经典白金 / Retro Platinum
-  - `retro-instrument` — 复古仪器 / Retro Instrument
+- 以下 4 个内置 ID 为保留值，用户插件**不可覆盖、不可导入、不可删除**：
+  - `default` — Alma 极简石墨 / Alma Graphite（官方默认：无彩色石墨体系，纯白 / 深石墨双极性）
+  - `alma-soft-dark` — Alma 柔和深灰 / Alma Soft Dark（专为中文长文防晕光调校：柔和深灰 + 暖白纸面）
+  - `retro-platinum` — 经典白金 / Retro Platinum（低饱和复古插件示例）
+  - `retro-instrument` — 复古仪器 / Retro Instrument（低饱和精密仪表插件示例）
 - 同一 ID 只允许出现一次；重复 ID 会在 `list_theme_plugins` 的 `errors` 中报告。
 - 插件列表按 `id` 字典序返回；单个插件加载失败不会影响其他插件加载。
 
@@ -132,7 +133,8 @@ multi-muse 的主题插件是**纯 CSS + JSON** 的本地扩展：不执行 Java
 | 报错关键词 | 可能原因 |
 | --- | --- |
 | `非法的主题插件 ID` | ID 不匹配 `^[a-z0-9][a-z0-9_-]{0,47}$` |
-| `内置主题插件 ID 不可覆盖或删除` | 使用了 `default` / `retro-platinum` / `retro-instrument` |
+| `内置主题插件 ID 不可覆盖或删除` | 使用了 `default` / `alma-soft-dark` / `retro-platinum` / `retro-instrument` |
+| `禁止覆写受保护的布局变量` / CSS 安全校验失败并提示 `--mm-sidebar-w` 等 | 在任意选择器（含 `:root`）下重新赋值或通过 `@property` 注册 `--mm-sidebar-w` / `--mm-topbar-h` / `--wx-rail-w` / `--wx-list-w` / `--wx-list-search-pl` / `--wx-stage-header-pl`，或把它们声明为 manifest Token 键 |
 | `manifest.id ... 不一致` | JSON 里的 `id` 与目录名或 `<id>.theme.json` 文件名不一致 |
 | `不支持的主题插件 schemaVersion` | `schemaVersion` 不是 `1` |
 | `超过大小上限` | `manifest.json` > 64 KiB、CSS > 256 KiB 或单文件 > 256 KiB |
@@ -169,16 +171,16 @@ multi-muse 的主题插件是**纯 CSS + JSON** 的本地扩展：不执行 Java
 
 | Token | 用途 |
 | --- | --- |
-| `--mm-rail-bg` | 最左侧账号轨道背景 |
-| `--mm-list-bg` | 账号 / 会话列表背景 |
+| `--mm-rail-bg` | 单统一侧栏（`.alma-sidebar`）背景 |
+| `--mm-list-bg` | 侧栏列表列（`.wx-middle-col`）背景 |
 | `--mm-list-hover` | 列表悬停态表面 |
 | `--mm-list-active` | 列表选中态表面 |
-| `--mm-header-bg` | 顶部标题栏 / 工作区头部背景 |
+| `--mm-header-bg` | 42px 面包屑顶栏（`.wx-stage-header`）背景 |
 | `--mm-stage-bg` | 主舞台与聊天区背景 |
 | `--mm-drawer-bg` | 右侧详情抽屉背景 |
 | `--mm-card-bg` | 卡片与信息面板背景 |
 | `--mm-input-bg` | 输入框背景 |
-| `--mm-composer-bg` | 消息编辑栏背景 |
+| `--mm-composer-bg` | 居中悬浮圆角输入台（`.alma-composer-card`）背景 |
 | `--mm-border` | 常规边框色 |
 | `--mm-border-strong` | 强调边框 / 聚焦边框 |
 | `--mm-text` | 主文字色 |
@@ -219,26 +221,30 @@ multi-muse 的主题插件是**纯 CSS + JSON** 的本地扩展：不执行 Java
 - **文件大小与 UTF-8 限制**：manifest ≤ 64 KiB，CSS ≤ 256 KiB，单文件插件 ≤ 256 KiB；导入的 manifest JSON ≤ 256 KiB。
 - **Token / 预览配色清洗**：不接受换行、分号、花括号或危险 CSS 语法。
 - **合法现代 CSS 正常支持**：`overscroll-behavior`、`scroll-behavior` 等现代属性不会被误判为 IE 遗留的 `behavior:` 属性，可正常使用；禁止的只是上述脚本执行类语法与远程资源。
+- **受保护布局变量前后端双端拦截**：宿主布局几何（Alma 侧栏 / 42px 顶栏 / 列表内边距）由宿主独占写入，以下 6 个自定义属性禁止在任何选择器（含 `:root`）下重新赋值，也不能作为 manifest Token 键声明：
+  - `--mm-sidebar-w`、`--mm-topbar-h`（Alma 侧栏宽度 / 面包屑顶栏高度）
+  - `--wx-rail-w`、`--wx-list-w`、`--wx-list-search-pl`、`--wx-stage-header-pl`（宿主沿用的 `--wx-*` 布局变量）
+
+  前端 `auditThemeCss` / `isValidThemeTokenKey`（`src/utils/themePlugins.ts`）与 Rust `audit_css` / Token 键校验（`src-tauri/src/theme_plugins.rs`，`PROTECTED_LAYOUT_CUSTOM_PROPERTIES`）会先剥离注释、解码 CSS 转义并转小写，再匹配「属性名 + 可选空白 + `:`」的赋值形式；命中即判定 CSS 不安全、整个插件加载失败。**只读引用始终放行**：`padding-left: var(--mm-sidebar-w)`、`calc(var(--wx-stage-header-pl, 16px) + 8px)` 等 `var()` 消费不会命中拦截。
 - 主题插件**不包含任何脚本执行能力**；请勿在 CSS 中尝试加载远程资源。
 
-### 5.2 6 条原生 WebView 几何红线
+### 5.2 5 条原生 WebView 几何红线（Alma 侧栏体系）
 
-主题插件只负责配色与安全视觉细节。运行时通过 CSS `@layer mm-guard`（在 `src/styles/theme-host.css` 首行声明，并在主题样式层尾部注入 `#mm-theme-geometry-guard`）锁定以下 6 条几何红线及其盒模型属性（`box-sizing`、`min-width`、`margin` 等）。由于分层中的 `!important` 声明优先级高于未分层插件中的 `!important`，主题插件即使使用 `!important` 也无法覆盖护栏规则，从而保证子 WebView 与原生布局逐像素对齐：
+主题插件只负责配色与安全视觉细节。运行时通过 CSS `@layer mm-guard`（在 `src/styles/theme-host.css` 首行声明，并在主题样式层尾部注入 `#mm-theme-geometry-guard`）锁定以下 5 条几何红线及其盒模型属性（`box-sizing`、`min-width` / `max-width`、`margin` 等）。由于分层中的 `!important` 声明优先级高于未分层插件中的 `!important`，主题插件即使使用 `!important` 也无法覆盖护栏规则，从而保证子 WebView 与原生布局逐像素对齐：
 
 | 红线 | 选择器 | 锁定要求 |
 | --- | --- | --- |
-| 顶部工作区栏 | `.wx-stage-header` | 固定高度 `52px`，且无上边距 |
-| 子 WebView 挂载孔 | `.wx-webview-mount-hole` | 保持背景透明 |
-| 侧栏折叠条 | `.wx-sidebar-edge-dock` | 固定宽度 `18px` |
-| 详情抽屉 | `.wx-detail-drawer` | 固定宽度 `258px` |
-| 分隔条 | `#bb-split-resizer` | 固定宽度 `8px` |
-| 折叠态零边框 | `.wx-rail.is-collapsed`、`.wx-middle-col.is-collapsed` | 左右边框宽归零，匹配 `getDesktopLeftPaneWidth()` 公式 |
+| 面包屑顶栏 | `.wx-stage-header` | 固定高度 `42px`（`height` / `min-height` / `max-height` 均为 `42px`，`flex: 0 0 42px`），且无上下外边距 |
+| 子 WebView 挂载孔 | `.wx-webview-mount-hole` | `background` / `background-color` / `background-image` 保持透明 |
+| 详情抽屉 | `.wx-detail-drawer` | 固定宽度 `258px`（`width` / `min-width` / `max-width` 均为 `258px`，`flex: 0 0 258px`），左右外边距归零 |
+| 内置浏览器分栏拖条 | `#bb-split-resizer`、`.bb-split-resizer` | 固定宽度 `8px`（`width` / `min-width` / `max-width` 均为 `8px`，`flex: 0 0 8px`） |
+| 折叠态归零 | `.alma-sidebar.is-collapsed`、`.wx-middle-col.is-collapsed` | `width` / `min-width` / `max-width` 归零、`flex: 0 0 0px`，`padding` / `margin` 归零，左右边框宽归零、`box-shadow: none`，匹配 `getDesktopLeftPaneWidth()` 公式 |
 
 编写提示：
 
 - 不要覆盖上述选择器的高度、宽度、边距、边框宽、透明背景、盒模型（`box-sizing` / `min-width` / `margin`）或定位属性；即使写了 `!important` 也会被 `@layer mm-guard` 中的 `#mm-theme-geometry-guard` 规则压回。
 - **禁止声明 `@layer mm-guard`**：该层由宿主 `theme-host.css` 独占声明，主题插件 CSS 不得声明同名层（包括 `@layer mm-guard { ... }` 或 `@layer mm-guard, ...` 等写法），否则会破坏护栏的优先级保证。
-- **不要覆盖展开态宽度变量**：`--wx-rail-w` 与 `--wx-list-w` 决定展开态侧栏 / 列表宽度，需与原生 WebView 坐标保持一致，不要在 `theme.css` 或 Token 中覆盖。
+- **不要重新赋值或 `@property` 注册受保护的布局变量**：`--mm-sidebar-w` / `--mm-topbar-h` 与 `--wx-rail-w` / `--wx-list-w` / `--wx-list-search-pl` / `--wx-stage-header-pl` 由宿主维护并与原生 WebView 坐标对齐，在 `theme.css`、Token 或 `@property` 规则中覆写/注册均会被前后端安全审计直接拒绝（见 5.1）；如需跟随侧栏宽度，只能在 `var()` 中只读引用。
 - 不要改动 macOS / Windows / 移动端安全区变量。
 - 需要精细调整时，优先修改 `--mm-*` Token，或仅调整颜色、阴影、圆角、字体与普通内容容器的表面样式。
 
@@ -404,9 +410,27 @@ button {
   border: var(--mm-retro-border);
 }
 
-.wx-rail,
-.wx-middle-col {
+/* 单统一侧栏与 42px 面包屑顶栏：只调边框色，不碰几何（高度 / 宽度由护栏锁定） */
+.alma-sidebar,
+.wx-stage-header {
   border-color: var(--mm-border-subtle);
+}
+
+/* 居中悬浮圆角输入台：柔和纸面 + 细边框 */
+.alma-composer-card {
+  border-color: var(--mm-border);
+  box-shadow: var(--mm-retro-inset);
+}
+
+/* 当前选中的会话行：Alma 纯白浮卡选中态上叠加一枚细强调条 */
+.wx-chat-row.active {
+  box-shadow: inset 2px 0 0 var(--mm-accent);
+}
+
+/* 允许：在 var() 中只读引用宿主布局变量，让详情抽屉内边距与顶栏左内边距对齐
+   （被安全审计拒绝的是 `--mm-sidebar-w: 120px` 这类重新赋值） */
+.wx-detail-drawer {
+  padding-left: var(--wx-stage-header-pl, 16px);
 }
 
 ::selection {
@@ -423,9 +447,10 @@ button {
 
 | 模块 | 职责 |
 | --- | --- |
-| `src-tauri/src/theme_plugins.rs` | 目录 / 单文件插件加载、ID 与 schema 校验、CSS 安全审计、Token / 预览清洗、导入 / 删除 / 示例插件与打开目录 |
-| `src/utils/themePlugins.ts` | 前端主题插件列表、热重载状态、导入 / 删除 / 示例插件交互与主题应用 |
-| `src/styles/theme-host.css` | 主题宿主样式层（首行声明 `@layer mm-guard`）与 `--mm-*` Token 落点，尾部注入 `#mm-theme-geometry-guard` 锁定 6 条几何红线与盒模型保护 |
+| `src-tauri/src/theme_plugins.rs` | 目录 / 单文件插件加载、ID 与 schema 校验（4 个内置保留 ID）、CSS 安全审计（含受保护布局变量 `PROTECTED_LAYOUT_CUSTOM_PROPERTIES` 赋值拦截）、Token / 预览清洗、导入 / 删除 / 示例插件与打开目录 |
+| `src/utils/themePlugins.ts` | 4 套内置主题定义（`default` / `alma-soft-dark` / `retro-platinum` / `retro-instrument`）、前端 `auditThemeCss` / `isValidThemeTokenKey` 布局变量拦截、热重载状态、导入 / 删除 / 示例插件交互与主题应用，并导出 `THEME_GEOMETRY_GUARD_CSS` |
+| `src/styles/theme-host.css` | 主题宿主样式层（首行声明 `@layer mm-guard`）与 `--mm-*` Token 落点，映射 Alma 侧栏 / 顶栏 / 输入台 / 设置页选择器，尾部注入 `#mm-theme-geometry-guard` 锁定 5 条几何红线与盒模型保护 |
+| `src/styles/alma-desktop.css` | Alma 桌面视觉系统（限定 `.desktop-shell.wx-desktop` / `.alma-shell` / `.alma-settings-modal` 作用域）：`.alma-sidebar` / `.wx-stage-header` / `.alma-composer-card` 等 Alma 选择器的宿主样式来源，仅消费 `--mm-*` Token（文件内 `--alma-*` 为桌面私有派生量，不属于插件契约）；在 `mobile-wx.css` 之后、`theme-host.css` 之前引入，运行时主题插件层叠在其后 |
 | `src-tauri/src/lib.rs` | 5 个 `#[tauri::command]` 命令注册与 manager WebView 边界检查 |
 | `src-tauri/capabilities/manager.json` | `allow-list-theme-plugins` 等 5 项能力声明 |
 
