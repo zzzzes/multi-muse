@@ -6,6 +6,15 @@ import { listen, type EventCallback } from "@tauri-apps/api/event";
 import { ensureLanguageLoaded, escapeHtml, getLanguage, rawHtml, setLanguage, t, tBackend, tHtml } from "./i18n";
 import { createDraftStore, discardChatDrafts } from "./utils/chatDrafts";
 import { formatDiagnosticsReport } from "./utils/diagnostics";
+import {
+  applyY2kSkin,
+  getY2kSkin,
+  isY2kSkinId,
+  loadY2kSkin,
+  nextY2kSkin,
+  saveY2kSkin,
+  type Y2kSkinId,
+} from "./utils/y2kSkin";
 
 import "./styles.css";
 import {
@@ -857,6 +866,8 @@ const syncingMsgIds = new Set<string>();
 const THEME_STORAGE_KEY = "maam_theme_mode";
 const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 let themeMode: ThemeMode = loadSavedThemeMode();
+applyY2kSkin(loadY2kSkin());
+let y2kSkin: Y2kSkinId = loadY2kSkin();
 let nativeLanguageUpdate = Promise.resolve();
 
 function syncNativeLanguage(): Promise<void> {
@@ -916,6 +927,32 @@ function cycleThemeMode(): void {
   }
   applyTheme();
   rerenderPreservingScroll();
+}
+
+function y2kSkinLabel(skin: Y2kSkinId = y2kSkin): string {
+  return t(getY2kSkin(skin).nameZh);
+}
+
+function updateY2kSkinDom(): void {
+  const label = y2kSkinLabel();
+  document.querySelectorAll<HTMLElement>("[data-y2k-skin]").forEach((el) => {
+    const active = el.dataset.y2kSkin === y2kSkin;
+    el.classList.toggle("active", active);
+    el.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  const currentLabel = document.querySelector<HTMLElement>(".y2k-skin-current-label");
+  if (currentLabel) currentLabel.textContent = t("当前：{0}", label);
+  const railBtn = document.querySelector<HTMLElement>("#skin-toggle-btn");
+  if (railBtn) {
+    railBtn.dataset.y2kCurrent = y2kSkin;
+    railBtn.title = t("切换 Y2K 皮肤（当前：{0}）", label);
+  }
+}
+
+function cycleY2kSkin(): void {
+  y2kSkin = saveY2kSkin(nextY2kSkin(y2kSkin));
+  applyY2kSkin(y2kSkin);
+  updateY2kSkinDom();
 }
 
 applyTheme();
@@ -2367,6 +2404,7 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
     pinnedRailProviders: getPinnedRailProviders(state),
     railAppsPickerOpen,
     builtinBrowserOpen,
+    y2kSkin,
   });
 }
 
@@ -4939,6 +4977,17 @@ function buildCommandPaletteItems(state: ManagerSnapshot, query: string): Comman
       },
     },
     {
+      id: "act:cycle-skin",
+      group: t("快捷操作"),
+      label: t("切换 Y2K 主题皮肤"),
+      sub: t("当前皮肤：{0}", y2kSkinLabel()),
+      searchText: "skin y2k theme 皮肤 主题 换肤 风格".toLowerCase(),
+      run: async () => {
+        await setModal({ kind: "none" });
+        cycleY2kSkin();
+      },
+    },
+    {
       id: "act:toggle-sound",
       group: t("快捷操作"),
       label: state.settings.replySoundEnabled ? t("静音回复提示音") : t("开启回复提示音"),
@@ -5177,6 +5226,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       keepAliveNowBusy,
       keepAliveNowFeedback,
       renderImCard: () => renderImChannelsSettingsCard(settingsSnapshotModal, state),
+      y2kSkin,
     });
   }
   if (modal.kind === "add" || modal.kind === "rename") {
@@ -5782,7 +5832,7 @@ function renderMobileListHeader(state: ManagerSnapshot, tab: "messages" | "conta
   return `
     <div class="mobile-im-header wx-mob-header">
       <div class="mobile-im-title">
-        ${messages ? `<span aria-hidden="true">${renderAppLogoSvg("wx-mob-logo")}</span>${tHtml("AgentMe")}` : tHtml("联系人")}
+        ${messages ? `<span aria-hidden="true">${renderAppLogoSvg("wx-mob-logo")}</span>${tHtml("multi-muse")}` : tHtml("联系人")}
       </div>
       <div class="mobile-im-header-actions">
         <button id="open-dashboard-btn" class="ghost-icon-btn" type="button" aria-label="${tHtml("额度与登录态总览看板")}">${ICON_DASHBOARD}</button>
@@ -6278,7 +6328,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
         <div class="me-profile-card">
           ${renderAppLogoSvg("me-profile-logo")}
           <div class="me-profile-meta">
-            <div class="me-profile-name">${tHtml("AgentMe")}</div>
+            <div class="me-profile-name">${tHtml("multi-muse")}</div>
             <div class="me-profile-sub">${tHtml("{0} 个账号 · {1} 个群聊 · {2} 个 API/CLI", state.accounts.length, state.groupChats.length, extCount)}</div>
           </div>
         </div>
@@ -7452,7 +7502,7 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
                 <div class="stage-logo-tile">${renderProviderLogo(provider)}</div>
               </div>
               <div class="placeholder-title">${tHtml("正在等待系统浏览器完成 Google 授权…")}</div>
-              <div class="placeholder-desc">${tHtml("请在默认浏览器中选择 Google 账号并确认返回「AgentMe」，授权完成后将自动接入原生协议单聊。")}</div>
+              <div class="placeholder-desc">${tHtml("请在默认浏览器中选择 Google 账号并确认返回「multi-muse」，授权完成后将自动接入原生协议单聊。")}</div>
               <div class="progress-track"><div class="progress-bar"></div></div>
               ${cueStageError ? `<div class="update-error-box" role="alert">${escapeHtml(tBackend(cueStageError))}</div>` : ""}
               <div class="cue-stage-actions">
@@ -7496,7 +7546,7 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
               <div class="stage-logo-tile">${renderProviderLogo(provider)}</div>
             </div>
             <div class="placeholder-title">${tHtml("正在等待系统浏览器完成授权…")}</div>
-            <div class="placeholder-desc">${tHtml("请在默认浏览器中选择登录账号，授权完成后将自动同步会话并返回「AgentMe」。")}</div>
+            <div class="placeholder-desc">${tHtml("请在默认浏览器中选择登录账号，授权完成后将自动同步会话并返回「multi-muse」。")}</div>
             <div class="progress-track"><div class="progress-bar"></div></div>
             ${harkStageError ? `<div class="update-error-box" role="alert">${escapeHtml(tBackend(harkStageError))}</div>` : ""}
             <div class="cue-stage-actions">
@@ -8552,7 +8602,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
 
 const COLD_SHELL_CACHE_PREFIX = "agentme_cold_shell_v1";
 const COLD_SHELL_CACHE_KEY = `${COLD_SHELL_CACHE_PREFIX}:${APP_VERSION}`;
-const COLD_SHELL_SCHEMA_VERSION = 2;
+const COLD_SHELL_SCHEMA_VERSION = 3;
 const COLD_SHELL_MAX_LENGTH = 40_000;
 let lastColdShellSaveAt = 0;
 
@@ -11362,6 +11412,24 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#theme-toggle-btn")?.addEventListener("click", () => {
     cycleThemeMode();
+  });
+
+  document.querySelector("#skin-toggle-btn")?.addEventListener("click", () => {
+    cycleY2kSkin();
+  });
+
+  document.querySelectorAll<HTMLElement>("[data-y2k-skin]").forEach((btn) => {
+    btn.addEventListener("mousedown", (ev) => {
+      if (ev.button === 0) ev.preventDefault();
+    });
+    btn.addEventListener("click", () => {
+      if (modal.kind !== "settings" || modal.saving) return;
+      const nextSkin = btn.dataset.y2kSkin;
+      if (!isY2kSkinId(nextSkin)) return;
+      y2kSkin = saveY2kSkin(nextSkin);
+      applyY2kSkin(y2kSkin);
+      updateY2kSkinDom();
+    });
   });
 
   const openSettingsModal = async (initialTab: SettingsTab = "general", force = false) => {
@@ -18140,6 +18208,7 @@ async function bootstrap(): Promise<void> {
       const cached = readColdShell(rawCold);
       if (cached) {
         document.documentElement.dataset.platform = cached.platform;
+        applyY2kSkin(loadY2kSkin());
         applyTheme();
         const appRoot = document.querySelector<HTMLElement>("#app");
         if (appRoot && !appRoot.innerHTML.trim()) appRoot.replaceChildren(cached.shell);
@@ -19196,6 +19265,7 @@ async function bootstrap(): Promise<void> {
   }
   document.documentElement.dataset.platform = snapshot.platform;
   syncAndroidDocumentZoom(clampUiZoomPercent(snapshot.settings.uiZoomPercent));
+  applyY2kSkin(loadY2kSkin());
   applyTheme();
   syncViewModeFromSnapshot(snapshot);
   if (isMobilePlatform(snapshot.platform)) {
@@ -19540,7 +19610,7 @@ function renderImChannelsSettingsCard(
           })
           .join("")}
       </div>`
-    : `<div class="modal-hint">${tHtml("暂未配置外部消息通道。接入后可在微信或 QQ 里直接给 AgentMe 群聊或单聊账号发指令并接收回复。")}</div>`;
+    : `<div class="modal-hint">${tHtml("暂未配置外部消息通道。接入后可在微信或 QQ 里直接给 multi-muse 群聊或单聊账号发指令并接收回复。")}</div>`;
 
   const ed = m.imEditing;
   const editorHtml = ed

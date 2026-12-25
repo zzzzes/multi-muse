@@ -6,6 +6,7 @@ import {
   ICON_PLUS,
   ICON_POOL_RAIL,
   ICON_SETTINGS,
+  ICON_SKIN,
   ICON_SYNC,
   ICON_UPDATE,
   PROVIDER_LOGOS,
@@ -34,6 +35,7 @@ import {
   resolveQuotaState,
 } from "../utils/quota";
 import { getUnreadCount, totalUnreadCount, unreadKeyForAccount, unreadKeyForGroup } from "../utils/unread";
+import { getY2kSkin, loadY2kSkin, type Y2kSkinId } from "../utils/y2kSkin";
 
 export type RailTabId = "chats" | "groups" | "pools" | "notes";
 
@@ -56,6 +58,7 @@ export interface RailRenderParams {
   pinnedRailProviders: string[];
   railAppsPickerOpen: boolean;
   builtinBrowserOpen?: boolean;
+  y2kSkin?: Y2kSkinId;
 }
 
 const ICON_RAIL_APPS_COLLECTOR = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
@@ -86,6 +89,8 @@ export function renderRailPanel(params: RailRenderParams): string {
     railAppsPickerOpen,
     builtinBrowserOpen,
   } = params;
+  const activeSkin = params.y2kSkin ?? loadY2kSkin();
+  const activeSkinName = t(getY2kSkin(activeSkin).nameZh);
 
   const enabledProvidersList = state.providers.filter((p) => p.enabled);
   const enabledProviders = new Set(enabledProvidersList.map((p) => p.id));
@@ -170,7 +175,7 @@ export function renderRailPanel(params: RailRenderParams): string {
   return `
     <aside class="wx-rail" data-wx-drag="1">
       <div class="wx-rail-drag-spacer" data-wx-drag="1"></div>
-      <div class="wx-rail-brand" data-wx-drag="1" title="${tHtml("AgentMe · AI 助手多账号工作台")}">
+      <div class="wx-rail-brand" data-wx-drag="1" title="${tHtml("multi-muse · AI 助手多账号工作台")}">
         ${renderAppLogoSvg("wx-rail-brand-img")}
       </div>
       <nav class="wx-rail-nav" aria-label="${tHtml("主导航")}">
@@ -219,6 +224,10 @@ export function renderRailPanel(params: RailRenderParams): string {
         <button id="theme-toggle-btn" class="wx-rail-util-btn" title="${tHtml("外观主题：{0}（点击切换）", themeLabelText)}" type="button" data-theme-mode="${escapeHtml(themeMode)}">
           ${themeIconSvg}
           <span>${escapeHtml(themeLabelText)}</span>
+        </button>
+        <button id="skin-toggle-btn" class="wx-rail-util-btn" title="${tHtml("切换 Y2K 皮肤（当前：{0}）", activeSkinName)}" type="button" data-action="cycle-skin" data-y2k-current="${escapeHtml(activeSkin)}">
+          ${ICON_SKIN}
+          <span>${tHtml("皮肤")}</span>
         </button>
         <button id="check-update-btn" class="wx-rail-util-btn ${hasUpdate ? "has-update" : ""}" title="${hasUpdate ? tHtml("发现新版本 v{0}（点击更新）", latestVersion || "") : t("检查更新")}" type="button">
           ${ICON_UPDATE}

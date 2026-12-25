@@ -797,7 +797,7 @@
 }
 
 .wx-online-pip {
-  background: #07c160;
+  background: var(--ok, #16a34a);
 }
 
 .wx-warn-pip {
@@ -932,7 +932,7 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: #07c160;
+  background: var(--wx-accent, var(--accent, #2563eb));
 }
 
 .wx-mini-quota.low > i,
@@ -968,7 +968,7 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: #07c160;
+  background: var(--wx-accent, var(--accent, #2563eb));
 }
 
 .wx-quota-bar.low > i {
@@ -1261,7 +1261,7 @@
 
 .wx-presence-dot.online,
 .wx-presence-dot.ready {
-  background: #07c160;
+  background: var(--ok, #16a34a);
 }
 
 .wx-presence-dot.low,
@@ -1774,7 +1774,7 @@
 }
 
 .wx-pools-status.ok {
-  background: rgba(7, 193, 96, 0.12);
+  background: color-mix(in srgb, var(--ok, #16a34a) 12%, transparent);
   color: var(--wx-accent);
 }
 
@@ -2549,7 +2549,7 @@
 }
 
 .wx-hdr-presence.online {
-  background: #07c160;
+  background: var(--ok, #16a34a);
 }
 
 .wx-hdr-presence.low {
@@ -2942,7 +2942,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #07c160;
+  background: var(--ok, #16a34a);
   flex-shrink: 0;
 }
 

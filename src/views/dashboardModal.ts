@@ -505,7 +505,7 @@ export function renderDashboardModalHtml(
         <div class="modal-card dashboard-modal-card">
           <div class="dash-head-row">
             <div>
-              <div class="modal-title">${tHtml("AgentMe 总览与调度看板")}</div>
+              <div class="modal-title">${tHtml("multi-muse 总览与调度看板")}</div>
               <div class="modal-desc">${tHtml("软件内实时监控全平台额度、7 天调用速度排行与单号定时巡检任务。")}</div>
             </div>
             ${rightActionHtml}

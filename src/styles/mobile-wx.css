@@ -1199,8 +1199,8 @@
 }
 
 .wx-pane-toggle-btn.active {
-  background: rgba(7, 193, 96, 0.14);
-  color: #07c160;
+  background: color-mix(in srgb, var(--wx-accent, var(--accent, #2563eb)) 14%, transparent);
+  color: var(--wx-accent, var(--accent, #2563eb));
 }
 
 .wx-pane-toggle-floating {
@@ -1512,8 +1512,8 @@ body.wx-col-resizing * {
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(7, 193, 96, 0.14);
-  color: #07c160;
+  background: color-mix(in srgb, var(--wx-accent, var(--accent, #2563eb)) 14%, transparent);
+  color: var(--wx-accent, var(--accent, #2563eb));
   font-weight: 600;
 }
 
@@ -1574,7 +1574,7 @@ body.wx-col-resizing * {
 }
 
 .dash-kpi-card.ok .dash-kpi-val {
-  color: #07c160;
+  color: var(--ok, #16a34a);
 }
 
 .dash-kpi-card.warn .dash-kpi-val {
@@ -1720,8 +1720,8 @@ body.wx-col-resizing * {
 }
 
 .dash-status-pill.ok {
-  background: rgba(7, 193, 96, 0.14);
-  color: #07c160;
+  background: color-mix(in srgb, var(--ok, #16a34a) 14%, transparent);
+  color: var(--ok, #16a34a);
 }
 
 .dash-status-pill.warn,

@@ -22,7 +22,7 @@ function loadLanguage(): AppLanguage {
 
 let language = loadLanguage();
 document.documentElement.lang = language;
-document.title = language === "en" ? "AgentMe · AI Account Cockpit" : "AgentMe";
+document.title = language === "en" ? "multi-muse · AI Account Cockpit" : "multi-muse";
 
 export function getLanguage(): AppLanguage {
   return language;
@@ -31,7 +31,7 @@ export function getLanguage(): AppLanguage {
 export function setLanguage(next: AppLanguage): void {
   language = next;
   document.documentElement.lang = next;
-  document.title = next === "en" ? "AgentMe · AI Account Cockpit" : "AgentMe";
+  document.title = next === "en" ? "multi-muse · AI Account Cockpit" : "multi-muse";
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, next);
   } catch {

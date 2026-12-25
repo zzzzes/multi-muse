@@ -4,6 +4,7 @@ import type { ModalMode, SettingsTab } from "../state/uiTypes";
 import type { ManagerSnapshot } from "../types";
 import { isMobilePlatform, supportsAccountProxy } from "../utils/accountHelpers";
 import { resolveReplySoundPreset } from "../utils/sound";
+import { loadY2kSkin, Y2K_SKINS, type Y2kSkinId } from "../utils/y2kSkin";
 
 export interface SettingsModalRenderDeps {
   uiZoomMin: number;
@@ -13,6 +14,7 @@ export interface SettingsModalRenderDeps {
   keepAliveNowBusy: boolean;
   keepAliveNowFeedback: string;
   renderImCard: () => string;
+  y2kSkin?: Y2kSkinId;
 }
 
 export function renderSettingsModalHtml(
@@ -72,6 +74,34 @@ export function renderSettingsModalHtml(
     ? requestedTab
     : "general";
 
+  const activeY2kSkin = deps.y2kSkin ?? loadY2kSkin();
+  const y2kSkinCardsHtml = Y2K_SKINS.map((skin) => {
+    const active = skin.id === activeY2kSkin;
+    const name = t(skin.nameZh);
+    const tagline = t(skin.taglineZh);
+    const light = skin.preview.light;
+    const dark = skin.preview.dark;
+    return `
+      <button class="y2k-skin-card${active ? " active" : ""}" type="button" data-y2k-skin="${skin.id}" aria-pressed="${active ? "true" : "false"}" title="${escapeHtml(`${name} — ${tagline}`)}">
+        <span class="y2k-skin-card-preview" aria-hidden="true">
+          <span class="y2k-skin-preview-pane is-light" style="background:linear-gradient(180deg,${light.title} 0 36%,${light.frame} 36% 50%,${light.paper} 50% 100%)">
+            <i style="background:${light.side}"></i>
+            <i style="background:${light.sel}"></i>
+            <i style="background:${light.accent}"></i>
+          </span>
+          <span class="y2k-skin-preview-pane is-dark" style="background:linear-gradient(180deg,${dark.title} 0 36%,${dark.frame} 36% 50%,${dark.paper} 50% 100%)">
+            <i style="background:${dark.side}"></i>
+            <i style="background:${dark.sel}"></i>
+            <i style="background:${dark.accent}"></i>
+          </span>
+        </span>
+        <span class="y2k-skin-card-name">${escapeHtml(name)}</span>
+        <span class="y2k-skin-card-tag">${escapeHtml(tagline)}</span>
+      </button>
+    `;
+  }).join("");
+  const activeY2kSkinName = t(Y2K_SKINS.find((skin) => skin.id === activeY2kSkin)?.nameZh ?? Y2K_SKINS[0].nameZh);
+
   const generalTabHtml = `
       <div class="settings-group-card">
         <div class="settings-group-title">${tHtml("外观与语言")}</div>
@@ -82,6 +112,15 @@ export function renderSettingsModalHtml(
             <option value="en" lang="en" ${getLanguage() === "en" ? "selected" : ""}>English</option>
           </select>
         </label>
+        <div class="setting-field y2k-skin-field">
+          <div class="setting-field-head">
+            <span class="setting-label">${tHtml("Y2K 主题皮肤")}</span>
+            <span class="modal-hint y2k-skin-current-label">${tHtml("当前：{0}", activeY2kSkinName)}</span>
+          </div>
+          <div class="y2k-skin-grid" role="group" aria-label="${tHtml("Y2K 主题皮肤")}">
+            ${y2kSkinCardsHtml}
+          </div>
+        </div>
         <div class="notify-sound-panel">
           <div class="notify-sound-row">
             <span class="notify-sound-label">${tHtml("字体与缩放")}</span>
