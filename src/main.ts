@@ -47,7 +47,6 @@ import {
   ICON_REFRESH,
   ICON_SEARCH,
   ICON_SETTINGS,
-  ICON_SIDEBAR_TOGGLE,
   ICON_SYNC,
   ICON_TEMPLATE,
   ICON_THEME_DARK,
@@ -61,7 +60,7 @@ import {
   ICON_WIN_MIN,
   renderAppLogoSvg,
 } from "./constants/ui";
-import { renderRailPanel } from "./views/railPanel";
+import { renderAlmaSidebar, renderAlmaStageCluster, type AlmaFilterPill } from "./views/almaSidebar";
 import { renderGroupsPanel } from "./views/groupsPanel";
 import { renderPoolsPanel, routeStatusText } from "./views/poolsPanel";
 import { buildDirectHandoverContext } from "./utils/handover";
@@ -94,6 +93,7 @@ import {
 import type {
   AccountProxyHealthResult,
   ChatFilterPill,
+  SidebarQuotaSummary,
   DesktopSidebarLayout,
   DirectDraftAttachment,
   DirectShellConfig,
@@ -790,6 +790,9 @@ let groupSearchOpen = false;
 let groupSearchQuery = "";
 const MAX_CHAT_VIEW_STATE_ENTRIES = 80;
 const CHAT_WINDOW_PAGE_SIZE = 40;
+// Alma 悬浮 Composer 的圆形发送 / 停止按钮图标。
+const ICON_SEND_SB = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
+const ICON_STOP_SB = `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`;
 const chatRenderLimitByKey = new Map<string, number>();
 function capMapSize<K, V>(map: Map<K, V>, maxEntries = MAX_CHAT_VIEW_STATE_ENTRIES): void {
   while (map.size > maxEntries) {
@@ -1500,40 +1503,46 @@ let mobileMessagesQuery = "";
 let mobileGroupToolsOpen = false;
 const MOBILE_COLLAPSED_GROUPS_KEY = "maam.mobile.collapsedGroups";
 const DESKTOP_PINNED_IDS_KEY = "maam.desktop.pinnedIds";
-const DESKTOP_SIDEBAR_LAYOUT_KEY = "maam_desktop_sidebar_layout_v2";
+const DESKTOP_SIDEBAR_LAYOUT_KEY = "maam_desktop_sidebar_layout_v3";
 const SYNC_INCLUDE_PROXY_KEY = "maam_sync_include_proxy";
-const DESKTOP_RAIL_DEFAULT_W = 72;
-const DESKTOP_RAIL_MIN_W = 68;
-const DESKTOP_RAIL_MAX_W = 124;
-const DESKTOP_RAIL_COLLAPSE_THRESHOLD = 36;
-const DESKTOP_LIST_DEFAULT_W = 264;
-const DESKTOP_LIST_MIN_W = 180;
-const DESKTOP_LIST_MAX_W = 400;
-const DESKTOP_LIST_COLLAPSE_THRESHOLD = 130;
+// Alma 单统一侧栏宽度（px）。折叠阈值以下的拖拽视为收起。
+const DESKTOP_SIDEBAR_DEFAULT_W = 256;
+const DESKTOP_SIDEBAR_MIN_W = 200;
+const DESKTOP_SIDEBAR_MAX_W = 380;
+const DESKTOP_SIDEBAR_COLLAPSE_THRESHOLD = 136;
+// 桌面端极简顶栏高度（px），作为后端 WebView 挖洞 topOffset 的回退值。
+const DESKTOP_TOPBAR_HEIGHT = 42;
+// 侧栏展开 / 折叠时舞台顶栏的左内边距：macOS 需为交通灯留白。
+const DESKTOP_STAGE_HEADER_PL_EXPANDED = 14;
+
+function clampDesktopSidebarWidth(raw: number): number {
+  if (!Number.isFinite(raw)) return DESKTOP_SIDEBAR_DEFAULT_W;
+  return Math.max(DESKTOP_SIDEBAR_MIN_W, Math.min(DESKTOP_SIDEBAR_MAX_W, Math.round(raw)));
+}
 
 function loadDesktopSidebarLayout(): DesktopSidebarLayout {
   const def: DesktopSidebarLayout = {
-    railVisible: true,
-    listVisible: true,
-    railWidth: DESKTOP_RAIL_DEFAULT_W,
-    listWidth: DESKTOP_LIST_DEFAULT_W,
+    sidebarVisible: true,
+    sidebarWidth: DESKTOP_SIDEBAR_DEFAULT_W,
   };
   try {
     const raw = localStorage.getItem(DESKTOP_SIDEBAR_LAYOUT_KEY);
     if (!raw) return def;
     const p = JSON.parse(raw) as Partial<DesktopSidebarLayout>;
-    return {
-      railVisible: typeof p.railVisible === "boolean" ? p.railVisible : true,
-      listVisible: typeof p.listVisible === "boolean" ? p.listVisible : true,
-      railWidth:
-        typeof p.railWidth === "number" && Number.isFinite(p.railWidth)
-          ? Math.max(DESKTOP_RAIL_MIN_W, Math.min(DESKTOP_RAIL_MAX_W, Math.round(p.railWidth)))
-          : DESKTOP_RAIL_DEFAULT_W,
-      listWidth:
-        typeof p.listWidth === "number" && Number.isFinite(p.listWidth)
-          ? Math.max(DESKTOP_LIST_MIN_W, Math.min(DESKTOP_LIST_MAX_W, Math.round(p.listWidth)))
-          : DESKTOP_LIST_DEFAULT_W,
-    };
+    // v4 单侧栏字段优先；缺失时回退 v3 双栏的 list* 字段，再回退默认值。
+    const widthRaw =
+      typeof p.sidebarWidth === "number" && Number.isFinite(p.sidebarWidth)
+        ? p.sidebarWidth
+        : typeof p.listWidth === "number" && Number.isFinite(p.listWidth)
+          ? p.listWidth
+          : DESKTOP_SIDEBAR_DEFAULT_W;
+    const visible =
+      typeof p.sidebarVisible === "boolean"
+        ? p.sidebarVisible
+        : typeof p.listVisible === "boolean"
+          ? p.listVisible
+          : true;
+    return { sidebarVisible: visible, sidebarWidth: clampDesktopSidebarWidth(widthRaw) };
   } catch {
     return def;
   }
@@ -1547,29 +1556,34 @@ let lastSyncedDesktopLayoutKey = "";
 
 function saveDesktopSidebarLayout(): void {
   try {
-    localStorage.setItem(DESKTOP_SIDEBAR_LAYOUT_KEY, JSON.stringify(desktopSidebarLayout));
+    localStorage.setItem(
+      DESKTOP_SIDEBAR_LAYOUT_KEY,
+      JSON.stringify({
+        sidebarVisible: desktopSidebarLayout.sidebarVisible,
+        sidebarWidth: desktopSidebarLayout.sidebarWidth,
+      })
+    );
   } catch {
   }
 }
 
-function getEffectiveRailWidth(): number {
-  return desktopSidebarLayout.railVisible ? desktopSidebarLayout.railWidth : 0;
-}
-
-function getEffectiveListWidth(): number {
-  const raw = desktopSidebarLayout.listVisible ? desktopSidebarLayout.listWidth : 0;
-  if (raw <= 0) return 0;
+function getEffectiveSidebarWidth(): number {
+  if (!desktopSidebarLayout.sidebarVisible) return 0;
+  const raw = desktopSidebarLayout.sidebarWidth;
   const vw = window.innerWidth;
   if (Number.isFinite(vw) && vw > 320) {
-    const rw = getEffectiveRailWidth();
-    const maxList = Math.max(0, Math.floor(vw - rw - 260));
-    return Math.min(raw, maxList);
+    return Math.min(raw, Math.max(0, Math.floor(vw - 260)));
   }
   return raw;
 }
 
 function getDesktopLeftPaneWidth(): number {
-  return getEffectiveRailWidth() + getEffectiveListWidth() + 18;
+  return getEffectiveSidebarWidth();
+}
+
+function getDesktopStageHeaderPadding(): number {
+  if (desktopSidebarLayout.sidebarVisible) return DESKTOP_STAGE_HEADER_PL_EXPANDED;
+  return snapshot?.platform === "macos" ? 84 : 12;
 }
 
 const UI_ZOOM_MIN = 70;
@@ -1630,9 +1644,9 @@ function syncDesktopLeftPaneWidthToBackend(immediate = false): void {
     if (!snapshot || isMobilePlatform(snapshot.platform)) return;
     const headerEl = document.querySelector<HTMLElement>(".wx-stage-header");
     const raw = getDesktopLeftPaneWidth();
-    const rawTop = headerEl ? headerEl.getBoundingClientRect().bottom : 52;
+    const rawTop = headerEl ? headerEl.getBoundingClientRect().bottom : DESKTOP_TOPBAR_HEIGHT;
     const width = Number.isFinite(raw) ? Math.max(0, raw) : 0;
-    const topOffset = Number.isFinite(rawTop) && rawTop > 0 ? rawTop : 52;
+    const topOffset = Number.isFinite(rawTop) && rawTop > 0 ? rawTop : DESKTOP_TOPBAR_HEIGHT;
     const vw = Number.isFinite(window.innerWidth) ? window.innerWidth : 0;
     const vh = Number.isFinite(window.innerHeight) ? window.innerHeight : 0;
     const key = `${width.toFixed(1)}|${topOffset.toFixed(1)}|${vw.toFixed(1)}|${vh.toFixed(1)}`;
@@ -1765,10 +1779,12 @@ function animateDesktopSidebarToggle(targetVisible: boolean, onDone?: () => void
     cancelAnimationFrame(sidebarToggleAnimRafId);
     sidebarToggleAnimRafId = null;
   }
-  const prevVisible = desktopSidebarLayout.listVisible;
-  desktopSidebarLayout.railVisible = true;
-  desktopSidebarLayout.listVisible = targetVisible;
+  const prevVisible = desktopSidebarLayout.sidebarVisible;
+  desktopSidebarLayout.sidebarVisible = targetVisible;
   saveDesktopSidebarLayout();
+  // 侧栏展开后菜单回到侧栏内渲染，折叠时菜单位置与平台收纳浮层都会失效，两者统一复位。
+  closeDesktopQuickMenuState();
+  if (!targetVisible) railAppsPickerOpen = false;
 
   const shell = document.querySelector<HTMLElement>(".desktop-shell.wx-desktop");
   if (!shell || prevVisible === targetVisible) {
@@ -1779,28 +1795,20 @@ function animateDesktopSidebarToggle(targetVisible: boolean, onDone?: () => void
     return;
   }
 
-  const rw = getEffectiveRailWidth();
-  const fullListW = desktopSidebarLayout.listWidth;
-  const startW = prevVisible ? fullListW : 0;
-  const endW = targetVisible ? fullListW : 0;
-  const listCol = shell.querySelector<HTMLElement>(".wx-middle-col");
-  const listResizer = shell.querySelector<HTMLElement>("#wx-list-resizer");
-  const edgeBtn = shell.querySelector<HTMLButtonElement>("#wx-sidebar-collapse-btn");
+  const fullW = desktopSidebarLayout.sidebarWidth;
+  const startW = prevVisible ? fullW : 0;
+  const endW = targetVisible ? fullW : 0;
+  const sidebar = shell.querySelector<HTMLElement>(".alma-sidebar");
+  const resizer = shell.querySelector<HTMLElement>("#alma-sidebar-resizer");
   const isMac = snapshot?.platform === "macos";
-  const safePx = isMac ? 78 : 0;
+  const collapsedPl = isMac ? 84 : 12;
 
-  if (listCol) listCol.classList.remove("is-collapsed");
-  if (listResizer) listResizer.style.display = targetVisible ? "" : "none";
-  if (edgeBtn) {
-    edgeBtn.classList.toggle("is-collapsed", !targetVisible);
-    const label = targetVisible ? t("折叠侧边列表") : t("展开侧边列表");
-    edgeBtn.title = label;
-    edgeBtn.setAttribute("aria-label", label);
-  }
+  if (sidebar) sidebar.classList.remove("is-collapsed");
+  if (resizer) resizer.style.display = targetVisible ? "" : "none";
 
   const headerEl = document.querySelector<HTMLElement>(".wx-stage-header");
-  const rawTop = headerEl ? headerEl.getBoundingClientRect().bottom : 52;
-  const topOffset = Number.isFinite(rawTop) && rawTop > 0 ? rawTop : 52;
+  const rawTop = headerEl ? headerEl.getBoundingClientRect().bottom : DESKTOP_TOPBAR_HEIGHT;
+  const topOffset = Number.isFinite(rawTop) && rawTop > 0 ? rawTop : DESKTOP_TOPBAR_HEIGHT;
   const startTime = performance.now();
   const durationMs = 190;
 
@@ -1808,19 +1816,17 @@ function animateDesktopSidebarToggle(targetVisible: boolean, onDone?: () => void
     const tNorm = Math.min(1, Math.max(0, (now - startTime) / durationMs));
     const ease = 1 - Math.pow(1 - tNorm, 3);
     const curW = startW + (endW - startW) * ease;
-    const progress = fullListW > 0 ? curW / fullListW : targetVisible ? 1 : 0;
-    const collapsedSearchPl = 10;
-    const expandedSearchPl = Math.max(10, safePx - rw);
-    const curSearchPl = collapsedSearchPl + (expandedSearchPl - collapsedSearchPl) * progress;
-    const curStagePl = Math.max(16, (safePx - rw) * (1 - progress));
+    const progress = fullW > 0 ? curW / fullW : targetVisible ? 1 : 0;
+    const curStagePl =
+      collapsedPl + (DESKTOP_STAGE_HEADER_PL_EXPANDED - collapsedPl) * progress;
 
+    shell.style.setProperty("--mm-sidebar-w", `${curW.toFixed(1)}px`);
     shell.style.setProperty("--wx-list-w", `${curW.toFixed(1)}px`);
-    shell.style.setProperty("--wx-list-search-pl", `${curSearchPl.toFixed(1)}px`);
     shell.style.setProperty("--wx-stage-header-pl", `${curStagePl.toFixed(1)}px`);
 
     const vw = Number.isFinite(window.innerWidth) ? window.innerWidth : 0;
     const vh = Number.isFinite(window.innerHeight) ? window.innerHeight : 0;
-    const paneWidth = rw + curW + 18;
+    const paneWidth = curW;
     lastSyncedDesktopLayoutKey = `${paneWidth.toFixed(1)}|${topOffset.toFixed(1)}|${vw.toFixed(1)}|${vh.toFixed(1)}`;
     void invoke<void>("set_desktop_left_pane_width", {
       width: paneWidth,
@@ -1838,6 +1844,8 @@ function animateDesktopSidebarToggle(targetVisible: boolean, onDone?: () => void
       syncDesktopLeftPaneWidthToBackend(true);
       lastBuiltinBrowserLayoutKey = "";
       syncBuiltinBrowserLayoutToBackend(true);
+      // 舞台顶栏 / 拖拽条内的「展开侧栏 + 搜索 + 新建」簇依赖重渲染出现或移除。
+      rerenderPreservingScroll();
       onDone?.();
     }
   };
@@ -1863,47 +1871,20 @@ function applyDesktopSidebarDom(animate = false): void {
     shell.classList.remove("wx-layout-animating");
   }
 
-  const rw = getEffectiveRailWidth();
-  const lw = getEffectiveListWidth();
-  const isMac = snapshot?.platform === "macos";
-  const safePx = isMac ? 78 : 0;
-  const listSearchPl = desktopSidebarLayout.listVisible ? Math.max(10, safePx - rw) : 10;
-  const stageHeaderPl = desktopSidebarLayout.listVisible
-    ? 16
-    : Math.max(16, safePx - rw);
+  const sw = getEffectiveSidebarWidth();
+  const visible = desktopSidebarLayout.sidebarVisible;
+  shell.style.setProperty("--mm-sidebar-w", `${sw}px`);
+  shell.style.setProperty("--wx-list-w", `${sw}px`);
+  shell.style.setProperty("--wx-stage-header-pl", `${getDesktopStageHeaderPadding()}px`);
 
-  shell.style.setProperty("--wx-rail-w", `${rw}px`);
-  shell.style.setProperty("--wx-list-w", `${lw}px`);
-  shell.style.setProperty("--wx-list-search-pl", `${listSearchPl}px`);
-  shell.style.setProperty("--wx-stage-header-pl", `${stageHeaderPl}px`);
-
-  const rail = shell.querySelector<HTMLElement>(".wx-rail");
-  if (rail) {
-    rail.classList.toggle("is-collapsed", !desktopSidebarLayout.railVisible);
-    rail.classList.toggle("is-compact", rw > 0 && rw <= 64);
-    rail.classList.toggle("is-wide", rw >= 92);
+  const sidebar = shell.querySelector<HTMLElement>(".alma-sidebar");
+  if (sidebar) {
+    sidebar.classList.toggle("is-collapsed", !visible);
+    sidebar.classList.toggle("is-narrow", sw > 0 && sw < 240);
   }
-  const railResizer = shell.querySelector<HTMLElement>("#wx-rail-resizer");
-  if (railResizer) {
-    railResizer.style.display = desktopSidebarLayout.railVisible ? "" : "none";
-  }
-
-  const listCol = shell.querySelector<HTMLElement>(".wx-middle-col");
-  if (listCol) {
-    listCol.classList.toggle("is-collapsed", !desktopSidebarLayout.listVisible);
-    listCol.classList.toggle("is-narrow", lw > 0 && lw < 215);
-  }
-  const listResizer = shell.querySelector<HTMLElement>("#wx-list-resizer");
-  if (listResizer) {
-    listResizer.style.display = desktopSidebarLayout.listVisible ? "" : "none";
-  }
-
-  const edgeBtn = shell.querySelector<HTMLButtonElement>("#wx-sidebar-collapse-btn");
-  if (edgeBtn) {
-    edgeBtn.classList.toggle("is-collapsed", !desktopSidebarLayout.listVisible);
-    const label = desktopSidebarLayout.listVisible ? t("折叠侧边列表") : t("展开侧边列表");
-    edgeBtn.title = label;
-    edgeBtn.setAttribute("aria-label", label);
+  const resizer = shell.querySelector<HTMLElement>("#alma-sidebar-resizer");
+  if (resizer && !almaSidebarResizerDragging) {
+    resizer.style.display = visible ? "" : "none";
   }
 }
 
@@ -1955,7 +1936,40 @@ let groupTargetPopoverOpen = false;
 const desktopPinnedIds = new Set<string>(loadStringSetStorage(DESKTOP_PINNED_IDS_KEY));
 const PINNED_RAIL_PROVIDERS_KEY = "agentme.pinnedRailProviders.v1";
 let railAppsPickerOpen = false;
-let railAppsModalElevated = false;
+// Alma 侧栏底栏「更多」弹层：始终在 DOM 中，仅用 hidden 属性显隐。
+let almaMoreMenuOpen = false;
+// 侧栏拖拽缩放进行中：期间保持拖拽条可见，避免指针捕获丢失。
+let almaSidebarResizerDragging = false;
+// 折叠侧栏时「+ 新建」菜单落在原生子 WebView 区域之上，需临时抬升 manager 视图避免被盖住。
+let desktopQuickMenuModalElevated = false;
+
+/** 关闭「+ 新建」菜单并复位 manager 视图抬升状态（不触发重渲染）。 */
+function closeDesktopQuickMenuState(): void {
+  desktopQuickMenuOpen = false;
+  if (!desktopQuickMenuModalElevated) return;
+  desktopQuickMenuModalElevated = false;
+  if (modal.kind === "none") {
+    void invoke("set_modal_active", { active: false }).catch(() => {});
+  }
+}
+
+async function setDesktopQuickMenuOpen(next: boolean): Promise<void> {
+  if (!next) {
+    closeDesktopQuickMenuState();
+    rerenderPreservingScroll();
+    return;
+  }
+  desktopQuickMenuOpen = true;
+  const needRaise = !desktopSidebarLayout.sidebarVisible && modal.kind === "none";
+  if (needRaise && !desktopQuickMenuModalElevated) {
+    desktopQuickMenuModalElevated = true;
+    try {
+      await invoke("set_modal_active", { active: true });
+    } catch {
+    }
+  }
+  rerenderPreservingScroll();
+}
 let exportingAccountChatKey: string | null = null;
 const autoFailoverHandledKeys = new Set<string>();
 
@@ -1992,24 +2006,9 @@ function savePinnedRailProviders(ids: string[]): void {
   }
 }
 
+// 平台收纳浮层已完全收进侧栏宽度内（不跨进原生子 WebView），无需抬升 manager 视图。
 async function setRailAppsPickerOpen(next: boolean): Promise<void> {
   railAppsPickerOpen = next;
-  const needRaise = next && !desktopSidebarLayout.listVisible && modal.kind === "none";
-  if (needRaise && !railAppsModalElevated) {
-    railAppsModalElevated = true;
-    try {
-      await invoke("set_modal_active", { active: true });
-    } catch {
-    }
-  } else if (!next && railAppsModalElevated) {
-    railAppsModalElevated = false;
-    if (modal.kind === "none") {
-      try {
-        await invoke("set_modal_active", { active: false });
-      } catch {
-      }
-    }
-  }
   rerenderPreservingScroll();
 }
 let poolsImportMode: "sub" | "clash" = "sub";
@@ -2566,21 +2565,60 @@ function getCloudSyncIndicator(state: ManagerSnapshot): {
   return null;
 }
 
-function renderDesktopLeftRail(state: ManagerSnapshot): string {
-  return renderRailPanel({
+/** 平台筛选芯片的 14px 微图标（自定义站点无内置 logo 时退回首字母角标）。 */
+function renderAlmaFilterPillIcon(state: ManagerSnapshot, id: string): string {
+  if (id === "group") return ICON_GROUP;
+  if (id === "external") return ICON_CONTACTS;
+  const prov = state.providers.find((p) => p.id === id);
+  return prov ? renderProviderLogo(prov, "alma-sb-chip-ico") : "";
+}
+
+function renderDesktopSidebarBody(state: ManagerSnapshot): string {
+  if (desktopTab === "chats") return renderDesktopChatsTab(state, desktopSearchQuery);
+  if (desktopTab === "groups") return renderDesktopGroupsTab(state, desktopSearchQuery);
+  if (desktopTab === "notes") return renderDesktopNotesTab(state, desktopSearchQuery);
+  return renderDesktopPoolsTab(state, desktopSearchQuery);
+}
+
+function renderDesktopSidebar(state: ManagerSnapshot): string {
+  const isMacCmd = navigator.userAgent.includes("Mac");
+  const searchPlaceholder =
+    desktopTab === "chats"
+      ? t("搜索会话 / 群聊…")
+      : desktopTab === "groups"
+        ? t("搜索群聊名称或成员...")
+        : desktopTab === "notes"
+          ? t("搜索笔记标题、正文或标签...")
+          : t("搜索代理池、账号或节点...");
+  const pills = buildChatPlatformFilterPills(state).map<AlmaFilterPill>((p) => ({
+    ...p,
+    iconHtml: renderAlmaFilterPillIcon(state, p.id),
+  }));
+  return renderAlmaSidebar({
     state,
+    platform: state.platform,
     desktopTab,
-    chatPlatformFilter,
-    viewMode,
+    sidebarVisible: desktopSidebarLayout.sidebarVisible,
+    sidebarWidth: getEffectiveSidebarWidth(),
+    searchPlaceholder,
+    searchQuery: desktopSearchQuery,
+    filterPills: pills,
+    activeFilterId: resolveEffectiveChatFilter(pills),
+    isMacCmd,
+    railAppsPickerOpen,
+    pinnedRailProviders: getPinnedRailProviders(state),
+    // 折叠侧栏 width:0 + overflow:hidden 会裁掉弹层，此时菜单改由舞台渲染（见 renderDesktopStageArea）。
+    quickMenuHtml: desktopSidebarLayout.sidebarVisible ? renderDesktopQuickMenu(state) : "",
+    conflictsHtml: renderConflictsHtml(state),
+    bodyHtml: renderDesktopSidebarBody(state),
+    moreMenuOpen: almaMoreMenuOpen,
+    alertCount: countDashboardAlerts(state),
     themeMode,
     themeLabelText: themeLabel(themeMode),
     themeIconSvg: themeIcon(themeMode),
     hasUpdate: Boolean(updateState.result?.hasUpdate),
     latestVersion: updateState.result?.latestVersion,
     syncInd: getCloudSyncIndicator(state),
-    pinnedRailProviders: getPinnedRailProviders(state),
-    railAppsPickerOpen,
-    builtinBrowserOpen,
     themePlugins: installedThemePlugins,
     activeThemePluginId: activeThemePlugin.id,
     themePluginName: themePluginLabel(),
@@ -2711,6 +2749,36 @@ function renderChatPlatformFilterBar(pills: ChatFilterPill[], variant: "desktop"
   `;
 }
 
+/** Alma 单侧栏行的安静额度微指示（替代右侧 40px 圆环），仅携带文案与悬浮钩子。 */
+function renderAlmaQuotaMicro(
+  acc: AccountRecord,
+  summary: SidebarQuotaSummary | null
+): string {
+  if (!summary) return "";
+  const raw = (summary.narrowText || summary.wideText || "").trim();
+  const isInf = summary.wideText === "∞" || summary.narrowText === "∞" || /无限|UNLIMITED/i.test(raw);
+  const isSyncing = !isInf && summary.remainingPct === null && /同步|sync|loading|检测/i.test(raw);
+  const label = isInf
+    ? "∞"
+    : summary.remainingPct !== null
+      ? `${summary.remainingPct}%`
+      : raw && raw.length <= 6
+        ? raw
+        : "—";
+  const title = [summary.title, summary.resetText].filter(Boolean).join(" · ") || label;
+  return `<span class="alma-sb-quota ${summary.tone}${isSyncing ? " syncing" : ""}" data-quota-hover-provider="${escapeHtml(acc.providerId)}" data-quota-hover-uuid="${escapeHtml(acc.uuid)}" title="${escapeHtml(title)}">${escapeHtml(label)}</span>`;
+}
+
+function renderAlmaUnreadMicro(unread: number): string {
+  if (unread <= 0) return "";
+  return `<span class="alma-sb-unread" title="${escapeHtml(t("{0} 条未读", unread))}" aria-label="${escapeHtml(t("{0} 条未读", unread))}">${unread > 99 ? "99+" : unread}</span>`;
+}
+
+function renderAlmaPinOp(id: string, pinned: boolean): string {
+  const label = pinned ? t("取消置顶") : t("置顶会话");
+  return `<button class="wx-pin-btn alma-sb-op ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" type="button">${ICON_PIN}</button>`;
+}
+
 function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
   const providerMap = new Map(state.providers.map((p) => [p.id, p]));
   const directChatMap = new Map<string, CueDirectChatRecord>();
@@ -2727,6 +2795,7 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     pinned: boolean;
     active: boolean;
     orderRank: number;
+    attention: boolean;
     timeMs: number;
     html: string;
   };
@@ -2735,54 +2804,52 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
 
   if (effectiveFilter === "all" || effectiveFilter === "group") {
     for (const g of state.groupChats) {
-    if (q && !g.name.toLowerCase().includes(q)) {
-      const memberNames = g.members
-        .map((m) => resolveMemberMeta(state, m).alias)
-        .join(" ");
-      if (!memberNames.toLowerCase().includes(q)) continue;
-    }
-    const lastMsg = g.messages[g.messages.length - 1];
-    const lastTs = lastMsg?.createdAtMs ?? g.createdAtMs;
-    const rawPreview = lastMsg
-      ? lastMsg.content.trim()
-        ? `${lastMsg.senderName || (lastMsg.role === "user" ? t("我") : "AI")}: ${lastMsg.content.trim()}`
-        : lastMsg.media && lastMsg.media.length > 0
-          ? t("{0}: [附件 {1}]", lastMsg.senderName || "AI", lastMsg.media.length)
-          : t("{0} 位成员协同", g.members.length)
-      : t("{0} 个 AI 成员 · 点击进入协同", g.members.length);
-    const active = viewMode === "groups" && state.activeGroupId === g.id;
-    const needsAuth = groupHasNeedsAuth(g);
-    const id = `group:${g.id}`;
-    const pinned = desktopPinnedIds.has(id);
-    const unread = getUnreadCount(unreadKeyForGroup(g.id));
+      if (q && !g.name.toLowerCase().includes(q)) {
+        const memberNames = g.members
+          .map((m) => resolveMemberMeta(state, m).alias)
+          .join(" ");
+        if (!memberNames.toLowerCase().includes(q)) continue;
+      }
+      const lastMsg = g.messages[g.messages.length - 1];
+      const lastTs = lastMsg?.createdAtMs ?? g.createdAtMs;
+      const active = viewMode === "groups" && state.activeGroupId === g.id;
+      const needsAuth = groupHasNeedsAuth(g);
+      const id = `group:${g.id}`;
+      const pinned = desktopPinnedIds.has(id);
+      const unread = getUnreadCount(unreadKeyForGroup(g.id));
+      const dotState = needsAuth ? "offline" : unread > 0 ? "unread" : "online";
+      const dotTitle = needsAuth
+        ? t("部分成员需重新认证")
+        : unread > 0
+          ? t("{0} 条未读", unread)
+          : t("{0} 位成员", g.members.length);
 
-    entries.push({
-      id,
-      pinned,
-      active,
-      orderRank: 0,
-      timeMs: lastTs,
-      html: `
-        <div class="wx-chat-row ${active ? "active" : ""} ${pinned ? "pinned" : ""}" data-select-group-id="${escapeHtml(g.id)}">
-          <div class="wx-chat-avatar wx-group-avatar-wrap">
-            ${renderGroupAvatarGrid(state, g)}
-            ${unread > 0 ? renderUnreadBadgeHtml(unread) : needsAuth ? `<span class="wx-presence-dot offline" title="${tHtml("部分成员需重新认证")}"></span>` : ""}
+      entries.push({
+        id,
+        pinned,
+        active,
+        orderRank: 0,
+        attention: needsAuth || unread > 0,
+        timeMs: lastTs,
+        html: `
+          <div class="wx-chat-row alma-sb-row ${active ? "active" : ""} ${pinned ? "pinned" : ""} ${needsAuth ? "is-alert" : ""}" data-select-group-id="${escapeHtml(g.id)}" title="${escapeHtml(g.name)}">
+            <span class="alma-sb-lead">
+              <span class="alma-sb-ico is-group">${ICON_GROUP}</span>
+              <span class="alma-sb-dot ${dotState}" title="${escapeHtml(dotTitle)}"></span>
+            </span>
+            <span class="alma-sb-main">
+              <span class="wx-chat-name alma-sb-name">${escapeHtml(g.name)}</span>
+              <span class="alma-sb-sub">${escapeHtml(t("{0} 位成员 · {1}", g.members.length, formatShortTime(lastTs)))}</span>
+            </span>
+            <span class="alma-sb-tail">
+              ${needsAuth ? `<span class="alma-sb-alert">${tHtml("需认证")}</span>` : ""}
+              ${renderAlmaUnreadMicro(unread)}
+              <span class="alma-sb-ops">${renderAlmaPinOp(id, pinned)}</span>
+            </span>
           </div>
-          <div class="wx-chat-body">
-            <div class="wx-chat-top">
-              <span class="wx-chat-name">${escapeHtml(g.name)}</span>
-              <span class="wx-brand-tag group">${tHtml("群({0})", g.members.length)}</span>
-              <span class="wx-chat-time">${escapeHtml(formatShortTime(lastTs))}</span>
-            </div>
-            <div class="wx-chat-sub">
-              <span class="wx-chat-preview">${escapeHtml(rawPreview)}</span>
-              <button class="wx-pin-btn ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${pinned ? t("取消置顶") : t("置顶会话")}" type="button">${pinned ? t("已置顶") : t("置顶")}</button>
-            </div>
-          </div>
-        </div>
-      `,
-    });
-  }
+        `,
+      });
+    }
   }
 
   for (const acc of state.accounts) {
@@ -2799,10 +2866,7 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     ) {
       continue;
     }
-    const directChat = directChatMap.get(`${acc.providerId}:${acc.uuid}`);
-    const lastDirect = directChat?.messages[directChat.messages.length - 1];
     const pageError = findAccountPageError(state, acc);
-    const quotaState = resolveQuotaState(acc);
     const active = viewMode === "provider" && isSameKey(state.activeAccount, acc);
     const switching = isSameKey(effectiveSwitchingKey(state), acc);
     const streamingDeadline = activeStreamingAccountKeys.get(`${acc.providerId}:${acc.uuid}`) ?? 0;
@@ -2823,70 +2887,48 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     }
     const lightweight = usesNativeDirectStage(acc);
     const presence = resolveAccountPresence(state, acc);
+    const quotaState = resolveQuotaState(acc);
     const sidebarQuota = buildSidebarQuotaSummary(acc, presence, quotaState);
     const id = `acc:${acc.providerId}:${acc.uuid}`;
     const pinned = desktopPinnedIds.has(id);
     const isAlertSub = presence.state === "offline" || presence.state === "limited";
-    let preview = "";
-    if (presence.state === "offline") {
-      preview = pageError ? tBackend(pageError) : t("需重登");
-    } else if (presence.state === "limited" && !lastDirect) {
-      preview = t("已限额{0}", presence.resetText ? ` · ${presence.resetText}` : "");
-    } else if (lastDirect) {
-      preview = lastDirect.content.trim()
-        ? `${lastDirect.role === "user" ? t("我: ") : ""}${lastDirect.content.trim()}`
-        : t("[附件 {0}]", lastDirect.media?.length ?? 1);
-    } else if (sidebarQuota?.resetText) {
-      preview = sidebarQuota.resetText;
-    } else if (!sidebarQuota && acc.quotaText) {
-      preview = tBackend(acc.quotaText);
-    }
-    const timeMs = lastDirect?.createdAtMs ?? acc.createdAtMs;
-    const timeText = lastDirect ? formatShortTime(lastDirect.createdAtMs) : "";
     const unread = getUnreadCount(unreadKeyForAccount(acc.providerId, acc.uuid));
     const displayName = sidebarAccountName(acc);
-    const modeTooltip = lightweight
-      ? `${localizeProviderShortName(prov)} · ${t("⚡ 协议模式")}`
-      : `${localizeProviderShortName(prov)} · ${t("网页隔离")}`;
-    const orbHtml = renderQuotaOrb(acc, sidebarQuota, "row");
+    const dotTitle = pageError
+      ? tBackend(pageError)
+      : presence.state === "limited"
+        ? presence.resetText || presence.label
+        : presence.label;
+    const subParts = [localizeProviderShortName(prov), lightweight ? t("协议") : t("网页")];
+    const modeTitle = `${localizeProviderShortName(prov)} · ${lightweight ? t("⚡ 协议模式") : t("网页隔离")}`;
 
     entries.push({
       id,
       pinned,
       active,
       orderRank: 1,
-      timeMs,
+      attention: isAlertSub || unread > 0,
+      timeMs: acc.createdAtMs,
       html: `
-        <div class="wx-chat-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${isBusy ? "is-busy" : ""} ${isLowQuota ? "is-low-quota" : ""} ${pinned ? "pinned" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}">
-          <div class="wx-chat-avatar ${isAlertSub ? "warn" : ""}">
-            ${(() => {
-              const av = resolveAccountAvatarUrl(acc);
-              return av ? `<img src="${escapeHtml(av)}" alt="" class="wx-avatar-img" draggable="false" />` : `<span>${escapeHtml(computeAvatarText(acc))}</span>`;
-            })()}
-            <span class="wx-micro-badge">${renderProviderLogo(prov, "wx-micro-logo")}</span>
-            ${renderReadinessPip(resolveAccountReadinessPip(state, acc))}
-            ${unread > 0 ? renderUnreadBadgeHtml(unread) : ""}
-          </div>
-          <div class="wx-chat-body">
-            <div class="wx-chat-top">
-              <span class="wx-chat-name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
-              ${(() => {
-                const kr = resolveAccountKeepReadyBadge(state, acc);
-                return kr ? `<span class="${kr.className}" title="${escapeHtml(kr.title)}">${escapeHtml(kr.label)}</span>` : "";
-              })()}
-              ${proxyDotHtml}
-              <span class="wx-mode-icon-badge ${lightweight ? "proto" : "web"}" title="${escapeHtml(modeTooltip)}">${lightweight ? ICON_BOLT : ICON_GLOBE}</span>
-              ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
-            </div>
-            <div class="wx-chat-sub">
-              ${preview ? `<span class="wx-chat-preview ${presence.state === "limited" ? "limited" : isAlertSub ? "warn" : ""}">${escapeHtml(preview)}</span>` : `<span class="wx-chat-preview-spacer"></span>`}
-              <span class="wx-chat-sub-ops">
-                <button class="wx-pin-btn ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${pinned ? t("取消置顶") : t("置顶会话")}" type="button">${pinned ? t("已置顶") : t("置顶")}</button>
-                <button class="wx-chat-del-btn ${presence.state === "offline" ? "always-show" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-remove-uuid="${escapeHtml(acc.uuid)}" title="${tHtml("移除该账号")}" type="button">${ICON_TRASH}</button>
-              </span>
-            </div>
-          </div>
-          ${orbHtml ? `<div class="wx-chat-orb-col">${orbHtml}</div>` : ""}
+        <div class="wx-chat-row alma-sb-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${isBusy ? "is-busy" : ""} ${isLowQuota ? "is-low-quota" : ""} ${pinned ? "pinned" : ""} ${presence.state === "limited" ? "is-limited" : ""} ${isAlertSub ? "is-alert" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}" title="${escapeHtml(displayName)}">
+          <span class="alma-sb-lead">
+            <span class="alma-sb-ico is-${escapeHtml(acc.providerId)}" title="${escapeHtml(modeTitle)}">${renderProviderLogo(prov, "alma-sb-ico-img")}</span>
+            <span class="alma-sb-dot ${presence.state}" title="${escapeHtml(dotTitle)}"></span>
+          </span>
+          <span class="alma-sb-main">
+            <span class="wx-chat-name alma-sb-name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
+            <span class="alma-sb-sub">${escapeHtml(subParts.join(" · "))}${(() => { const kr = resolveAccountKeepReadyBadge(state, acc); return kr ? ` · ${escapeHtml(kr.label)}` : ""; })()}</span>
+          </span>
+          <span class="alma-sb-tail">
+            ${proxyDotHtml}
+            ${renderAlmaQuotaMicro(acc, sidebarQuota)}
+            ${presence.state === "offline" ? `<span class="alma-sb-alert" title="${escapeHtml(dotTitle)}">${tHtml("需登录")}</span>` : ""}
+            ${renderAlmaUnreadMicro(unread)}
+            <span class="alma-sb-ops">
+              ${renderAlmaPinOp(id, pinned)}
+              <button class="wx-chat-del-btn alma-sb-op ${presence.state === "offline" ? "always-show" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-remove-uuid="${escapeHtml(acc.uuid)}" title="${tHtml("移除该账号")}" type="button">${ICON_TRASH}</button>
+            </span>
+          </span>
         </div>
       `,
     });
@@ -2903,45 +2945,37 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     ) {
       continue;
     }
-    const directChat = directChatMap.get(`${pid}:${ext.id}`);
-    const lastDirect = directChat?.messages[directChat.messages.length - 1];
     const active =
       viewMode === "provider" &&
       state.activeAccount?.providerId === pid &&
       state.activeAccount?.uuid === ext.id;
     const id = `ext:${ext.id}`;
     const pinned = desktopPinnedIds.has(id);
-    const preview = lastDirect?.content.trim()
-      ? `${lastDirect.role === "user" ? t("我: ") : ""}${lastDirect.content.trim()}`
-      : ext.kind === "openai_api"
-        ? ext.model || ext.baseUrl || "OpenAI API"
-        : [ext.command, ...ext.args].join(" ") || t("本地 CLI");
-    const timeMs = lastDirect?.createdAtMs ?? ext.createdAtMs;
-    const timeText = lastDirect ? formatShortTime(lastDirect.createdAtMs) : "";
+    const unread = getUnreadCount(unreadKeyForAccount(pid, ext.id));
+    const kindLabel = ext.kind === "openai_api" ? "API" : "CLI";
+    const initial = Array.from(ext.name.trim())[0]?.toUpperCase() || "A";
 
     entries.push({
       id,
       pinned,
       active,
       orderRank: 2,
-      timeMs,
+      attention: unread > 0,
+      timeMs: ext.createdAtMs,
       html: `
-        <div class="wx-chat-row ${active ? "active" : ""} ${pinned ? "pinned" : ""}" data-desktop-ext-id="${escapeHtml(ext.id)}">
-          <div class="wx-chat-avatar wx-ext-avatar">
-            <span>${escapeHtml(Array.from(ext.name.trim())[0] || "A")}</span>
-            ${active ? `<span class="wx-online-pip"></span>` : ""}
-          </div>
-          <div class="wx-chat-body">
-            <div class="wx-chat-top">
-              <span class="wx-chat-name">${escapeHtml(ext.name)}</span>
-              <span class="wx-brand-tag ext">${ext.kind === "openai_api" ? "API" : "CLI"}</span>
-              ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
-            </div>
-            <div class="wx-chat-sub">
-              <span class="wx-chat-preview">${escapeHtml(preview)}</span>
-              <button class="wx-pin-btn ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${pinned ? t("取消置顶") : t("置顶会话")}" type="button">${pinned ? t("已置顶") : t("置顶")}</button>
-            </div>
-          </div>
+        <div class="wx-chat-row alma-sb-row ${active ? "active" : ""} ${pinned ? "pinned" : ""}" data-desktop-ext-id="${escapeHtml(ext.id)}" title="${escapeHtml(ext.name)}">
+          <span class="alma-sb-lead">
+            <span class="alma-sb-ico is-ext">${escapeHtml(initial)}</span>
+            <span class="alma-sb-dot ${active ? "online" : "unknown"}" title="${escapeHtml(kindLabel)}"></span>
+          </span>
+          <span class="alma-sb-main">
+            <span class="wx-chat-name alma-sb-name">${escapeHtml(ext.name)}</span>
+            <span class="alma-sb-sub">${escapeHtml(kindLabel)}${ext.model ? ` · ${escapeHtml(ext.model)}` : ""}</span>
+          </span>
+          <span class="alma-sb-tail">
+            ${renderAlmaUnreadMicro(unread)}
+            <span class="alma-sb-ops">${renderAlmaPinOp(id, pinned)}</span>
+          </span>
         </div>
       `,
     });
@@ -3008,7 +3042,22 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     `;
   }
 
-  return `<div class="wx-chat-list">${entries.map((e) => e.html).join("")}${hitsHtml}</div>`;
+  // Alma 语义分组：需关注（掉线 / 错误 / 未读）> 置顶 > 账号与工作台。
+  // 所有分组共用同一个 .wx-chat-list，保证长按拖拽排序仍能在全列表内找到同平台相邻行。
+  const attentionEntries = entries.filter((e) => e.attention);
+  const pinnedEntries = entries.filter((e) => e.pinned && !e.attention);
+  const restEntries = entries.filter((e) => !e.pinned && !e.attention);
+  const sectionHtml = (label: string, cls: string, list: ChatEntry[]) =>
+    list.length === 0
+      ? ""
+      : `
+        <div class="alma-sb-section ${cls}">
+          <div class="alma-sb-section-head"><span class="alma-sb-section-label">${escapeHtml(label)}<span class="alma-sb-section-count">${list.length}</span></span></div>
+          ${list.map((e) => e.html).join("")}
+        </div>
+      `;
+
+  return `<div class="wx-chat-list alma-sb-list">${sectionHtml(t("需关注"), "is-attention", attentionEntries)}${sectionHtml(t("置顶"), "is-pinned", pinnedEntries)}${sectionHtml(t("账号与工作台"), "is-rest", restEntries)}${hitsHtml}</div>`;
 }
 
 function renderDesktopGroupsTab(state: ManagerSnapshot, query: string): string {
@@ -3016,8 +3065,6 @@ function renderDesktopGroupsTab(state: ManagerSnapshot, query: string): string {
     state,
     query,
     viewMode,
-    alertCount: countDashboardAlerts(state),
-    renderGroupAvatarGrid,
   });
 }
 
@@ -3474,60 +3521,6 @@ function renderDesktopNotesTab(state: ManagerSnapshot, query: string): string {
   `;
 }
 
-function renderDesktopMiddleColumn(state: ManagerSnapshot, _provider: ProviderInfo): string {
-  let bodyHtml = "";
-  if (desktopTab === "chats") {
-    bodyHtml = renderDesktopChatsTab(state, desktopSearchQuery);
-  } else if (desktopTab === "groups") {
-    bodyHtml = renderDesktopGroupsTab(state, desktopSearchQuery);
-  } else if (desktopTab === "notes") {
-    bodyHtml = renderDesktopNotesTab(state, desktopSearchQuery);
-  } else {
-    bodyHtml = renderDesktopPoolsTab(state, desktopSearchQuery);
-  }
-  const placeholder =
-    desktopTab === "chats"
-      ? t("搜索会话 / 群聊…")
-      : desktopTab === "groups"
-        ? t("搜索群聊名称或成员...")
-        : desktopTab === "notes"
-          ? t("搜索笔记标题、正文或标签...")
-          : t("搜索代理池、账号或节点...");
-
-  const hasSubbar = desktopTab === "chats";
-  const alertCount = hasSubbar ? countDashboardAlerts(state) : 0;
-  const isMacCmd = navigator.userAgent.includes("Mac");
-  return `
-    <section class="middle-column wx-middle-col ${desktopSidebarLayout.listVisible ? "" : "is-collapsed"}">
-      <div class="wx-search-bar ${hasSubbar ? "has-subbar" : ""}" data-wx-drag="1">
-        <div class="wx-search-box">
-          <span class="wx-search-icon">${ICON_SEARCH}</span>
-          <input id="desktop-search-input" class="wx-search-input" type="text" placeholder="${placeholder}" value="${escapeHtml(desktopSearchQuery)}" autocomplete="off" />
-          ${desktopSearchQuery ? `<button id="desktop-search-clear" class="wx-search-clear" title="${tHtml("清除搜索")}" type="button">×</button>` : ""}
-        </div>
-        <button id="desktop-cmd-palette-btn" class="wx-cmd-trigger-btn" title="${tHtml("打开全局命令面板 ({0})", isMacCmd ? "⌘K" : "Ctrl+K")}" type="button">${isMacCmd ? "⌘K" : "^K"}</button>
-        <button id="desktop-quick-plus-btn" class="wx-plus-btn ${desktopQuickMenuOpen ? "active" : ""}" title="${tHtml("快速新建 / 管理")}" type="button">${ICON_PLUS}</button>
-      </div>
-      ${
-        hasSubbar
-          ? `
-            <div class="wx-quick-action-bar">
-              <button id="sync-all-btn" class="wx-quick-action-btn" title="${tHtml("刷新全平台可用额度")}" type="button">${ICON_REFRESH}<span>${tHtml("刷新")}</span></button>
-              <button id="open-dashboard-btn" data-alert-count="${alertCount}" class="wx-quick-action-btn ${alertCount > 0 ? "has-alert" : ""}" title="${tHtml("额度与登录态总览看板")}" type="button">${ICON_DASHBOARD}<span>${tHtml("总览")}</span>${alertCount > 0 ? `<span class="wx-icon-alert-dot"></span>` : ""}</button>
-            </div>
-          `
-          : ""
-      }
-      ${renderDesktopQuickMenu(state)}
-      ${renderConflictsHtml(state)}
-      <div class="wx-list-scroll account-list">
-        ${bodyHtml}
-      </div>
-      <div id="wx-list-resizer" class="wx-col-resizer wx-list-resizer" title="${tHtml("拖拽缩放账号列表宽度（双击恢复默认，拖至最左收起）")}"></div>
-    </section>
-  `;
-}
-
 function renderDesktopDetailDrawer(
   state: ManagerSnapshot,
   _provider: ProviderInfo,
@@ -3804,7 +3797,7 @@ function renderDesktopDetailDrawer(
         <div class="wx-drawer-tile-grid">
           <button class="wx-drawer-tile ${isPinned ? "active" : ""}" data-desktop-pin-id="${escapeHtml(pinId)}" type="button">
             <span class="wx-drawer-tile-ico">${ICON_PIN}</span>
-            <span class="wx-drawer-tile-lbl">${isPinned ? tHtml("已置顶") : tHtml("置顶")}</span>
+            <span class="wx-drawer-tile-lbl">${isPinned ? tHtml("已置顶") : tHtml("置顶会话")}</span>
           </button>
           <button class="wx-drawer-tile" data-provider-id="${escapeHtml(acc.providerId)}" data-rename-uuid="${escapeHtml(acc.uuid)}" type="button" title="${tHtml("编辑名称 / 代理 / Cookie")}">
             <span class="wx-drawer-tile-ico">${ICON_EDIT}</span>
@@ -4018,6 +4011,34 @@ function bindMuseBrowserShare(state: ManagerSnapshot): void {
   });
 }
 
+/** 侧栏折叠时嵌入舞台顶栏 / 拖拽条最左侧的紧凑图标簇（展开侧栏 + 搜索 + 新建）。 */
+function renderAlmaStageClusterIfCollapsed(): string {
+  if (desktopSidebarLayout.sidebarVisible) return "";
+  return renderAlmaStageCluster(navigator.userAgent.includes("Mac"));
+}
+
+/** Alma 面包屑：`平台 / 名称`，叶子节点保留原 class 以兼容局部 meta patch。 */
+function renderAlmaCrumb(root: string, leaf: string, leafClass: string, leafTitle = ""): string {
+  return `<nav class="alma-crumb" aria-label="${tHtml("面包屑")}"><span class="alma-crumb-root">${escapeHtml(root)}</span><span class="alma-crumb-sep" aria-hidden="true">/</span><span class="${leafClass}"${leafTitle ? ` title="${escapeHtml(leafTitle)}"` : ""}>${escapeHtml(leaf)}</span></nav>`;
+}
+
+/** Alma 空态 / 欢迎舞台（桌面端）：徽标 + 标题 + 一行副标题 + 轻操作按钮。 */
+function renderAlmaEmptyHero(opts: {
+  logoHtml: string;
+  title: string;
+  desc: string;
+  actionsHtml?: string;
+  cls?: string;
+}): string {
+  return `
+    <div class="group-empty-chat alma-empty-hero ${opts.cls ?? ""}">
+      <div class="alma-hero-logo">${opts.logoHtml || renderAppLogoSvg("alma-hero-logo-img")}</div>
+      <div class="group-empty-title alma-hero-title">${escapeHtml(opts.title)}</div>
+      <div class="group-empty-desc alma-hero-desc">${escapeHtml(opts.desc)}</div>
+      ${opts.actionsHtml ? `<div class="alma-hero-actions">${opts.actionsHtml}</div>` : ""}
+    </div>`;
+}
+
 function renderDesktopStageArea(
   state: ManagerSnapshot,
   provider: ProviderInfo,
@@ -4040,6 +4061,9 @@ function renderDesktopStageArea(
     !usesNativeDirectStage(displayAcc) &&
     state.conflicts.length === 0;
   const winControls = renderWindowsCaptionControls(state.platform);
+  const sidebarCollapsed = !desktopSidebarLayout.sidebarVisible;
+  // 折叠态下菜单唯一渲染在舞台内（侧栏已不再输出），避免重复 #desktop-quick-backdrop。
+  const stageQuickMenuHtml = sidebarCollapsed ? renderDesktopQuickMenu(state) : "";
 
   if (isWebViewStage && displayAcc) {
     const prov = state.providers.find((p) => p.id === displayAcc.providerId) ?? provider;
@@ -4073,11 +4097,11 @@ function renderDesktopStageArea(
     const modeHtml = `<span class="wx-stage-mode-pill webview">${tHtml("网页")}</span>`;
     return `
       <main class="wx-stage wx-stage-webview">
-        <header class="wx-stage-header" data-wx-drag="1">
-          <div class="wx-stage-title-wrap" data-wx-drag="1">
+        <header class="wx-stage-header alma-topbar" data-wx-drag="1">
+          ${renderAlmaStageClusterIfCollapsed()}
+          <div class="wx-stage-title-wrap alma-topbar-crumb" data-wx-drag="1">
             <span class="wx-hdr-presence ${presence.state}" title="${escapeHtml(presence.label)}"></span>
-            <span class="wx-stage-title">${escapeHtml(sidebarAccountName(displayAcc))}</span>
-            <span class="wx-brand-tag">${escapeHtml(localizeProviderShortName(prov))}</span>
+            ${renderAlmaCrumb(localizeProviderShortName(prov), sidebarAccountName(displayAcc), "wx-stage-title alma-crumb-leaf", sidebarAccountName(displayAcc))}
             ${modeHtml}
             ${
               presence.state === "limited"
@@ -4090,18 +4114,19 @@ function renderDesktopStageArea(
             }
             ${routeLabel ? `<span class="wx-stage-route-pill" title="${escapeHtml(routeTitle)}">${escapeHtml(routeLabel)}</span>` : ""}
           </div>
-          <div class="wx-stage-actions">
+          <div class="wx-stage-actions alma-topbar-actions">
             ${
               presence.state === "offline"
-                ? `<button class="wx-hdr-btn icon-only danger" data-provider-id="${escapeHtml(displayAcc.providerId)}" data-remove-uuid="${escapeHtml(displayAcc.uuid)}" type="button" title="${tHtml("移除该账号")}">${ICON_TRASH}</button>`
+                ? `<button class="wx-hdr-btn icon-only danger alma-hdr-btn" data-provider-id="${escapeHtml(displayAcc.providerId)}" data-remove-uuid="${escapeHtml(displayAcc.uuid)}" type="button" title="${tHtml("移除该账号")}">${ICON_TRASH}</button>`
                 : ""
             }
-            <button class="wx-hdr-btn wx-hdr-chrome-btn ${showBuiltinBrowser ? "active" : ""}" data-open-builtin-browser="1" type="button" title="${tHtml("开启/收起右侧共享内置浏览器 ({0})", state.platform === "macos" ? "⌘\\" : "Ctrl+\\")}">${ICON_GLOBE}<span>${tHtml("内置浏览器")}</span></button>
-            <button class="wx-hdr-btn icon-only" data-provider-id="${escapeHtml(displayAcc.providerId)}" data-reload-uuid="${escapeHtml(displayAcc.uuid)}" type="button" title="${tHtml("刷新网页")}">${ICON_REFRESH}</button>
-            <button id="desktop-drawer-toggle-btn" class="wx-hdr-btn icon-only ${drawerOpen && !showBuiltinBrowser ? "active" : ""}" type="button" title="${drawerOpen && !showBuiltinBrowser ? t("收起详情面板") : t("展开详情面板")}">${ICON_MORE_DOTS}</button>
+            <button class="wx-hdr-btn icon-only alma-hdr-btn ${showBuiltinBrowser ? "active" : ""}" data-open-builtin-browser="1" type="button" title="${tHtml("开启/收起右侧共享内置浏览器 ({0})", state.platform === "macos" ? "⌘\\" : "Ctrl+\\")}" aria-label="${tHtml("内置浏览器")}">${ICON_GLOBE}</button>
+            <button class="wx-hdr-btn icon-only alma-hdr-btn" data-provider-id="${escapeHtml(displayAcc.providerId)}" data-reload-uuid="${escapeHtml(displayAcc.uuid)}" type="button" title="${tHtml("刷新网页")}">${ICON_REFRESH}</button>
+            <button id="desktop-drawer-toggle-btn" class="wx-hdr-btn icon-only alma-hdr-btn ${drawerOpen && !showBuiltinBrowser ? "active" : ""}" type="button" title="${drawerOpen && !showBuiltinBrowser ? t("收起详情面板") : t("展开详情面板")}">${ICON_MORE_DOTS}</button>
             ${winControls}
           </div>
         </header>
+        ${stageQuickMenuHtml}
         <div class="wx-stage-split">
           <div class="wx-webview-mount-hole">${!activeAcc && switchingKey ? renderStageSwitchingPlaceholder(displayAcc) : ""}</div>
           ${showBuiltinBrowser ? buildBuiltinBrowserPaneHtml(state) : ""}
@@ -4119,7 +4144,8 @@ function renderDesktopStageArea(
     <main class="wx-stage">
       <div class="wx-stage-split">
         <div class="wx-stage-primary">
-          ${hasTopHeader ? "" : `<div class="wx-stage-drag-bar" data-wx-drag="1"></div>`}
+          ${hasTopHeader ? "" : `<div class="wx-stage-drag-bar alma-topbar" data-wx-drag="1">${renderAlmaStageClusterIfCollapsed()}</div>`}
+          ${stageQuickMenuHtml}
           ${stageBodyHtml}
           ${winControls}
           ${
@@ -4415,6 +4441,34 @@ function rerenderPreservingScroll(): void {
   render();
 }
 
+// 设置弹窗搜索词（跨重渲染保留，搜索框本身仅做 DOM 过滤不触发 render）。
+let settingsSearchQuery = "";
+
+/** 设置卡片轻量文本过滤：大小写不敏感匹配，未命中卡片加 .is-search-hidden，全部未命中时插入空态提示。 */
+function applySettingsSearchFilter(modalCard: HTMLElement, query: string): void {
+  const q = query.trim().toLowerCase();
+  const body = modalCard.querySelector<HTMLElement>(".settings-tab-body");
+  const scope = body ?? modalCard;
+  let visible = 0;
+  scope.querySelectorAll<HTMLElement>(".settings-group-card").forEach((card) => {
+    const hit = !q || (card.textContent ?? "").toLowerCase().includes(q);
+    card.classList.toggle("is-search-hidden", !hit);
+    if (hit) visible += 1;
+  });
+  let empty = scope.querySelector<HTMLElement>(":scope > .settings-search-empty");
+  if (q && visible === 0) {
+    if (!empty) {
+      empty = document.createElement("div");
+      empty.className = "settings-search-empty";
+      empty.setAttribute("role", "status");
+      scope.prepend(empty);
+    }
+    empty.textContent = t("无匹配设置项");
+  } else if (empty) {
+    empty.remove();
+  }
+}
+
 async function runCheckForUpdates(silent: boolean): Promise<void> {
   if (updateState.checking || updateState.installing) return;
   const previous = updateState.result;
@@ -4580,6 +4634,9 @@ async function setModal(
   }
   if (isActive) {
     hideQuotaHoverPopover();
+    // 打开其他弹窗前先收起「+ 新建」菜单并转让 manager 抬升权（setModal 自身会发 set_modal_active(true)）。
+    desktopQuickMenuOpen = false;
+    desktopQuickMenuModalElevated = false;
   }
   if (prevKind === "cue-auth" && next.kind !== "cue-auth") {
     cueStageBusy = false;
@@ -6858,6 +6915,7 @@ function renderDirectChatShell(state: ManagerSnapshot, cfg: DirectShellConfig): 
     (c) => (c.providerId ?? "cue") === cfg.providerId && c.accountUuid === cfg.uuid
   );
   const allMessages = directChat?.messages ?? [];
+  const isDesktopShell = !isMobilePlatform(state.platform) && !cfg.isModal;
   const q = directSearchQuery.trim().toLowerCase();
   const messages = q
     ? allMessages.filter(
@@ -6874,14 +6932,24 @@ function renderDirectChatShell(state: ManagerSnapshot, cfg: DirectShellConfig): 
 
   const isMobile = isMobilePlatform(state.platform);
   let prevDirectMsgMs: number | null = null;
+  const heroProv = state.providers.find((p) => p.id === cfg.providerId);
   const msgsHtml =
     allMessages.length === 0
-      ? `
+      ? isMobile
+        ? `
         <div class="group-empty-chat">
           <div class="group-empty-title">${escapeHtml(cfg.emptyTitle)}</div>
           <div class="group-empty-desc">${escapeHtml(cfg.emptyDesc)}</div>
         </div>
       `
+        : renderAlmaEmptyHero({
+            logoHtml: heroProv ? renderProviderLogo(heroProv, "alma-hero-provider-logo") : "",
+            title: cfg.emptyTitle,
+            desc: cfg.emptyDesc,
+            actionsHtml: isDesktopShell
+              ? `<button class="wx-pill-btn primary" data-alma-action="focus-composer" type="button">${tHtml("开始对话")}</button>`
+              : "",
+          })
       : messages.length === 0
         ? `
           <div class="group-empty-chat">
@@ -7092,22 +7160,29 @@ function renderDirectChatShell(state: ManagerSnapshot, cfg: DirectShellConfig): 
       `
       : "";
 
+  const crumbRoot = (() => {
+    if (cfg.providerId === "api") return "API";
+    if (cfg.providerId === "cli") return "CLI";
+    const prov = state.providers.find((p) => p.id === cfg.providerId);
+    return prov ? localizeProviderShortName(prov) : cfg.providerId;
+  })();
   const headerHtml =
-    !isMobile && !cfg.isModal
+    isDesktopShell
       ? `
-      <div class="group-chat-header cue-direct-header wx-direct-header" data-wx-drag="1">
-        <div class="cue-direct-identity wx-direct-ident" data-wx-drag="1">
+      <div class="group-chat-header cue-direct-header wx-direct-header alma-topbar" data-wx-drag="1">
+        ${renderAlmaStageClusterIfCollapsed()}
+        <div class="cue-direct-identity wx-direct-ident alma-topbar-crumb" data-wx-drag="1">
           ${cfg.presenceDotHtml ?? ""}
-          <span class="cue-direct-name">${escapeHtml(cfg.displayName)}</span>
+          ${renderAlmaCrumb(crumbRoot, cfg.displayName, "cue-direct-name alma-crumb-leaf", cfg.displayName)}
           ${cfg.modeSegHtml ?? cfg.badgeHtml}
           ${cfg.quotaPillHtml ?? ""}
         </div>
-        <div class="group-header-actions cue-direct-actions">
-          <button class="btn" data-open-builtin-browser="1" type="button" title="${tHtml("打开内置分屏浏览器，边聊天边让 AI 操控网页")}">${ICON_GLOBE}<span>${tHtml("内置浏览器")}</span></button>
-          <button id="direct-search-toggle-btn" class="btn ${directSearchOpen ? "primary" : ""}" type="button" title="${tHtml("搜索当前对话")}">${ICON_SEARCH}</button>
-          <button id="direct-export-md-btn" class="btn" type="button" title="${tHtml("导出为 Markdown")}" ${allMessages.length === 0 ? "disabled" : ""}>${ICON_EXPORT}</button>
-          ${hasTopics ? `<div class="direct-topics-wrap"><button id="direct-topics-toggle-btn" class="btn ${directTopicsOpen ? "primary" : ""}" type="button" title="${tHtml("切换历史话题")}">${ICON_HISTORY}<span>${tHtml("话题({0})", archivedTopics.length)}</span></button>${topicsPopoverHtml}</div>` : ""}
-          <button id="cue-direct-new-topic-btn" class="btn" type="button" ${!canNewTopic || cueStageBusy ? "disabled" : ""}>${tHtml("新对话")}</button>
+        <div class="group-header-actions cue-direct-actions alma-topbar-actions">
+          <button class="wx-hdr-btn icon-only alma-hdr-btn" data-open-builtin-browser="1" type="button" title="${tHtml("打开内置分屏浏览器，边聊天边让 AI 操控网页")}" aria-label="${tHtml("内置浏览器")}">${ICON_GLOBE}</button>
+          <button id="direct-search-toggle-btn" class="wx-hdr-btn icon-only alma-hdr-btn ${directSearchOpen ? "active" : ""}" type="button" title="${tHtml("搜索当前对话")}">${ICON_SEARCH}</button>
+          <button id="direct-export-md-btn" class="wx-hdr-btn icon-only alma-hdr-btn" type="button" title="${tHtml("导出为 Markdown")}" ${allMessages.length === 0 ? "disabled" : ""}>${ICON_EXPORT}</button>
+          ${hasTopics ? `<div class="direct-topics-wrap"><button id="direct-topics-toggle-btn" class="wx-hdr-btn alma-hdr-btn ${directTopicsOpen ? "active" : ""}" type="button" title="${tHtml("切换历史话题")}">${ICON_HISTORY}<span>${tHtml("话题({0})", archivedTopics.length)}</span></button>${topicsPopoverHtml}</div>` : ""}
+          <button id="cue-direct-new-topic-btn" class="wx-hdr-btn alma-hdr-btn" type="button" ${!canNewTopic || cueStageBusy ? "disabled" : ""}>${tHtml("新对话")}</button>
           ${cfg.extraHeaderActionsHtml}
           ${cfg.logoutBtnHtml ?? ""}
         </div>
@@ -7139,8 +7214,67 @@ function renderDirectChatShell(state: ManagerSnapshot, cfg: DirectShellConfig): 
       ${cfg.limitBannerHtml ?? ""}
       `;
 
+  // ---- Composer：桌面端为悬浮圆角卡片（Alma），移动端保持原 .group-input-row 不变 ----
+  const retryBannerHtml =
+    failedDirectRetry &&
+    failedDirectRetry.providerId === cfg.providerId &&
+    failedDirectRetry.uuid === cfg.uuid
+      ? `<div class="net-retry-banner" role="alert">
+           <span class="net-retry-text">${tHtml("网络波动导致上条消息发送失败，内容已保留")}</span>
+           <button id="direct-retry-send-btn" class="mini-btn primary" type="button">${tHtml("立即重试")}</button>
+           <button id="direct-retry-dismiss-btn" class="mini-btn" type="button">${tHtml("关闭")}</button>
+         </div>`
+      : "";
+  const fileInputHtml = `<input id="direct-file-input" type="file"${fileAcceptAttr} multiple hidden />`;
+  const slashMenuHtml = `<div id="direct-slash-menu" class="group-mention-menu slash-menu" hidden></div>`;
+  const composerBtnCls = isMobile ? "btn direct-attach-btn" : "wx-composer-icon-btn";
+  const attachButtonsHtml = `
+          <button id="direct-attach-btn" class="${composerBtnCls}" type="button" title="${escapeHtml(attachTitle)}" ${cueDirectSending ? "disabled" : ""}>+</button>
+          <button id="direct-template-btn" class="${composerBtnCls}" type="button" title="${tHtml("管理 / 插入 Prompt 模板（输入 / 也可呼出）")}">${ICON_TEMPLATE}</button>
+          <button id="direct-note-btn" class="${composerBtnCls}" type="button" title="${tHtml("从笔记本引用内容")}">${ICON_NOTEBOOK_SM}</button>`;
+  const textareaHtml = `<textarea
+            id="cue-direct-input"
+            class="group-chat-input"
+            rows="${isMobile ? 1 : 2}"
+            maxlength="20000"
+            placeholder="${escapeHtml(inputPlaceholder)}"
+          >${escapeHtml(draftVal)}</textarea>`;
+  const sendBtnHtml = busyMsg
+    ? `<button id="cue-direct-stop-btn" class="btn danger-outline group-send-btn${isMobile ? "" : " alma-send-btn"}" type="button" data-stop-msg-id="${escapeHtml(busyMsg.id)}"${isMobile ? `>${tHtml("停止")}` : ` title="${tHtml("停止")}" aria-label="${tHtml("停止")}">${ICON_STOP_SB}`}</button>`
+    : `<button id="cue-direct-send-btn" class="btn primary group-send-btn${isMobile ? "" : ` alma-send-btn${cueDirectSending ? " is-sending" : ""}`}" type="button" ${cueDirectSending ? "disabled" : ""}${isMobile ? `>${cueDirectSending ? t("发送中…") : t("发送")}` : ` title="${cueDirectSending ? t("发送中…") : t("发送")}" aria-label="${t("发送")}">${ICON_SEND_SB}`}</button>`;
+  const composerInnerHtml = isMobile
+    ? `
+        ${retryBannerHtml}
+        ${attachRowHtml}
+        ${fileInputHtml}
+        ${slashMenuHtml}
+        <div class="group-input-row">
+          ${attachButtonsHtml}
+          ${textareaHtml}
+          ${sendBtnHtml}
+        </div>
+      `
+    : `
+        <div class="group-input-wrap alma-composer-anchor">
+          ${slashMenuHtml}
+          ${fileInputHtml}
+          <div class="wx-composer-card alma-composer-card">
+            ${retryBannerHtml}
+            ${attachRowHtml}
+            ${textareaHtml}
+            <div class="wx-composer-footer alma-composer-footer">
+              <div class="wx-composer-footer-left">${attachButtonsHtml}</div>
+              <div class="wx-composer-footer-right">
+                <span class="wx-composer-kbd-hint">${tHtml("Enter 发送")}</span>
+                ${sendBtnHtml}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
   return `
-    <${wrapTag} class="${wrapClass}" data-direct-provider="${escapeHtml(cfg.providerId)}" data-cue-uuid="${escapeHtml(cfg.uuid)}">
+    <${wrapTag} class="${wrapClass}${isMobile ? "" : " alma-chat-stage"}" data-direct-provider="${escapeHtml(cfg.providerId)}" data-cue-uuid="${escapeHtml(cfg.uuid)}">
       ${headerHtml}
       ${cfg.cueAgentBarHtml ?? ""}
       ${
@@ -7154,40 +7288,8 @@ function renderDirectChatShell(state: ManagerSnapshot, cfg: DirectShellConfig): 
       }
       ${cfg.drawerHtml ?? ""}
       ${cueStageError ? `<div class="update-error-box cue-direct-err" role="alert">${escapeHtml(tBackend(cueStageError))}</div>` : ""}
-      <div class="group-messages" data-chat-scroll-key="direct:${escapeHtml(cfg.providerId)}:${escapeHtml(cfg.uuid)}">${msgsHtml}</div>
-      <div class="group-composer cue-direct-composer">
-        ${
-          failedDirectRetry &&
-          failedDirectRetry.providerId === cfg.providerId &&
-          failedDirectRetry.uuid === cfg.uuid
-            ? `<div class="net-retry-banner" role="alert">
-                 <span class="net-retry-text">${tHtml("网络波动导致上条消息发送失败，内容已保留")}</span>
-                 <button id="direct-retry-send-btn" class="mini-btn primary" type="button">${tHtml("立即重试")}</button>
-                 <button id="direct-retry-dismiss-btn" class="mini-btn" type="button">${tHtml("关闭")}</button>
-               </div>`
-            : ""
-        }
-        ${attachRowHtml}
-        <input id="direct-file-input" type="file"${fileAcceptAttr} multiple hidden />
-        <div id="direct-slash-menu" class="group-mention-menu slash-menu" hidden></div>
-        <div class="group-input-row">
-          <button id="direct-attach-btn" class="btn direct-attach-btn" type="button" title="${escapeHtml(attachTitle)}" ${cueDirectSending ? "disabled" : ""}>+</button>
-          <button id="direct-template-btn" class="btn direct-attach-btn" type="button" title="${tHtml("管理 / 插入 Prompt 模板（输入 / 也可呼出）")}">${ICON_TEMPLATE}</button>
-          <button id="direct-note-btn" class="btn direct-attach-btn" type="button" title="${tHtml("从笔记本引用内容")}">${ICON_NOTEBOOK_SM}</button>
-          <textarea
-            id="cue-direct-input"
-            class="group-chat-input"
-            rows="${isMobile ? 1 : 2}"
-            maxlength="20000"
-            placeholder="${escapeHtml(inputPlaceholder)}"
-          >${escapeHtml(draftVal)}</textarea>
-          ${
-            busyMsg
-              ? `<button id="cue-direct-stop-btn" class="btn danger-outline group-send-btn" type="button" data-stop-msg-id="${escapeHtml(busyMsg.id)}">${tHtml("停止")}</button>`
-              : `<button id="cue-direct-send-btn" class="btn primary group-send-btn" type="button" ${cueDirectSending ? "disabled" : ""}>${cueDirectSending ? t("发送中…") : t("发送")}</button>`
-          }
-        </div>
-      </div>
+      <div class="group-messages${isMobile ? "" : " alma-chat-flow"}" data-chat-scroll-key="direct:${escapeHtml(cfg.providerId)}:${escapeHtml(cfg.uuid)}">${msgsHtml}</div>
+      <div class="group-composer cue-direct-composer${isMobile ? "" : " alma-composer-wrap"}">${composerInnerHtml}</div>
     </${wrapTag}>
   `;
 }
@@ -7211,7 +7313,7 @@ function renderExternalDirectStageCard(
     avatarHtml,
     badgeHtml,
     subHtml: `<span>${escapeHtml(subLabel)}</span>`,
-    extraHeaderActionsHtml: `<button id="ext-direct-edit-btn" class="btn" type="button" ${cueStageBusy ? "disabled" : ""}>${tHtml("配置")}</button>`,
+    extraHeaderActionsHtml: `<button id="ext-direct-edit-btn" class="wx-hdr-btn alma-hdr-btn" type="button" ${cueStageBusy ? "disabled" : ""}>${tHtml("配置")}</button>`,
     emptyTitle: t("{0} 单聊已就绪", ext.name),
     emptyDesc:
       ext.kind === "openai_api"
@@ -7318,7 +7420,7 @@ function renderNativeDirectStageCard(
       .join("");
     const isDesktopBar = !isMobilePlatform(state.platform) && !isModal;
     const desktopDesktopExtraActions = `
-      <button id="cue-refresh-status-btn" class="btn" type="button" title="${cueStageBusy ? t("校验中...") : t("刷新额度与连接状态")}" ${cueStageBusy ? "disabled" : ""}>${ICON_REFRESH}</button>
+      <button id="cue-refresh-status-btn" class="wx-hdr-btn icon-only alma-hdr-btn" type="button" title="${cueStageBusy ? t("校验中...") : t("刷新额度与连接状态")}" ${cueStageBusy ? "disabled" : ""}>${ICON_REFRESH}</button>
     `;
     const extraActions = isDesktopBar
       ? desktopDesktopExtraActions
@@ -7823,11 +7925,11 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
 
   return `
     <main class="right-placeholder">
-      <div class="stage-card">
-        <div class="stage-logo-tile">${renderProviderLogo(provider)}</div>
-        <div class="placeholder-title">${escapeHtml(localizeProviderName(provider))}</div>
-        <div class="placeholder-desc">${tHtml("从左侧选择一个账号进入对话，或新建账号开启独立隔离登录。")}</div>
-        <button id="stage-add-btn" class="btn primary" type="button">${tHtml("+ 新增 {0} 账号", localizeProviderShortName(provider))}</button>
+      <div class="stage-card alma-hero-stage">
+        <div class="stage-logo-tile alma-hero-logo">${renderProviderLogo(provider)}</div>
+        <div class="placeholder-title alma-hero-title">${escapeHtml(localizeProviderName(provider))}</div>
+        <div class="placeholder-desc alma-hero-desc">${tHtml("从左侧选择一个账号进入对话，或新建账号开启独立隔离登录。")}</div>
+        <div class="alma-hero-actions"><button id="stage-add-btn" class="btn primary" type="button">${tHtml("+ 新增 {0} 账号", localizeProviderShortName(provider))}</button></div>
       </div>
     </main>
   `;
@@ -7980,6 +8082,7 @@ function formatComposerHintText(
 }
 
 function renderGroupRightStage(state: ManagerSnapshot): string {
+  const isMobile = isMobilePlatform(state.platform);
   const activeGroup = state.activeGroupId
     ? state.groupChats.find((g) => g.id === state.activeGroupId)
     : undefined;
@@ -7987,9 +8090,9 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
   if (!activeGroup) {
     return `
       <main class="right-placeholder">
-        <div class="stage-card">
-          <div class="stage-logo-tile group-stage-icon">${ICON_GROUP}</div>
-          <div class="placeholder-title">${tHtml("创建你的跨服务 AI 群聊")}</div>
+        <div class="stage-card alma-hero-stage">
+          <div class="stage-logo-tile group-stage-icon alma-hero-logo is-group">${ICON_GROUP}</div>
+          <div class="placeholder-title alma-hero-title">${tHtml("创建你的跨服务 AI 群聊")}</div>
           <div class="placeholder-desc">${tHtml("可将 Muse、Hark、Momo、Cue 等网页账号与 OpenAI API、本地 CLI 加入同一群聊，支持并行、评审流、A2A 接力与独立会话绑定。")}</div>
           <div class="stage-card-actions">
             <button id="stage-create-group-btn" class="btn primary" type="button">${tHtml("+ 创建群聊")}</button>
@@ -8107,25 +8210,25 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
     })
     .join("");
 
-  const headerAvatarStackHtml =
-    memberEntries.length > 0
-      ? `<div class="wx-group-hdr-avatars">${memberEntries
-          .slice(0, 4)
-          .map((m) => {
-            const avUrl = resolveAccountAvatarUrl(m.acc);
-            const ch = Array.from((m.alias || "A").trim())[0]?.toUpperCase() || "A";
-            return `<span class="wx-group-hdr-av" title="${escapeHtml(m.alias)}">${avUrl ? `<img src="${escapeHtml(avUrl)}" alt="" />` : escapeHtml(ch)}</span>`;
-          })
-          .join("")}${memberEntries.length > 4 ? `<span class="wx-group-hdr-av more">+${memberEntries.length - 4}</span>` : ""}</div>`
-      : "";
+  const groupPresenceState = memberEntries.some((m) => m.isNeedsAuth)
+    ? "offline"
+    : memberEntries.some((m) => m.isBusy)
+      ? "busy"
+      : "online";
+  const groupPresenceTitle = groupPresenceState === "offline"
+    ? t("部分成员需重新认证")
+    : groupPresenceState === "busy"
+      ? t("成员正在回复")
+      : t("{0} 位成员在线", memberEntries.length);
 
   let prevGroupMsgMs: number | null = null;
   const msgsHtml =
     activeGroup.messages.length === 0
       ? `
-        <div class="wx-group-hero">
-          <div class="wx-group-hero-title">${escapeHtml(activeGroup.name)}</div>
-          <div class="wx-group-hero-sub">${tHtml("输入 @ 点名特定成员 · 输入 / 调出提示词模板")}</div>
+        <div class="wx-group-hero alma-hero ${isMobile ? "" : "alma-hero-group"}">
+          ${isMobile ? "" : `<div class="alma-hero-logo is-group">${ICON_GROUP}</div>`}
+          <div class="wx-group-hero-title alma-hero-title">${escapeHtml(activeGroup.name)}</div>
+          <div class="wx-group-hero-sub alma-hero-desc">${tHtml("输入 @ 点名特定成员 · 输入 / 调出提示词模板")}</div>
           ${heroMemberChipsHtml ? `<div class="wx-group-hero-members">${heroMemberChipsHtml}</div>` : ""}
           <div class="wx-group-mode-grid">
             <button class="wx-group-mode-card ${workflowMode === "parallel" ? "active" : ""}" data-workflow-mode="parallel" type="button">
@@ -8391,7 +8494,6 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
             );
           })();
 
-  const isMobile = isMobilePlatform(state.platform);
   const selectedTargetLabel =
     selectedTargets.length === 0 && selectedAutoChannels.length === 0
       ? t("全体成员")
@@ -8439,19 +8541,20 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
     })
     .join("");
   const desktopHeaderHtml = `
-    <div class="group-chat-header wx-group-header" data-wx-drag="1">
-      <div class="group-header-main" data-wx-drag="1">
+    <div class="group-chat-header wx-group-header alma-topbar" data-wx-drag="1">
+      ${renderAlmaStageClusterIfCollapsed()}
+      <div class="group-header-main alma-topbar-crumb" data-wx-drag="1">
         <div class="group-header-title-row" data-wx-drag="1">
-          ${headerAvatarStackHtml}
-          <h2 class="group-chat-title">${escapeHtml(activeGroup.name)}</h2>
+          <span class="wx-hdr-presence ${groupPresenceState}" title="${escapeHtml(groupPresenceTitle)}"></span>
+          ${renderAlmaCrumb(t("群聊"), activeGroup.name, "group-chat-title alma-crumb-leaf", activeGroup.name)}
           <span class="wx-group-count-pill">${tHtml("{0} 位成员", activeGroup.members.length)}</span>
           ${desktopImBadgesHtml}
         </div>
       </div>
-      <div class="group-header-actions wx-group-hdr-ops">
-        <button id="group-search-toggle-btn" class="wx-hdr-btn icon-only ${groupSearchOpen ? "active" : ""}" type="button" title="${tHtml("搜索群聊消息")}">${ICON_SEARCH}</button>
-        <button id="group-archive-note-btn" class="wx-hdr-btn" type="button" title="${tHtml("将最近一轮群聊结论归档到笔记本")}" ${canPinRound ? "" : "disabled"}>${tHtml("归档结论")}</button>
-        <button id="group-knowledge-btn" class="wx-hdr-btn ${knowledgeCount > 0 ? "active" : ""}" type="button" title="${tHtml("共享上下文与技能")}">${tHtml("知识库{0}", knowledgeCount > 0 ? ` (${knowledgeCount})` : "")}</button>
+      <div class="group-header-actions wx-group-hdr-ops alma-topbar-actions">
+        <button id="group-search-toggle-btn" class="wx-hdr-btn icon-only alma-hdr-btn ${groupSearchOpen ? "active" : ""}" type="button" title="${tHtml("搜索群聊消息")}">${ICON_SEARCH}</button>
+        <button id="group-archive-note-btn" class="wx-hdr-btn alma-hdr-btn" type="button" title="${tHtml("将最近一轮群聊结论归档到笔记本")}" ${canPinRound ? "" : "disabled"}>${tHtml("归档结论")}</button>
+        <button id="group-knowledge-btn" class="wx-hdr-btn alma-hdr-btn ${knowledgeCount > 0 ? "active" : ""}" type="button" title="${tHtml("共享上下文与技能")}">${tHtml("知识库{0}", knowledgeCount > 0 ? ` (${knowledgeCount})` : "")}</button>
       </div>
     </div>
   `;
@@ -8580,7 +8683,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
   `;
 
   return `
-    <main class="group-chat-stage">
+    <main class="group-chat-stage${isMobile ? "" : " alma-chat-stage"}">
       ${isMobile ? mobileHeaderHtml : desktopHeaderHtml}
       ${
         groupSearchOpen
@@ -8591,7 +8694,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
             </div>`
           : ""
       }
-      <div class="group-messages" data-chat-scroll-key="group:${escapeHtml(activeGroup.id)}">${msgsHtml}</div>
+      <div class="group-messages${isMobile ? "" : " alma-chat-flow"}" data-chat-scroll-key="group:${escapeHtml(activeGroup.id)}">${msgsHtml}</div>
       <div class="group-composer ${!isMobile ? "wx-group-composer" : ""}">
         ${
           failedGroupRetry && failedGroupRetry.groupId === activeGroup.id
@@ -8605,8 +8708,9 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
         ${
           !isMobile
             ? `
-          <div class="wx-composer-shell">
-          <div class="wx-composer-toolbar">
+          <div class="wx-composer-shell alma-composer-shell">
+          <div class="alma-composer-pills">
+          <div class="wx-composer-toolbar alma-composer-toolbar">
             <div class="wx-toolbar-left">
               <div class="workflow-mode-group compact">
                 <button class="workflow-mode-btn ${workflowMode === "parallel" ? "active" : ""}" data-workflow-mode="parallel" type="button" title="${tHtml("同时发给所有成员各自独立回答")}">${tHtml("并行")}</button>
@@ -8654,6 +8758,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
                 </div>`
               : ""
           }
+          </div>
           `
             : `
         <div class="group-workflow-bar">
@@ -8732,7 +8837,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
         <div id="group-target-hint" class="group-composer-hint">${escapeHtml(targetHint)}</div>
         `
         }
-        <div class="group-input-wrap">
+        <div class="group-input-wrap${isMobile ? "" : " alma-composer-anchor"}">
           <div id="group-mention-menu" class="group-mention-menu" hidden></div>
           <div id="group-slash-menu" class="group-mention-menu slash-menu" hidden></div>
           <input id="group-file-input" type="file" multiple hidden />
@@ -8757,7 +8862,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
                 : "";
             if (!isMobile) {
               return `
-                <div class="wx-composer-card">
+                <div class="wx-composer-card alma-composer-card">
                   ${attachRowHtml}
                   <textarea
                     id="group-chat-input"
@@ -8766,7 +8871,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
                     maxlength="4000"
                     placeholder="${t("输入消息，输入 @ 可点名成员，输入 / 可调出提示词模板（Enter 发送，Shift+Enter 换行）")}"
                   >${escapeHtml(draftVal)}</textarea>
-                  <div class="wx-composer-footer">
+                  <div class="wx-composer-footer alma-composer-footer">
                     <div class="wx-composer-footer-left">
                       <button id="group-attach-btn" class="wx-composer-icon-btn" type="button" title="${tHtml("添加图片、视频或文件（支持拖拽与粘贴，单次最多 3 个，单文件 ≤ 20MB）")}" ${groupSending ? "disabled" : ""}>+</button>
                       <button id="group-template-btn" class="wx-composer-icon-btn" type="button" title="${tHtml("Prompt 快捷指令模板（输入 / 呼出）")}">${ICON_TEMPLATE}</button>
@@ -8774,7 +8879,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
                     </div>
                     <div class="wx-composer-footer-right">
                       <span class="wx-composer-kbd-hint">${tHtml("Enter 发送")}</span>
-                      <button id="group-send-btn" class="btn primary group-send-btn" type="button" ${groupSending ? "disabled" : ""}>${groupSending ? t("发送中…") : t("发送")}</button>
+                      <button id="group-send-btn" class="btn primary group-send-btn alma-send-btn${groupSending ? " is-sending" : ""}" type="button" ${groupSending ? "disabled" : ""} title="${groupSending ? t("发送中…") : t("发送")}" aria-label="${t("发送")}">${ICON_SEND_SB}</button>
                     </div>
                   </div>
                 </div>
@@ -8806,7 +8911,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
 
 const COLD_SHELL_CACHE_PREFIX = "agentme_cold_shell_v1";
 const COLD_SHELL_CACHE_KEY = `${COLD_SHELL_CACHE_PREFIX}:${APP_VERSION}`;
-const COLD_SHELL_SCHEMA_VERSION = 4;
+const COLD_SHELL_SCHEMA_VERSION = 5;
 const COLD_SHELL_MAX_LENGTH = 40_000;
 let lastColdShellSaveAt = 0;
 
@@ -8825,14 +8930,14 @@ function readColdShell(raw: string): { platform: string; shell: Element } | null
   const template = document.createElement("template");
   template.innerHTML = cached.html;
   const shell = template.content.firstElementChild;
+  // Alma 单侧栏壳层固定为 3 个子节点：侧栏 / 侧栏拖拽条 / 空舞台。
   if (
     template.content.childNodes.length !== 1 ||
     !shell?.matches("div.desktop-shell.wx-desktop[inert]") ||
-    shell.children.length !== 4 ||
-    !shell.children[0].matches("aside.wx-rail") ||
-    !shell.children[1].matches("div#wx-rail-resizer") ||
-    !shell.children[2].matches("section.wx-middle-col") ||
-    !shell.children[3].matches("main.wx-stage:empty")
+    shell.children.length !== 3 ||
+    !shell.children[0].matches("aside.alma-sidebar") ||
+    !shell.children[1].matches("div#alma-sidebar-resizer") ||
+    !shell.children[2].matches("main.wx-stage:empty")
   ) return null;
   for (const el of template.content.querySelectorAll("*")) {
     if (!el.matches("div,aside,section,main,nav,span,button,input,label,select,option,img,i,b,strong,small,em,br,svg,path,g,rect,circle,line,polyline,polygon,ellipse") ||
@@ -8853,9 +8958,8 @@ function readColdShell(raw: string): { platform: string; shell: Element } | null
 let lastDesktopRegions: {
   shellClass: string;
   shellStyle: string;
-  listVisible: boolean;
-  left: string;
-  middle: string;
+  sidebarVisible: boolean;
+  sidebar: string;
   stage: string;
   notice: string;
   download: string;
@@ -8922,6 +9026,7 @@ const PRESERVED_INPUT_IDS = new Set([
   "pool-sub-url-input",
   "pool-sub-filter-input",
   "bb-url-input",
+  "settings-search-input",
 ]);
 
 function render(): void {
@@ -9001,16 +9106,13 @@ function render(): void {
     }
   } else {
     syncDesktopNoticeAutoDismiss(snapshot);
-    const rw = getEffectiveRailWidth();
-    const lw = getEffectiveListWidth();
-    const safePx = snapshot.platform === "macos" ? 78 : 0;
-    const listSearchPl = desktopSidebarLayout.listVisible ? Math.max(10, safePx - rw) : 10;
-    const stageHeaderPl = desktopSidebarLayout.listVisible ? 16 : Math.max(16, safePx - rw);
-    const shellClass = `desktop-shell wx-desktop ${snapshot.platform === "windows" ? "is-windows" : snapshot.platform === "macos" ? "is-macos" : ""}`;
-    const shellStyle = `--wx-rail-w:${rw}px;--wx-list-w:${lw}px;--wx-list-search-pl:${listSearchPl}px;--wx-stage-header-pl:${stageHeaderPl}px`;
-    const listVisible = desktopSidebarLayout.listVisible;
-    const leftHtml = renderDesktopLeftRail(snapshot);
-    const middleHtml = renderDesktopMiddleColumn(snapshot, provider);
+    const sw = getEffectiveSidebarWidth();
+    const sidebarVisible = desktopSidebarLayout.sidebarVisible;
+    const stageHeaderPl = getDesktopStageHeaderPadding();
+    const shellClass = `desktop-shell wx-desktop alma-shell ${snapshot.platform === "windows" ? "is-windows" : snapshot.platform === "macos" ? "is-macos" : ""}${sidebarVisible ? "" : " is-sidebar-collapsed"}`;
+    const shellStyle = `--mm-sidebar-w:${sw}px;--wx-list-w:${sw}px;--wx-stage-header-pl:${stageHeaderPl}px`;
+    // sidebarHtml 自身包含 <aside class="alma-sidebar"> 与 <div id="alma-sidebar-resizer"> 两个根节点。
+    const sidebarHtml = renderDesktopSidebar(snapshot);
     const stageHtml = renderDesktopStageArea(snapshot, provider, isGroupsView);
     const noticeHtml = renderDesktopNoticeToast(snapshot);
     const downloadHtml = renderDownloadToast();
@@ -9021,9 +9123,8 @@ function render(): void {
       const coreUnchanged =
         lastDesktopRegions.shellClass === shellClass &&
         lastDesktopRegions.shellStyle === shellStyle &&
-        lastDesktopRegions.listVisible === listVisible &&
-        lastDesktopRegions.left === leftHtml &&
-        lastDesktopRegions.middle === middleHtml &&
+        lastDesktopRegions.sidebarVisible === sidebarVisible &&
+        lastDesktopRegions.sidebar === sidebarHtml &&
         lastDesktopRegions.stage === stageHtml;
 
       // Fast Path 0: 全部区域未发生任何 HTML 变化，直接跳过重排与事件重绑
@@ -9062,9 +9163,8 @@ function render(): void {
         lastDesktopRegions = {
           shellClass,
           shellStyle,
-          listVisible,
-          left: leftHtml,
-          middle: middleHtml,
+          sidebarVisible,
+          sidebar: sidebarHtml,
           stage: stageHtml,
           notice: noticeHtml,
           download: downloadHtml,
@@ -9079,9 +9179,8 @@ function render(): void {
     lastDesktopRegions = {
       shellClass,
       shellStyle,
-      listVisible,
-      left: leftHtml,
-      middle: middleHtml,
+      sidebarVisible,
+      sidebar: sidebarHtml,
       stage: stageHtml,
       notice: noticeHtml,
       download: downloadHtml,
@@ -9090,13 +9189,7 @@ function render(): void {
 
     root.innerHTML = `
       <div class="${shellClass}" style="${shellStyle}">
-        ${leftHtml}
-        ${middleHtml}
-        <div class="wx-sidebar-edge-dock">
-          <button id="wx-sidebar-collapse-btn" class="wx-edge-collapse-btn ${listVisible ? "" : "is-collapsed"}" type="button" title="${listVisible ? tHtml("折叠侧边列表") : tHtml("展开侧边列表")}" aria-label="${listVisible ? tHtml("折叠侧边列表") : tHtml("展开侧边列表")}">
-            ${ICON_SIDEBAR_TOGGLE}
-          </button>
-        </div>
+        ${sidebarHtml}
         ${stageHtml}
         ${noticeHtml}
         ${downloadHtml}
@@ -9111,7 +9204,8 @@ function render(): void {
     if (modalHtml === "" && desktopTab !== "pools" && Date.now() - lastColdShellSaveAt >= 3000) {
       lastColdShellSaveAt = Date.now();
       try {
-        const coldHtml = `<div class="${shellClass}" style="${shellStyle}" inert>${leftHtml}${middleHtml}<main class="wx-stage"></main></div>`;
+        // 冷启动骨架：侧栏 + 拖拽条 + 空舞台，根节点正好 3 个子节点（见 readColdShell）。
+        const coldHtml = `<div class="${shellClass}" style="${shellStyle}" inert>${sidebarHtml}<main class="wx-stage"></main></div>`;
         if (coldHtml.length <= COLD_SHELL_MAX_LENGTH) {
           localStorage.setItem(
             COLD_SHELL_CACHE_KEY,
@@ -9456,7 +9550,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         void setRailAppsPickerOpen(false);
       }
       desktopTab = "chats";
-      desktopQuickMenuOpen = false;
+      closeDesktopQuickMenuState();
       setChatPlatformFilter(pid);
       const pAccounts = state.accounts.filter((a) => a.providerId === pid);
       if (pAccounts.length > 0) {
@@ -9506,7 +9600,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       await setRailAppsPickerOpen(false);
       if (!pid || modal.kind !== "none" || state.conflicts.length > 0) return;
       desktopTab = "chats";
-      desktopQuickMenuOpen = false;
+      closeDesktopQuickMenuState();
       setChatPlatformFilter(pid);
       const pAccounts = state.accounts.filter((a) => a.providerId === pid);
       if (pAccounts.length > 0) {
@@ -9896,8 +9990,11 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
-  document.querySelector("#desktop-cmd-palette-btn")?.addEventListener("click", () => {
-    void openCommandPalette();
+  // 侧栏内按钮与折叠态顶栏图标簇各有一份，统一按 data-alma-action 全量绑定，避免重复 ID 漏绑。
+  document.querySelectorAll<HTMLElement>('[data-alma-action="open-cmd-palette"]').forEach((btn) => {
+    btn.addEventListener("click", () => {
+      void openCommandPalette();
+    });
   });
 
   if (modal.kind === "command-palette") {
@@ -9977,22 +10074,80 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     rerenderPreservingScroll();
   });
 
-  document.querySelector("#desktop-quick-plus-btn")?.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    desktopQuickMenuOpen = !desktopQuickMenuOpen;
-    rerenderPreservingScroll();
+  document.querySelectorAll<HTMLElement>('[data-alma-action="toggle-quick-plus"]').forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      void setDesktopQuickMenuOpen(!desktopQuickMenuOpen);
+    });
   });
 
   document.querySelector("#desktop-quick-backdrop")?.addEventListener("click", () => {
-    desktopQuickMenuOpen = false;
+    void setDesktopQuickMenuOpen(false);
+  });
+
+  // Alma 侧栏底栏「更多」弹层：按钮切换显隐，菜单项点击后自动收起（各项自身已按 ID 绑定）。
+  document.querySelector("#alma-more-menu-btn")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    almaMoreMenuOpen = !almaMoreMenuOpen;
     rerenderPreservingScroll();
   });
+  document.querySelector("#alma-more-popover")?.addEventListener("click", (ev) => {
+    if (!(ev.target as HTMLElement | null)?.closest("button")) return;
+    ev.stopPropagation();
+    if (!almaMoreMenuOpen) return;
+    almaMoreMenuOpen = false;
+    rerenderPreservingScroll();
+  });
+
+  // 设置弹窗搜索：直接按卡片文本做轻量 DOM 过滤，不与 settingsModal.ts 产生导入耦合。
+  // 若 settingsModal.ts 已内置自己的搜索（带 data-settings-item / .alma-settings-search 标记且自行绑定事件），
+  // 则完全交由其处理，这里仅作为旧版弹窗的回退注入。
+  if (modal.kind === "settings") {
+    const modalCard = document.querySelector<HTMLElement>(".settings-modal-card");
+    if (modalCard && !modalCard.querySelector("[data-settings-item], .alma-settings-search")) {
+      let searchInput = document.querySelector<HTMLInputElement>("#settings-search-input");
+      if (!searchInput) {
+        searchInput = document.createElement("input");
+        searchInput.id = "settings-search-input";
+        searchInput.type = "search";
+        searchInput.className = "modal-input settings-search-input";
+        searchInput.placeholder = t("搜索设置...");
+        searchInput.autocomplete = "off";
+        searchInput.setAttribute("aria-label", t("搜索设置..."));
+        const slot = document.createElement("div");
+        slot.className = "settings-search-slot";
+        slot.appendChild(searchInput);
+        const tabs = modalCard.querySelector<HTMLElement>(".settings-tabs");
+        const body = modalCard.querySelector<HTMLElement>(".settings-tab-body");
+        if (tabs) tabs.before(slot);
+        else if (body) body.before(slot);
+        else modalCard.prepend(slot);
+        searchInput.value = settingsSearchQuery;
+      }
+      const inputEl = searchInput;
+      inputEl.addEventListener("input", () => {
+        settingsSearchQuery = inputEl.value;
+        applySettingsSearchFilter(modalCard, inputEl.value);
+      });
+      applySettingsSearchFilter(modalCard, inputEl.value);
+    }
+  }
 
   document.querySelectorAll<HTMLElement>("[data-desktop-quick-action]").forEach((btn) => {
     btn.addEventListener("click", async (ev) => {
       ev.stopPropagation();
       const action = btn.dataset.desktopQuickAction;
-      desktopQuickMenuOpen = false;
+      // 已知弹窗分支：仅清开关，由 setModal() 的 isActive 分支无缝接管 manager 抬升权，
+      // 避免先发 set_modal_active(false) 再发 true 导致原生子 WebView 闪屏。
+      const opensKnownModal =
+        action === "create-group" ||
+        action === "new-note" ||
+        action === "custom-provider" ||
+        action === "external" ||
+        action === "proxy-pool" ||
+        action === "sync";
+      if (opensKnownModal) desktopQuickMenuOpen = false;
+      else closeDesktopQuickMenuState();
       if (action === "create-group") {
         await openCreateGroupModal(state);
       } else if (action === "new-note") {
@@ -10062,25 +10217,29 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     }
   };
 
-  document.querySelector("#wx-sidebar-collapse-btn")?.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    animateDesktopSidebarToggle(!desktopSidebarLayout.listVisible, syncDrawerIfNeeded);
+  document.querySelectorAll<HTMLElement>('[data-alma-action="toggle-sidebar"]').forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      animateDesktopSidebarToggle(!desktopSidebarLayout.sidebarVisible, syncDrawerIfNeeded);
+    });
   });
 
-  const attachColResizer = (
+  const attachSidebarResizer = (
     el: HTMLElement | null,
-    onMove: (dx: number, startRail: number, startList: number) => void,
+    onMove: (dx: number, startWidth: number) => void,
     onReset: () => void
   ) => {
     if (!el) return;
     el.addEventListener("dblclick", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
+      const wasVisible = desktopSidebarLayout.sidebarVisible;
       onReset();
       saveDesktopSidebarLayout();
       applyDesktopSidebarDom(true);
       syncDesktopLeftPaneWidthToBackend(true);
       syncDrawerIfNeeded();
+      if (wasVisible !== desktopSidebarLayout.sidebarVisible) rerenderPreservingScroll();
     });
     el.addEventListener("pointerdown", (ev) => {
       if (ev.button !== 0 || modal.kind !== "none") return;
@@ -10089,18 +10248,27 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       el.setPointerCapture(ev.pointerId);
       el.classList.add("dragging");
       document.body.classList.add("wx-col-resizing");
+      almaSidebarResizerDragging = true;
       const startX = ev.clientX;
-      const startRail = desktopSidebarLayout.railWidth;
-      const startList = desktopSidebarLayout.listWidth;
+      const startWidth = desktopSidebarLayout.sidebarWidth;
+      const startVisible = desktopSidebarLayout.sidebarVisible;
       const handleMove = (mv: PointerEvent) => {
-        onMove(mv.clientX - startX, startRail, startList);
+        const wasVisible = desktopSidebarLayout.sidebarVisible;
+        onMove(mv.clientX - startX, startWidth);
+        // 仅在拖拽真正把侧栏从展开→折叠的跳变点复位弹层（不能在 applyDesktopSidebarDom 里无条件关，
+        // 否则折叠态合法打开的「+ 新建」菜单会在同一帧被自己关掉并误发 set_modal_active(false)）。
+        if (wasVisible && !desktopSidebarLayout.sidebarVisible) {
+          closeDesktopQuickMenuState();
+          railAppsPickerOpen = false;
+        }
         applyDesktopSidebarDom(false);
         syncDesktopLeftPaneWidthToBackend(false);
-      syncBuiltinBrowserLayoutToBackend(false);
+        syncBuiltinBrowserLayoutToBackend(false);
       };
       const handleUp = () => {
         el.classList.remove("dragging");
         document.body.classList.remove("wx-col-resizing");
+        almaSidebarResizerDragging = false;
         el.removeEventListener("pointermove", handleMove);
         el.removeEventListener("pointerup", handleUp);
         el.removeEventListener("pointercancel", handleUp);
@@ -10108,6 +10276,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         applyDesktopSidebarDom(false);
         syncDesktopLeftPaneWidthToBackend(true);
         syncDrawerIfNeeded();
+        // 拖拽过程中若发生收起 / 展开，舞台顶栏内的「展开侧栏」簇需重渲染才能同步。
+        if (startVisible !== desktopSidebarLayout.sidebarVisible) rerenderPreservingScroll();
       };
       el.addEventListener("pointermove", handleMove);
       el.addEventListener("pointerup", handleUp);
@@ -10115,43 +10285,20 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   };
 
-  attachColResizer(
-    document.querySelector<HTMLElement>("#wx-rail-resizer"),
-    (dx, startRail) => {
-      const raw = startRail + dx;
-      if (raw < DESKTOP_RAIL_COLLAPSE_THRESHOLD) {
-        desktopSidebarLayout.railVisible = false;
+  attachSidebarResizer(
+    document.querySelector<HTMLElement>("#alma-sidebar-resizer"),
+    (dx, startWidth) => {
+      const raw = startWidth + dx;
+      if (raw < DESKTOP_SIDEBAR_COLLAPSE_THRESHOLD) {
+        desktopSidebarLayout.sidebarVisible = false;
       } else {
-        desktopSidebarLayout.railVisible = true;
-        desktopSidebarLayout.railWidth = Math.max(
-          DESKTOP_RAIL_MIN_W,
-          Math.min(DESKTOP_RAIL_MAX_W, Math.round(raw))
-        );
+        desktopSidebarLayout.sidebarVisible = true;
+        desktopSidebarLayout.sidebarWidth = clampDesktopSidebarWidth(raw);
       }
     },
     () => {
-      desktopSidebarLayout.railVisible = true;
-      desktopSidebarLayout.railWidth = DESKTOP_RAIL_DEFAULT_W;
-    }
-  );
-
-  attachColResizer(
-    document.querySelector<HTMLElement>("#wx-list-resizer"),
-    (dx, _startRail, startList) => {
-      const raw = startList + dx;
-      if (raw < DESKTOP_LIST_COLLAPSE_THRESHOLD) {
-        desktopSidebarLayout.listVisible = false;
-      } else {
-        desktopSidebarLayout.listVisible = true;
-        desktopSidebarLayout.listWidth = Math.max(
-          DESKTOP_LIST_MIN_W,
-          Math.min(DESKTOP_LIST_MAX_W, Math.round(raw))
-        );
-      }
-    },
-    () => {
-      desktopSidebarLayout.listVisible = true;
-      desktopSidebarLayout.listWidth = DESKTOP_LIST_DEFAULT_W;
+      desktopSidebarLayout.sidebarVisible = true;
+      desktopSidebarLayout.sidebarWidth = DESKTOP_SIDEBAR_DEFAULT_W;
     }
   );
 
@@ -15222,7 +15369,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           clone.removeAttribute("draggable");
           clone.classList.remove("wx-drag-pressing", "wx-drag-placeholder", "dragging", "is-low-quota");
           clone.classList.add("wx-drag-ghost-card");
-          clone.querySelectorAll(".wx-chat-sub-ops").forEach((el) => el.remove());
+          clone.querySelectorAll(".wx-chat-sub-ops, .alma-sb-ops").forEach((el) => el.remove());
 
           ghost.appendChild(clone);
           const mountRoot =
@@ -18281,6 +18428,48 @@ function flushPendingMetaPatches(): void {
         nameEl.title = displayName;
       }
 
+      const delBtn = row.querySelector<HTMLElement>(".wx-chat-del-btn");
+      if (delBtn) {
+        delBtn.classList.toggle("always-show", presence.state === "offline");
+      }
+
+      if (row.classList.contains("alma-sb-row")) {
+        // Alma 轻量行：仅更新状态点、轻提示与额度微指示，不再有 40px 头像与圆环列。
+        row.classList.toggle("is-alert", isAlertSub);
+        row.title = displayName;
+        const dot = row.querySelector<HTMLElement>(".alma-sb-dot");
+        if (dot) {
+          dot.className = `alma-sb-dot ${presence.state}`;
+          dot.title = patch.pageError ? tBackend(patch.pageError) : presence.state === "limited" ? presence.resetText || presence.label : presence.label;
+        }
+        const showAlert = presence.state === "offline";
+        let alertEl = row.querySelector<HTMLElement>(".alma-sb-alert");
+        if (showAlert && !alertEl) {
+          alertEl = document.createElement("span");
+          alertEl.className = "alma-sb-alert";
+          alertEl.textContent = t("需登录");
+          const ops = row.querySelector<HTMLElement>(".alma-sb-ops");
+          if (ops) ops.before(alertEl);
+          else row.querySelector<HTMLElement>(".alma-sb-tail")?.appendChild(alertEl);
+        } else if (!showAlert && alertEl) {
+          alertEl.remove();
+        }
+        const microHtml = renderAlmaQuotaMicro(acc, sidebarQuota);
+        const micro = row.querySelector<HTMLElement>(".alma-sb-quota");
+        if (microHtml) {
+          if (micro) micro.outerHTML = microHtml;
+          else {
+            const tail = row.querySelector<HTMLElement>(".alma-sb-tail");
+            const ops = tail?.querySelector<HTMLElement>(".alma-sb-ops");
+            if (ops) ops.insertAdjacentHTML("beforebegin", microHtml);
+            else tail?.insertAdjacentHTML("beforeend", microHtml);
+          }
+        } else if (micro) {
+          micro.remove();
+        }
+        return;
+      }
+
       const avatarBox = row.querySelector<HTMLElement>(".wx-chat-avatar");
       if (avatarBox) {
         avatarBox.classList.toggle("warn", isAlertSub);
@@ -18328,11 +18517,6 @@ function flushPendingMetaPatches(): void {
         } else if (pipEl) {
           pipEl.remove();
         }
-      }
-
-      const delBtn = row.querySelector<HTMLElement>(".wx-chat-del-btn");
-      if (delBtn) {
-        delBtn.classList.toggle("always-show", presence.state === "offline");
       }
 
       const caption = row.classList.contains("wx-mob-chat-row") ? row.querySelector<HTMLElement>(".wx-mob-caption") : null;
@@ -18539,11 +18723,10 @@ async function bootstrap(): Promise<void> {
       if (next === "groups") {
         closeBuiltinBrowserWorkspace(false);
       }
-      desktopQuickMenuOpen = false;
+      closeDesktopQuickMenuState();
       let layoutChanged = false;
-      if (!desktopSidebarLayout.listVisible) {
-        desktopSidebarLayout.listVisible = true;
-        desktopSidebarLayout.railVisible = true;
+      if (!desktopSidebarLayout.sidebarVisible) {
+        desktopSidebarLayout.sidebarVisible = true;
         layoutChanged = true;
       }
       if (next === "chats") {
@@ -18604,9 +18787,13 @@ async function bootstrap(): Promise<void> {
     if (desktopQuickAddBtn) {
       ev.stopPropagation();
       const targetPid = desktopQuickAddBtn.dataset.desktopQuickAdd as ProviderId | undefined;
-      desktopQuickMenuOpen = false;
       if (targetPid) {
+        // 紧接着 openAddModalForProvider → setModal() 接管抬升权，不先发 false 造成闪屏。
+        desktopQuickMenuOpen = false;
         void openAddModalForProvider(targetPid);
+      } else {
+        closeDesktopQuickMenuState();
+        rerenderPreservingScroll();
       }
       return;
     }
@@ -19330,6 +19517,33 @@ async function bootstrap(): Promise<void> {
     ) {
       void setRailAppsPickerOpen(false);
     }
+    if (
+      almaMoreMenuOpen &&
+      !target?.closest("#alma-more-popover") &&
+      !target?.closest("#alma-more-menu-btn")
+    ) {
+      almaMoreMenuOpen = false;
+      rerenderPreservingScroll();
+    }
+    // 侧栏内 .wx-plus-backdrop 只能覆盖侧栏自身，舞台区域的点击在这里补齐关闭逻辑。
+    if (
+      desktopQuickMenuOpen &&
+      !target?.closest(".wx-plus-menu") &&
+      !target?.closest("#desktop-quick-plus-btn, #alma-stage-plus-btn")
+    ) {
+      closeDesktopQuickMenuState();
+      rerenderPreservingScroll();
+    }
+    // 仅拦截空态 Hero 的 focus-composer；toggle-sidebar / open-cmd-palette / toggle-quick-plus
+    // 由 bindEvents 内的直接监听处理，不能在这里提前 return 吞掉后续委托。
+    const almaActionBtn = target?.closest<HTMLElement>('[data-alma-action="focus-composer"]');
+    if (almaActionBtn) {
+      ev.stopPropagation();
+      document
+        .querySelector<HTMLElement>(".alma-chat-stage #cue-direct-input, .alma-chat-stage #group-chat-input")
+        ?.focus({ preventScroll: true });
+      return;
+    }
     const copyCodeBtn = target?.closest<HTMLButtonElement>(".md-copy-code-btn");
     if (copyCodeBtn) {
       const codeEl = copyCodeBtn.closest(".md-code-block")?.querySelector("code");
@@ -19408,6 +19622,17 @@ async function bootstrap(): Promise<void> {
     if (ev.key === "Escape" && activeRoutePicker) {
       ev.preventDefault();
       closeRoutePicker();
+      return;
+    }
+    if (ev.key === "Escape" && modal.kind === "none" && desktopQuickMenuOpen) {
+      ev.preventDefault();
+      void setDesktopQuickMenuOpen(false);
+      return;
+    }
+    if (ev.key === "Escape" && modal.kind === "none" && almaMoreMenuOpen) {
+      ev.preventDefault();
+      almaMoreMenuOpen = false;
+      rerenderPreservingScroll();
       return;
     }
     if (modal.kind !== "none") {

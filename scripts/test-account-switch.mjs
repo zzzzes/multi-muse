@@ -1,5 +1,6 @@
 // Run with node scripts/test-account-switch.mjs. Only synthetic, in-memory fixtures.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { build } from "vite";
 
 async function loadModule(entry) {
@@ -170,14 +171,98 @@ assert.equal(quota.findBestAvailableAccount(ranked, "muse")?.uuid, "c");
 assert.equal(quota.findBestAvailableAccount(ranked, "dot"), null);
 console.log("Mobile quota ring, reset caption and smart switch checks passed.");
 
-const { renderRailPanel } = await loadModule("src/views/railPanel.ts");
-const rail = (hasUpdate) => renderRailPanel({
-  state: { accounts: [], providers: [], groupChats: [] }, pinnedRailProviders: [],
-  themeMode: "light", themeLabelText: "Light", themeIconSvg: "", hasUpdate, latestVersion: "1.2.3",
+// Alma 单统一侧栏：更新红点 / 主题插件钩子 / 更多弹层常驻 DOM / 三根节点壳层结构。
+const { renderAlmaSidebar, renderAlmaStageCluster } = await loadModule("src/views/almaSidebar.ts");
+const { renderGroupsPanel } = await loadModule("src/views/groupsPanel.ts");
+const sidebarState = { accounts: [], providers: [], groupChats: [], platform: "macos", settings: {} };
+const rail = (hasUpdate, extra = {}) => renderAlmaSidebar({
+  state: sidebarState, pinnedRailProviders: [], themeMode: "light", themeLabelText: "Light", themeIconSvg: "", hasUpdate, latestVersion: "1.2.3",
+  ...extra,
 });
 assert.doesNotMatch(rail(false), /update-dot/);
-// The compact rail hides the text spans inside utility buttons.
+// 收纳进底栏「更多」弹层后，更新项仍保留 has-update 与版本提示，且红点为 update-dot。
 assert.match(rail(true), /id="check-update-btn"[^>]*has-update[^>]*1\.2\.3[^>]*>[\s\S]*?<i class="update-dot" aria-hidden="true">/);
+const closedMenu = rail(false);
+assert.match(closedMenu, /<aside class="alma-sidebar middle-column wx-middle-col " aria-label="/);
+assert.match(closedMenu, /<div id="alma-sidebar-resizer" class="wx-col-resizer alma-sidebar-resizer"/);
+assert.doesNotMatch(closedMenu, /class="wx-rail"|id="wx-rail-resizer"|wx-sidebar-edge-dock/);
+assert.match(closedMenu, /id="alma-more-menu-btn"[^>]*aria-expanded="false"/);
+assert.doesNotMatch(closedMenu, /id="wx-rail-apps-picker-popover"|id="desktop-quick-backdrop"|alma-more-dot/, "closed popovers stay unmounted and the more button shows no dot");
+assert.match(closedMenu, /<div id="alma-more-popover" class="alma-more-popover" role="menu" aria-label="[^"]*" hidden>/);
+const openMenu = rail(false, { moreMenuOpen: true, alertCount: 3, railAppsPickerOpen: true, sidebarWidth: 256, pinnedRailProviders: [] });
+assert.match(openMenu, /<div id="alma-more-popover" class="alma-more-popover" role="menu" aria-label="[^"]*">/);
+assert.match(openMenu, /id="open-dashboard-btn" class="alma-more-item" data-alert-count="3"/);
+assert.match(openMenu, /id="sync-all-btn" class="alma-more-item"/);
+assert.match(openMenu, /id="sync-btn" class="alma-more-item"/);
+assert.match(openMenu, /id="skin-toggle-btn"[^>]*data-action="cycle-theme-plugin" data-theme-plugin-current="default"/);
+assert.match(openMenu, /id="theme-toggle-btn"[^>]*data-theme-mode="light"/);
+assert.equal(openMenu.match(/id="open-dashboard-btn"/g)?.length, 1, "dashboard entry exists exactly once");
+// B1：平台收纳浮层必须完全留在侧栏宽度内，不得再用内联 left 越界到右侧原生子 WebView 矩形。
+assert.match(openMenu, /<div id="wx-rail-apps-picker-popover" class="wx-rail-apps-popover alma-sb-picker-popover" role="dialog" aria-label="[^"]*">/);
+assert.doesNotMatch(openMenu, /id="wx-rail-apps-picker-popover"[^>]*style="left:/, "picker popover must not carry an out-of-bounds inline left offset");
+assert.doesNotMatch(openMenu, /style="left:\d+px"/, "sidebar markup must not compute pixel offsets from sidebarWidth");
+assert.deepEqual(openMenu.match(/data-desktop-tab="(chats|groups|pools|notes)"/g), ['data-desktop-tab="chats"', 'data-desktop-tab="groups"', 'data-desktop-tab="pools"', 'data-desktop-tab="notes"']);
+assert.match(openMenu, /id="desktop-search-input" class="wx-search-input"/);
+const collapsed = rail(false, { sidebarVisible: false, searchQuery: "<x>", filterPills: [{ id: "all", label: "All" }, { id: "muse", label: "Muse", hasUnread: true, hasAlert: false, iconHtml: "<img src=\"/logos/muse.png\">" }], activeFilterId: "muse" });
+assert.match(collapsed, /<aside class="alma-sidebar middle-column wx-middle-col is-collapsed" aria-label="/);
+assert.match(collapsed, /id="desktop-search-clear"/);
+assert.match(collapsed, /value="&lt;x&gt;"/);
+assert.match(collapsed, /data-chat-filter="muse" role="tab" aria-selected="true" title="Muse"/);
+assert.match(collapsed, /<span class="alma-sb-chip-ico"><img src="\/logos\/muse.png"><\/span>/);
+assert.doesNotMatch(collapsed, /<x>/);
+const cluster = renderAlmaStageCluster(true);
+assert.match(cluster, /⌘K/);
+// 折叠态侧栏（is-collapsed 但仍在 DOM）保留了原 3 个 ID，顶栏图标簇必须使用独立 ID，否则重复 ID 会让 querySelector 漏绑。
+assert.match(cluster, /id="alma-stage-expand-btn"[^>]*data-alma-action="toggle-sidebar"/);
+assert.match(cluster, /id="alma-stage-cmd-btn"[^>]*data-alma-action="open-cmd-palette"/);
+assert.match(cluster, /id="alma-stage-plus-btn"[^>]*data-alma-action="toggle-quick-plus"/);
+for (const dup of ["wx-sidebar-collapse-btn", "desktop-cmd-palette-btn", "desktop-quick-plus-btn"]) {
+  assert.ok(!cluster.includes(`id="${dup}"`), `stage cluster must not reuse #${dup}`);
+}
+// 侧栏内三按钮同样携带 data-alma-action，供 main.ts 以 querySelectorAll 全量绑定。
+assert.match(closedMenu, /id="wx-sidebar-collapse-btn"[^>]*data-alma-action="toggle-sidebar"/);
+assert.match(closedMenu, /id="desktop-cmd-palette-btn"[^>]*data-alma-action="open-cmd-palette"/);
+assert.match(closedMenu, /id="desktop-quick-plus-btn"[^>]*data-alma-action="toggle-quick-plus"/);
+// 折叠态真实 DOM = 折叠侧栏 + 顶栏簇：六个 ID 各只出现一次。
+const collapsedDom = collapsed + cluster;
+for (const id of ["wx-sidebar-collapse-btn", "desktop-cmd-palette-btn", "desktop-quick-plus-btn", "alma-stage-expand-btn", "alma-stage-cmd-btn", "alma-stage-plus-btn"]) {
+  assert.equal(collapsedDom.split(`id="${id}"`).length - 1, 1, `#${id} must be unique in the collapsed shell`);
+}
+// B2：「+ 新建」菜单只能渲染一份——展开态在侧栏内，折叠态在舞台内（含 WebView 舞台），且折叠态需抬升 manager 视图。
+{
+  const mainSource = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
+  assert.ok(
+    mainSource.includes('quickMenuHtml: desktopSidebarLayout.sidebarVisible ? renderDesktopQuickMenu(state) : ""'),
+    "collapsed sidebar must pass an empty quick menu (no duplicate #desktop-quick-backdrop)"
+  );
+  assert.ok(
+    mainSource.includes('const stageQuickMenuHtml = sidebarCollapsed ? renderDesktopQuickMenu(state) : "";'),
+    "stage quick menu must be shared by both stage branches"
+  );
+  assert.equal(
+    mainSource.split("${stageQuickMenuHtml}").length - 1,
+    2,
+    "stage quick menu must render in both the WebView and non-WebView stage branches"
+  );
+  assert.ok(mainSource.includes("if (needRaise && !desktopQuickMenuModalElevated)"), "collapsed quick menu must elevate manager view");
+  assert.ok(mainSource.includes('void invoke("set_modal_active", { active: false })'), "elevation must be released on close");
+  assert.ok(mainSource.includes("function setDesktopQuickMenuOpen(next: boolean): Promise<void>"), "quick menu must go through the shared helper");
+  assert.ok(
+    mainSource.includes('!target?.closest("#desktop-quick-plus-btn, #alma-stage-plus-btn")'),
+    "outside-click close must cover the collapsed stage button"
+  );
+  assert.ok(!/id="wx-rail-apps-picker-popover"[^>]*style=/.test(readFileSync(new URL("../src/views/almaSidebar.ts", import.meta.url), "utf8")));
+}
+const groups = renderGroupsPanel({ state: sidebarState, query: "", viewMode: "groups" });
+assert.match(groups, /data-desktop-quick-action="create-group"/);
+assert.doesNotMatch(groups, /id="open-dashboard-btn"/, "groups tab must not duplicate the footer dashboard entry");
+const oneGroup = { id: "g1", name: "Team <A>", members: [], messages: [], createdAtMs: 1 };
+const groupRows = renderGroupsPanel({ state: { ...sidebarState, groupChats: [oneGroup], activeGroupId: "g1" }, query: "", viewMode: "groups" });
+assert.match(groupRows, /wx-chat-row alma-sb-row wx-group-list-row active" data-select-group-id="g1"/);
+assert.match(groupRows, /data-edit-group-id="g1"[\s\S]*data-delete-group-id="g1"/);
+assert.match(groupRows, /Team &lt;A&gt;/);
+assert.doesNotMatch(groupRows, /Team <A>/);
+console.log("Alma sidebar structure, more-menu hooks and update badge checks passed.");
 
 const { renderBuiltinBrowserSidePane, renderMuseTabActivities } = await loadModule("src/views/builtinBrowserPane.ts");
 const accounts = ["one", "two", "three"].map((uuid) => ({

@@ -1,0 +1,3355 @@
+/* ==========================================================================
+   multi-muse · Alma Desktop Visual System (Wave 2A)
+   --------------------------------------------------------------------------
+   基准：yetone/alma 桌面端真机美学 —— 无彩色石墨 + 1px 发丝线 + 克制留白 + 编辑风排版。
+   - 所有规则严格限定在 `.desktop-shell.wx-desktop`（或 `.alma-shell` / `.alma-settings-modal`）下，
+     不触碰 `.wx-mobile` 与 `mobile-wx.css` 依赖的任何共享原子类。
+   - 仅消费 `--mm-*` 语义 Token；文件内定义的 `--alma-*` 为桌面私有派生量，不属于主题插件契约。
+   - 几何红线（与 main.ts `getDesktopLeftPaneWidth()` / `DESKTOP_TOPBAR_HEIGHT=42` 对齐）：
+       · `.wx-stage-header` / `.wx-direct-header` / `.wx-group-header` / `.wx-stage-drag-bar` 固定 42px，border-box，margin 0
+       · `.wx-webview-mount-hole` 保持透明
+       · `.wx-detail-drawer` 固定 258px
+       · `#bb-split-resizer` 固定 8px
+       · `.alma-sidebar.is-collapsed` 宽度 / 内边距 / 边框完全归零；`#alma-sidebar-resizer` 占 0 布局宽
+   - 本文件在 `mobile-wx.css` 之后、`theme-host.css` 之前引入；运行时主题插件层叠在其后。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   0. 桌面私有派生量（阴影 / 栏高 / 阅读列宽）
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop {
+  --alma-topbar-h: 42px;
+  --alma-reading-w: 760px;
+  --alma-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --alma-shadow-2: 0 8px 24px rgba(15, 15, 20, 0.1), 0 1px 2px rgba(15, 15, 20, 0.06);
+  --alma-shadow-3: 0 24px 64px rgba(15, 15, 20, 0.18), 0 2px 8px rgba(15, 15, 20, 0.06);
+  --alma-focus-ring: 0 0 0 3px color-mix(in srgb, var(--mm-text) 8%, transparent);
+  --alma-warn: #d97706;
+  --alma-warn-text: #b45309;
+  --alma-danger: #dc2626;
+  --alma-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root[data-theme="dark"] .desktop-shell.wx-desktop {
+  --alma-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --alma-shadow-2: 0 10px 28px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --alma-shadow-3: 0 28px 72px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --alma-warn: #f59e0b;
+  --alma-warn-text: #fbbf24;
+  --alma-danger: #f87171;
+}
+
+@keyframes alma-pop-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes alma-dot-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mm-online) 45%, transparent); }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--mm-online) 0%, transparent); }
+}
+
+/* --------------------------------------------------------------------------
+   1. 单统一侧栏 · 几何
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .alma-sidebar {
+  width: var(--mm-sidebar-w, 256px);
+  flex: 0 0 var(--mm-sidebar-w, 256px);
+  min-width: 0;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--mm-rail-bg);
+  border-right: 1px solid var(--mm-border);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  z-index: 3;
+  color: var(--mm-text);
+  font-family: var(--mm-font-ui);
+}
+
+/* 折叠：宽度 / 内边距 / 边框完全归零（与 getDesktopLeftPaneWidth() 公式严丝合缝） */
+.desktop-shell.wx-desktop .alma-sidebar.is-collapsed {
+  width: 0;
+  flex: 0 0 0px;
+  flex-basis: 0px;
+  min-width: 0;
+  padding: 0;
+  border-right-width: 0;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+/* 侧栏缩放手柄：占 0 布局宽（4px 宽 + 左右各 -2px 负外边距），不参与 getDesktopLeftPaneWidth() */
+.desktop-shell.wx-desktop #alma-sidebar-resizer.alma-sidebar-resizer {
+  width: 4px;
+  flex: 0 0 4px;
+  flex-shrink: 0;
+  margin-left: -2px;
+  margin-right: -2px;
+  padding: 0;
+  position: relative;
+  z-index: 8;
+  cursor: col-resize;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 扩大命中区到 10px（纯视觉伪元素，不占布局） */
+.desktop-shell.wx-desktop .alma-sidebar-resizer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  right: -3px;
+}
+
+/* 精细 2px 竖线：居中于 4px 手柄，hover / 拖拽时浮现 */
+.desktop-shell.wx-desktop .alma-sidebar-resizer::after {
+  left: 1px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+  transition: background 0.16s ease;
+}
+
+.desktop-shell.wx-desktop .alma-sidebar-resizer:hover::after,
+.desktop-shell.wx-desktop .alma-sidebar-resizer.dragging::after,
+body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
+  background: var(--mm-text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   2. 通用极简图标按钮（28×28，无框）
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .alma-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn > svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn.active {
+  background: var(--mm-list-active);
+  color: var(--mm-text);
+  box-shadow: inset 0 0 0 1px var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn.has-warn {
+  color: var(--alma-warn-text);
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn .update-dot,
+.desktop-shell.wx-desktop .alma-icon-btn .warn-dot {
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 0 1.5px var(--mm-rail-bg);
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn .update-dot::after {
+  box-shadow: 0 0 0 1.5px var(--mm-rail-bg);
+}
+
+/* --------------------------------------------------------------------------
+   3. 顶部标题带（40px）
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .alma-sb-head {
+  height: 40px;
+  flex: 0 0 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-head.is-macos,
+.desktop-shell.wx-desktop.is-macos .alma-sb-head {
+  padding-left: 78px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.desktop-shell.wx-desktop .alma-sb-brand-img-wrap {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-brand-img {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.desktop-shell.wx-desktop .alma-sb-brand-name {
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--mm-text);
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .alma-sb-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   4. 分段模式条（Herdr 风格浅底胶囊槽）
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .alma-sb-modes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  height: 30px;
+  margin: 6px 10px 8px;
+  padding: 2px;
+  background: var(--mm-input-bg);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode {
+  position: relative;
+  height: 24px;
+  min-width: 0;
+  padding: 0 3px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  font-size: 11.5px;
+  font-weight: 550;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode-ico {
+  display: none;
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode:hover:not(.active) {
+  background: color-mix(in srgb, var(--mm-card-bg) 60%, transparent);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode.active {
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  box-shadow: inset 0 0 0 1px var(--mm-border), var(--alma-shadow-1);
+}
+
+:root[data-theme="dark"] .desktop-shell.wx-desktop .alma-sb-mode.active {
+  box-shadow: inset 0 0 0 1px var(--mm-border-strong), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* 未读 / 告警指示：极简微圆点，不遮挡分区文字 */
+.desktop-shell.wx-desktop .alma-sb-mode-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  min-width: 5px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--mm-accent);
+  color: transparent;
+  font-size: 0;
+  line-height: 0;
+  overflow: hidden;
+  box-shadow: 0 0 0 1.5px var(--mm-input-bg);
+  pointer-events: none;
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode.active .alma-sb-mode-dot {
+  box-shadow: 0 0 0 1.5px var(--mm-card-bg);
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode-dot.alert {
+  background: var(--alma-warn);
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   5. 极简搜索栏（30px）
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .alma-sb-search {
+  padding: 0 10px 8px;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .wx-search-box.alma-sb-search-box {
+  height: 30px;
+  padding: 0 8px;
+  gap: 6px;
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 8px;
+  box-shadow: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.desktop-shell.wx-desktop .alma-sb-search-box:focus-within {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mm-text) 6%, transparent);
+}
+
+.desktop-shell.wx-desktop .alma-sb-search-box .wx-search-icon {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-sb-search-box .wx-search-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-search-box .wx-search-input {
+  font-size: 12.5px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-search-box .wx-search-input::placeholder {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-sb-search-box .wx-search-clear {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 14px;
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-search-box .wx-search-clear:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+/* --------------------------------------------------------------------------
+   6. 横向平台筛选条
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .wx-chat-filter-bar.alma-provider-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  height: 34px;
+  padding: 0 10px 8px;
+  background: transparent;
+  border-bottom: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-provider-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.desktop-shell.wx-desktop .wx-chat-filter-pill.alma-sb-chip {
+  position: relative;
+  height: 24px;
+  padding: 0 7px;
+  gap: 3px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mm-text-sub);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .alma-sb-chip:hover:not(.active) {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-chip.active {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border);
+  color: var(--mm-text);
+  font-weight: 600;
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .alma-sb-chip-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-chip-ico img,
+.desktop-shell.wx-desktop .alma-sb-chip-ico svg {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+  display: block;
+}
+
+.desktop-shell.wx-desktop .alma-sb-chip-label {
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .wx-filter-dot.alma-sb-chip-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--mm-rail-bg);
+}
+
+.desktop-shell.wx-desktop .alma-sb-chip.active .alma-sb-chip-dot {
+  box-shadow: 0 0 0 1.5px var(--mm-card-bg);
+}
+
+.desktop-shell.wx-desktop .alma-sb-chip-dot.unread {
+  background: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .alma-sb-chip-dot.alert {
+  background: var(--alma-warn);
+}
+
+/* 末尾「平台收纳」按钮：粘性固定在筛选条右边缘，始终可达 */
+.desktop-shell.wx-desktop .alma-sb-chip.alma-sb-picker-btn {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  width: 24px;
+  padding: 0;
+  margin-left: auto;
+  justify-content: center;
+  border: 1px dashed var(--mm-border-strong);
+  background: var(--mm-rail-bg);
+  box-shadow: -8px 0 8px var(--mm-rail-bg);
+  color: var(--mm-text-muted);
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-btn:hover {
+  border-color: var(--mm-text-muted);
+  color: var(--mm-text);
+  background: var(--mm-rail-bg);
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-btn.active {
+  border-style: solid;
+  border-color: var(--mm-border);
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  box-shadow: var(--alma-shadow-1);
+}
+
+/* 收纳浮卡：严格锚定在侧栏内部，永不越过 --mm-sidebar-w 避免被原生子 WebView 遮挡 */
+.desktop-shell.wx-desktop .wx-rail-apps-popover.alma-sb-picker-popover {
+  top: 146px;
+  left: 10px;
+  width: min(236px, calc(var(--mm-sidebar-w, 256px) - 20px));
+  max-width: calc(var(--mm-sidebar-w, 256px) - 20px);
+  max-height: min(420px, calc(100vh - 180px));
+  padding: 4px;
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  box-shadow: var(--alma-shadow-2);
+  color: var(--mm-text);
+  animation: alma-pop-in 0.14s ease-out;
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-head {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--mm-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-qbtn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-sub);
+  font-size: 11px;
+  font-weight: 550;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-qbtn:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-list {
+  padding: 5px;
+  gap: 1px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-row {
+  border-radius: 8px;
+  padding: 5px 6px;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-row:hover {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-check input {
+  accent-color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-ico {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--mm-input-bg);
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-img {
+  width: 16px;
+  height: 16px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-ico .wx-rail-app-fallback {
+  border-radius: 5px;
+  font-size: 10px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-name {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-picker-popover .wx-rail-apps-pop-cnt {
+  font-size: 10.5px;
+  font-weight: 550;
+  padding: 0 6px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   7. 主滚动列表 · 分组标题 · 条目
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .wx-list-scroll.account-list.alma-sb-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 8px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mm-border-strong) transparent;
+}
+
+.desktop-shell.wx-desktop .alma-sb-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.desktop-shell.wx-desktop .alma-sb-scroll::-webkit-scrollbar-thumb {
+  background: var(--mm-border-strong);
+  border-radius: 999px;
+}
+
+.desktop-shell.wx-desktop .wx-chat-list.alma-sb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  position: relative;
+}
+
+.desktop-shell.wx-desktop .alma-sb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-section:first-child {
+  margin-top: 2px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  min-width: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--mm-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-shell.wx-desktop .alma-sb-section-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-shell.wx-desktop .alma-sb-section-sub {
+  font-size: 11px;
+  color: var(--mm-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-shell.wx-desktop .alma-sb-section-action {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.desktop-shell.wx-desktop .alma-sb-section-action > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-section-action:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+/* 条目：轻量单行 */
+.desktop-shell.wx-desktop .wx-chat-row.alma-sb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mm-text);
+  cursor: pointer;
+  position: relative;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
+  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, transform 0.16s var(--alma-ease);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row.pinned,
+.desktop-shell.wx-desktop .alma-sb-row.is-low-quota:not(.active) {
+  background: transparent;
+}
+
+.desktop-shell.wx-desktop .alma-sb-row:hover {
+  background: var(--mm-list-hover);
+}
+
+/* 激活：Alma 招牌浅色纯白微浮卡 + 1px 细边（无左侧竖条） */
+.desktop-shell.wx-desktop .alma-sb-scroll .alma-sb-row.active {
+  background: var(--mm-list-active);
+  color: var(--mm-list-active-text, var(--mm-text));
+  border-color: var(--mm-border);
+  box-shadow: inset 0 0 0 1px var(--mm-border), var(--alma-shadow-1);
+}
+
+:root[data-theme="dark"] .desktop-shell.wx-desktop .alma-sb-scroll .alma-sb-row.active {
+  border-color: var(--mm-border-strong);
+  box-shadow: inset 0 0 0 1px var(--mm-border-strong), 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row.switching {
+  opacity: 0.55;
+}
+
+.desktop-shell.wx-desktop .alma-sb-row.wx-drag-pressing {
+  transform: scale(0.985);
+}
+
+/* 左：18px 引导位（16px 微图标 + 6px 状态点） */
+.desktop-shell.wx-desktop .alma-sb-lead {
+  position: relative;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.desktop-shell.wx-desktop .alma-sb-ico {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: var(--mm-text-sub);
+  overflow: hidden;
+}
+
+.desktop-shell.wx-desktop .alma-sb-ico > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-ico.is-group > svg {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop img.alma-sb-ico-img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  display: block;
+  border-radius: 4px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-ico.is-ext {
+  background: var(--mm-input-bg);
+  color: var(--mm-text-sub);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.desktop-shell.wx-desktop .alma-sb-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mm-text-muted);
+  box-shadow: 0 0 0 1.5px var(--mm-rail-bg);
+  pointer-events: none;
+  transition: background 0.2s ease;
+}
+
+.desktop-shell.wx-desktop .alma-sb-row:hover .alma-sb-dot {
+  box-shadow: 0 0 0 1.5px var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row.active .alma-sb-dot {
+  box-shadow: 0 0 0 1.5px var(--mm-list-active);
+}
+
+.desktop-shell.wx-desktop .alma-sb-dot.online,
+.desktop-shell.wx-desktop .alma-sb-dot.ready {
+  background: var(--mm-online);
+}
+
+.desktop-shell.wx-desktop .alma-sb-dot.low,
+.desktop-shell.wx-desktop .alma-sb-dot.warming {
+  background: var(--alma-warn);
+}
+
+.desktop-shell.wx-desktop .alma-sb-dot.limited,
+.desktop-shell.wx-desktop .alma-sb-dot.offline,
+.desktop-shell.wx-desktop .alma-sb-dot.error {
+  background: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .alma-sb-dot.unknown {
+  background: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-sb-dot.idle {
+  background: var(--mm-border-strong);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row.is-busy .alma-sb-dot.online {
+  animation: alma-dot-pulse 1.6s ease-in-out infinite;
+}
+
+/* 中：名称 + 轻副标 */
+.desktop-shell.wx-desktop .alma-sb-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.desktop-shell.wx-desktop .wx-chat-name.alma-sb-name {
+  flex: none;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.25;
+  color: var(--mm-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-shell.wx-desktop .alma-sb-sub {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--mm-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-shell.wx-desktop .alma-sb-scroll .alma-sb-row.active .alma-sb-name {
+  color: inherit;
+}
+
+.desktop-shell.wx-desktop .alma-sb-scroll .alma-sb-row.active .alma-sb-sub {
+  color: color-mix(in srgb, var(--mm-list-active-text, var(--mm-text)) 78%, transparent);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row.is-limited .alma-sb-name {
+  opacity: 0.8;
+}
+
+/* 右：安静额度 / 未读 / 告警 / 悬停操作 */
+.desktop-shell.wx-desktop .alma-sb-tail {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-sb-quota {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .alma-sb-row.active .alma-sb-quota {
+  background: color-mix(in srgb, var(--mm-text) 7%, transparent);
+}
+
+.desktop-shell.wx-desktop .alma-sb-quota.low {
+  color: var(--alma-warn-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-quota.limited {
+  color: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .alma-sb-quota.syncing {
+  opacity: 0.6;
+  font-style: italic;
+}
+
+.desktop-shell.wx-desktop .alma-sb-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--mm-text);
+  color: var(--mm-stage-bg);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-shell.wx-desktop .alma-sb-alert {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--alma-warn) 16%, transparent);
+  color: var(--alma-warn-text);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* 操作键：绝对悬浮在右侧，平时不占名称宽度；row hover / focus-within 时优雅淡入 */
+.desktop-shell.wx-desktop .alma-sb-ops {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%) translateX(3px);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 10px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, transparent 0%, var(--mm-list-hover) 26%, var(--mm-list-hover) 100%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 0.14s ease, transform 0.14s var(--alma-ease);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row.active .alma-sb-ops {
+  background: linear-gradient(90deg, transparent 0%, var(--mm-list-active) 26%, var(--mm-list-active) 100%);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row:hover .alma-sb-ops,
+.desktop-shell.wx-desktop .alma-sb-row:focus-within .alma-sb-ops {
+  opacity: 1;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+
+.desktop-shell.wx-desktop .alma-sb-row .alma-sb-op {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.desktop-shell.wx-desktop .alma-sb-row .alma-sb-op > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.desktop-shell.wx-desktop .alma-sb-row .alma-sb-op:hover {
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  box-shadow: inset 0 0 0 1px var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row .alma-sb-op.pinned {
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row .alma-sb-op.danger:hover,
+.desktop-shell.wx-desktop .alma-sb-row .wx-chat-del-btn.alma-sb-op:hover {
+  background: color-mix(in srgb, var(--alma-danger) 12%, transparent);
+  color: var(--alma-danger);
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .alma-sb-row .wx-pin-btn.alma-sb-op.pinned {
+  background: var(--mm-card-bg);
+  box-shadow: inset 0 0 0 1px var(--mm-border);
+}
+
+/* 拖拽重排时隐藏操作键（与原逻辑一致） */
+.desktop-shell.wx-desktop .wx-chat-list.wx-drag-reordering .alma-sb-row .alma-sb-op {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+/* 群聊分组 */
+.desktop-shell.wx-desktop .wx-group-list-row .wx-row-ops {
+  display: none;
+}
+
+/* 代理池分组 */
+.desktop-shell.wx-desktop .wx-pools-col.alma-sb-pools {
+  padding: 2px 0 10px;
+  gap: 8px;
+}
+
+.desktop-shell.wx-desktop .wx-pools-head-card.alma-sb-section-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pool-card,
+.desktop-shell.wx-desktop .alma-sb-pools .wx-clash-import-card,
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pool-account-routing-section {
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 10px;
+  box-shadow: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pool-card:hover {
+  border-color: var(--mm-border-strong);
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pool-name,
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pool-section-title {
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pool-meta,
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pools-hint {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pool-acc-chip,
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pool-route-card {
+  background: var(--mm-input-bg);
+  border-color: transparent;
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pill-btn {
+  border-radius: 7px;
+  border-color: var(--mm-border);
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-sb-pools .wx-pill-btn:hover {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop .wx-pool-icon-btn {
+  border-radius: 7px;
+  border-color: var(--mm-border);
+  background: var(--mm-card-bg);
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-pool-icon-btn:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-border-strong);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-pool-icon-btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--alma-danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--alma-danger) 35%, transparent);
+  color: var(--alma-danger);
+}
+
+/* --------------------------------------------------------------------------
+   8. 极简底栏 + 「更多」浮层
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .alma-sb-footer {
+  flex: 0 0 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  border-top: 1px solid var(--mm-border);
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-footer-left,
+.desktop-shell.wx-desktop .alma-sb-footer-right {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.desktop-shell.wx-desktop .alma-more-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mm-online);
+  box-shadow: 0 0 0 1.5px var(--mm-rail-bg);
+  pointer-events: none;
+}
+
+.desktop-shell.wx-desktop .alma-more-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: min(236px, calc(var(--mm-sidebar-w, 256px) - 16px));
+  max-width: calc(var(--mm-sidebar-w, 256px) - 16px);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  box-shadow: var(--alma-shadow-2);
+  z-index: 30;
+  animation: alma-pop-in 0.14s ease-out;
+}
+
+.desktop-shell.wx-desktop .alma-more-popover[hidden] {
+  display: none !important;
+}
+
+.desktop-shell.wx-desktop .alma-more-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mm-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease;
+}
+
+.desktop-shell.wx-desktop .alma-more-item > svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-more-item:hover {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop .alma-more-item-sub {
+  margin-left: auto;
+  max-width: 96px;
+  font-size: 11px;
+  color: var(--mm-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-shell.wx-desktop .alma-more-item-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--mm-text);
+  color: var(--mm-stage-bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-shell.wx-desktop .alma-more-item.has-update {
+  color: var(--mm-text);
+  font-weight: 600;
+}
+
+.desktop-shell.wx-desktop .alma-more-item .sync-rail-dot {
+  position: static;
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .alma-more-item .update-dot {
+  position: static;
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .alma-more-item .update-dot::after {
+  box-shadow: 0 0 0 1.5px var(--mm-card-bg);
+}
+
+/* 侧栏内「快速新建」菜单：贴合标题带右下 */
+.desktop-shell.wx-desktop .alma-sidebar .wx-plus-menu {
+  top: 42px;
+  right: 8px;
+  padding: 5px;
+  border-radius: 12px;
+  border-color: var(--mm-border);
+  background: var(--mm-card-bg);
+  box-shadow: var(--alma-shadow-2);
+  gap: 1px;
+  animation: alma-pop-in 0.14s ease-out;
+}
+
+.desktop-shell.wx-desktop .alma-sidebar .wx-plus-item {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  gap: 9px;
+}
+
+.desktop-shell.wx-desktop .alma-sidebar .wx-plus-item:hover {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop .alma-sidebar .wx-plus-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-sidebar .wx-plus-divider {
+  background: var(--mm-border);
+  margin: 4px 6px;
+}
+
+/* --------------------------------------------------------------------------
+   9. 42px 极简面包屑顶栏
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop :is(.wx-stage-header, .wx-direct-header, .wx-group-header, .wx-stage-drag-bar) {
+  height: var(--alma-topbar-h, 42px);
+  min-height: var(--alma-topbar-h, 42px);
+  flex: 0 0 var(--alma-topbar-h, 42px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 14px 0 var(--wx-stage-header-pl, 14px);
+  border: none;
+  border-bottom: 1px solid var(--mm-border);
+  background: var(--mm-header-bg);
+  box-shadow: none;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.desktop-shell.wx-desktop .wx-stage-drag-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.desktop-shell.wx-desktop.is-windows :is(.wx-direct-header, .wx-group-header) {
+  padding-right: 152px;
+}
+
+.desktop-shell.wx-desktop.is-windows .wx-stage-drag-bar {
+  padding-right: 112px;
+}
+
+.desktop-shell.wx-desktop .wx-drawer-corner-btn {
+  top: 7px;
+  right: 12px;
+}
+
+.desktop-shell.wx-desktop .wx-stage-primary > .wx-win-controls {
+  top: 7px;
+  right: 12px;
+}
+
+.desktop-shell.wx-desktop.is-windows .wx-drawer-corner-btn {
+  right: 112px;
+}
+
+/* 折叠态图标簇 */
+.desktop-shell.wx-desktop .alma-topbar-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+/* 折叠态：舞台内「+」菜单左对齐贴合触发按钮（同时兼容 WebView 舞台与非 WebView 舞台） */
+.desktop-shell.wx-desktop.is-sidebar-collapsed :is(.wx-stage, .wx-stage-primary) > .wx-plus-menu {
+  top: 42px;
+  left: var(--wx-stage-header-pl, 14px);
+  right: auto;
+  z-index: 80;
+}
+
+.desktop-shell.wx-desktop :is(.wx-stage, .wx-stage-primary) > .wx-plus-menu {
+  padding: 5px;
+  border-radius: 12px;
+  border-color: var(--mm-border);
+  background: var(--mm-card-bg);
+  box-shadow: var(--alma-shadow-2);
+  gap: 1px;
+  animation: alma-pop-in 0.14s ease-out;
+}
+
+.desktop-shell.wx-desktop :is(.wx-stage, .wx-stage-primary) > .wx-plus-menu .wx-plus-item {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+
+.desktop-shell.wx-desktop :is(.wx-stage, .wx-stage-primary) > .wx-plus-menu .wx-plus-item:hover {
+  background: var(--mm-list-hover);
+}
+
+/* 面包屑 */
+.desktop-shell.wx-desktop .alma-topbar-crumb {
+  min-width: 0;
+}
+
+.desktop-shell.wx-desktop .alma-crumb {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .alma-crumb-root {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mm-text-muted);
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-crumb-sep {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mm-text-muted);
+  opacity: 0.55;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-crumb-leaf {
+  min-width: 0;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--mm-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-shell.wx-desktop .wx-stage-title-wrap {
+  gap: 8px;
+}
+
+.desktop-shell.wx-desktop .wx-stage-actions,
+.desktop-shell.wx-desktop .alma-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+/* 顶栏右侧动作按钮：28×28 极简无框 */
+.desktop-shell.wx-desktop .wx-hdr-btn.alma-hdr-btn {
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  font-size: 12px;
+  font-weight: 550;
+  font-family: inherit;
+  gap: 5px;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .wx-hdr-btn.alma-hdr-btn.icon-only {
+  width: 28px;
+  padding: 0;
+}
+
+.desktop-shell.wx-desktop .wx-hdr-btn.alma-hdr-btn > svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .wx-hdr-btn.alma-hdr-btn:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+  border-color: transparent;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-hdr-btn.alma-hdr-btn.active {
+  background: var(--mm-list-active);
+  border-color: var(--mm-border);
+  color: var(--mm-text);
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .wx-hdr-btn.alma-hdr-btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--alma-danger) 12%, transparent);
+  color: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .wx-hdr-btn.alma-hdr-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.desktop-shell.wx-desktop .wx-drawer-corner-btn {
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-corner-btn:hover,
+.desktop-shell.wx-desktop .wx-drawer-corner-btn.active {
+  background: var(--mm-list-hover);
+  border-color: transparent;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-corner-btn.active {
+  background: var(--mm-list-active);
+  border-color: var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-corner-btn > svg {
+  width: 15px;
+  height: 15px;
+}
+
+.desktop-shell.wx-desktop .wx-win-btn {
+  border-radius: 7px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-win-btn:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+/* 顶栏内状态徽标（去蓝，石墨化） */
+.desktop-shell.wx-desktop :is(.wx-stage-mode-pill, .wx-stage-quota-pill, .wx-stage-route-pill, .wx-group-count-pill, .wx-drawer-pill) {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--mm-input-bg);
+  border-color: transparent;
+  color: var(--mm-text-muted);
+  font-size: 10.5px;
+  font-weight: 550;
+}
+
+.desktop-shell.wx-desktop :is(.wx-stage-mode-pill.webview, .wx-stage-mode-pill.proto) {
+  background: var(--mm-input-bg);
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .wx-stage-quota-pill.critical {
+  background: color-mix(in srgb, var(--alma-danger) 12%, transparent);
+  color: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .wx-stage-quota-orb-wrap {
+  padding: 2px 8px 2px 4px;
+  background: var(--mm-input-bg);
+  border-color: transparent;
+}
+
+.desktop-shell.wx-desktop .wx-stage-quota-label {
+  color: var(--mm-text-sub);
+  font-weight: 600;
+}
+
+.desktop-shell.wx-desktop .wx-hdr-presence {
+  width: 7px;
+  height: 7px;
+}
+
+.desktop-shell.wx-desktop .wx-hdr-presence.low {
+  background: var(--alma-warn);
+}
+
+.desktop-shell.wx-desktop .wx-hdr-presence.limited,
+.desktop-shell.wx-desktop .wx-hdr-presence.offline {
+  background: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .wx-limit-switch-btn {
+  height: 22px;
+  border-radius: 999px;
+  background: var(--alma-danger);
+  font-size: 11px;
+}
+
+.desktop-shell.wx-desktop .wx-limit-switch-btn:hover {
+  background: #b91c1c;
+}
+
+.desktop-shell.wx-desktop .wx-mode-seg {
+  border-color: var(--mm-border);
+  background: var(--mm-input-bg);
+  border-radius: 7px;
+}
+
+.desktop-shell.wx-desktop .wx-mode-opt.active {
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  box-shadow: inset 0 0 0 1px var(--mm-border), var(--alma-shadow-1);
+}
+
+/* 群聊头部成员叠头像 / 计数 */
+.desktop-shell.wx-desktop .wx-group-hdr-av {
+  border-color: var(--mm-header-bg);
+  background: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .wx-group-count-txt {
+  color: var(--mm-text-muted);
+}
+
+/* 直聊头部 */
+.desktop-shell.wx-desktop .cue-direct-header .cue-direct-avatar,
+.desktop-shell.wx-desktop .cue-direct-header .cue-direct-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+.desktop-shell.wx-desktop .cue-direct-header .group-header-actions .btn {
+  height: 28px;
+  border-radius: 7px;
+}
+
+.desktop-shell.wx-desktop .group-header-main {
+  min-height: 0;
+}
+
+.desktop-shell.wx-desktop .group-header-title-row {
+  gap: 7px;
+}
+
+/* 直聊 / 群聊搜索条 */
+.desktop-shell.wx-desktop .chat-search-bar {
+  padding: 6px 24px;
+  background: var(--mm-stage-bg);
+  border-bottom: 1px solid var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .chat-search-input {
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .chat-search-input:focus {
+  border-color: var(--mm-border-strong);
+  background: var(--mm-card-bg);
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .chat-search-count {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .direct-topics-popover {
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  box-shadow: var(--alma-shadow-2);
+  color: var(--mm-text);
+}
+
+/* --------------------------------------------------------------------------
+   10. 去气泡编辑风聊天流
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .group-messages.alma-chat-flow {
+  padding: 18px 24px 10px;
+  gap: 10px;
+  background: var(--mm-stage-bg);
+  scrollbar-width: thin;
+  scrollbar-color: var(--mm-border-strong) transparent;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow::-webkit-scrollbar-thumb {
+  background: var(--mm-border-strong);
+  border-radius: 999px;
+}
+
+/* 居中 760px 阅读列 */
+.desktop-shell.wx-desktop .alma-chat-flow > :is(.group-msg, .chat-time-divider, .chat-load-more-row, .group-empty-chat) {
+  width: 100%;
+  max-width: var(--alma-reading-w);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow > .group-msg {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+}
+
+/* 用户消息：右对齐软胶囊，隐藏头像 */
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg.user {
+  justify-content: flex-end;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg.user > .chat-user-avatar {
+  display: none;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg.user .group-msg-user-col {
+  max-width: 74%;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg.user .group-bubble.user {
+  max-width: 100%;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 18px;
+  background: var(--mm-bubble-user);
+  color: var(--mm-bubble-user-text);
+  box-shadow: none;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.user .group-msg-text {
+  line-height: 1.6;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.user .md-inline-code {
+  background: color-mix(in srgb, var(--mm-bubble-user-text) 12%, transparent);
+  color: inherit;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.user .md-link {
+  color: inherit;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg.user .group-mention-tag {
+  background: color-mix(in srgb, var(--mm-bubble-user-text) 14%, transparent);
+  color: inherit;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.user .group-msg-targets {
+  color: var(--mm-text-sub);
+  opacity: 1;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.user .group-media-doc-card {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.user .group-media-doc-name {
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.user :is(.group-media-doc-size, .group-media-doc-snippet) {
+  color: var(--mm-text-sub);
+}
+
+/* AI 回复：完全无框、无底色、无阴影、零冗余内边距 */
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.assistant,
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.ai {
+  width: 100%;
+  max-width: 100%;
+  padding: 2px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--mm-text);
+  font-size: 14px;
+  line-height: 1.68;
+}
+
+/* 单聊：隐藏笨重左头像，全宽直出 */
+.desktop-shell.wx-desktop .cue-direct-stage .alma-chat-flow .group-msg.assistant > .group-msg-avatar {
+  display: none;
+}
+
+.desktop-shell.wx-desktop .cue-direct-stage .alma-chat-flow .group-msg.assistant .group-msg-main {
+  flex: 1;
+}
+
+.desktop-shell.wx-desktop .cue-direct-stage .alma-chat-flow .group-msg.assistant .group-msg-meta {
+  min-height: 0;
+}
+
+.desktop-shell.wx-desktop .cue-direct-stage .alma-chat-flow .group-msg.assistant .group-msg-meta:empty {
+  display: none;
+}
+
+/* 群聊：头像收缩为 20×20 行内发言人微标，与名字 / 模型标签同一行 */
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg.assistant > .group-msg-avatar-btn {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg.assistant > .group-msg-avatar-btn .avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg.assistant > .group-msg-avatar-btn .avatar-photo {
+  border-radius: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg-col,
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg-main {
+  gap: 3px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg-head {
+  min-height: 20px;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mm-text);
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-provider-tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg-time {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-status-pill {
+  font-size: 10.5px;
+  padding: 1.5px 6px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-status-pill.sending,
+.desktop-shell.wx-desktop .alma-chat-flow .group-status-pill.streaming {
+  background: var(--mm-input-bg);
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-status-pill.warn {
+  background: color-mix(in srgb, var(--alma-warn) 16%, transparent);
+  color: var(--alma-warn-text);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-status-pill.err {
+  background: color-mix(in srgb, var(--alma-danger) 12%, transparent);
+  color: var(--alma-danger);
+}
+
+/* 精细 Markdown 排版 */
+.desktop-shell.wx-desktop .alma-chat-flow .group-bubble.assistant .group-msg-text {
+  line-height: 1.68;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-p {
+  margin: 0 0 10px;
+  line-height: inherit;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-h {
+  margin: 18px 0 8px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-h:first-child {
+  margin-top: 4px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-h1 { font-size: 18px; }
+.desktop-shell.wx-desktop .alma-chat-flow .md-h2 { font-size: 16px; }
+.desktop-shell.wx-desktop .alma-chat-flow .md-h3 { font-size: 14.5px; }
+.desktop-shell.wx-desktop .alma-chat-flow .md-h4,
+.desktop-shell.wx-desktop .alma-chat-flow .md-h5,
+.desktop-shell.wx-desktop .alma-chat-flow .md-h6 { font-size: 14px; }
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-list {
+  margin: 4px 0 10px;
+  padding-left: 22px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-list li {
+  margin: 3px 0;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-list li::marker {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-quote {
+  margin: 10px 0 12px;
+  padding: 6px 12px;
+  border-left: 2px solid var(--mm-border-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-hr {
+  border: none;
+  border-top: 1px solid var(--mm-border);
+  margin: 16px 0;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-inline-code {
+  font-family: var(--mm-font-mono);
+  font-size: 0.86em;
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-link {
+  color: var(--mm-text);
+  text-decoration: underline;
+  text-decoration-color: var(--mm-border-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  transition: text-decoration-color 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-link:hover {
+  text-decoration-color: var(--mm-text);
+}
+
+/* 代码块：圆角 10px，顶栏语言 + 复制 */
+.desktop-shell.wx-desktop .alma-chat-flow .md-code-block {
+  margin: 10px 0 12px;
+  border: 1px solid var(--mm-border);
+  border-radius: 10px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-code-head {
+  padding: 6px 6px 6px 12px;
+  background: transparent;
+  border-bottom: 1px solid var(--mm-border);
+  color: var(--mm-text-muted);
+  font-family: var(--mm-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-copy-code-btn {
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  font-size: 11px;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-copy-code-btn:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-pre {
+  padding: 10px 12px;
+  font-family: var(--mm-font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* 表格：极细边框 */
+.desktop-shell.wx-desktop .alma-chat-flow .md-table-wrap {
+  margin: 10px 0 12px;
+  border: 1px solid var(--mm-border);
+  border-radius: 10px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-table {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-table th,
+.desktop-shell.wx-desktop .alma-chat-flow .md-table td {
+  border: 1px solid var(--mm-border);
+  padding: 6px 10px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .md-table th {
+  background: var(--mm-input-bg);
+  color: var(--mm-text);
+  font-weight: 600;
+}
+
+/* 消息操作：默认静默，悬停淡显（占位保持，避免跳动） */
+.desktop-shell.wx-desktop .alma-chat-flow .chat-msg-actions {
+  min-height: 18px;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg:hover .chat-msg-actions,
+.desktop-shell.wx-desktop .alma-chat-flow .chat-msg-actions:focus-within {
+  opacity: 1;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .chat-msg-actions .mini-link-btn {
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--mm-text-muted);
+  font-size: 11px;
+  font-weight: 550;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .chat-msg-actions .mini-link-btn:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-msg-foot {
+  font-size: 10.5px;
+  color: var(--mm-text-muted);
+  opacity: 1;
+}
+
+/* 时间分割线 / 加载更多 */
+.desktop-shell.wx-desktop .alma-chat-flow .chat-time-divider {
+  margin: 14px 0 6px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .chat-time-divider span {
+  padding: 0;
+  background: transparent;
+  color: var(--mm-text-muted);
+  font-size: 11px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .chat-load-more-row {
+  padding: 4px 0 8px;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .chat-load-more-btn {
+  height: 24px;
+  padding: 0 12px;
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  font-size: 11.5px;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .chat-load-more-btn:hover {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-border-strong);
+  color: var(--mm-text);
+}
+
+/* 用户气泡旁的保存 / 沉淀操作 */
+.desktop-shell.wx-desktop .alma-chat-flow .group-pin-icon-btn {
+  border-color: var(--mm-border);
+  border-radius: 7px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text-muted);
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .alma-chat-flow .group-pin-icon-btn:hover {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-border-strong);
+  color: var(--mm-text);
+}
+
+/* 认证 / 错误卡片 */
+.desktop-shell.wx-desktop .alma-chat-flow .group-auth-card,
+.desktop-shell.wx-desktop .alma-chat-flow .group-error-box {
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+/* --------------------------------------------------------------------------
+   11. Alma 空态 / 欢迎舞台
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .group-empty-chat.alma-empty-hero {
+  max-width: 440px;
+  margin: auto;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+}
+
+.desktop-shell.wx-desktop :is(.alma-hero-logo, .stage-logo-tile.alma-hero-logo) {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  box-shadow: var(--alma-shadow-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-hero-logo > img,
+.desktop-shell.wx-desktop .stage-logo-tile.alma-hero-logo > img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.desktop-shell.wx-desktop .alma-hero-logo.is-group > svg {
+  width: 24px;
+  height: 24px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop :is(.alma-hero-title, .placeholder-title.alma-hero-title, .wx-group-hero-title.alma-hero-title) {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--mm-text);
+  text-align: center;
+}
+
+.desktop-shell.wx-desktop :is(.alma-hero-desc, .placeholder-desc.alma-hero-desc, .wx-group-hero-sub.alma-hero-desc) {
+  margin: 0;
+  max-width: 380px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--mm-text-muted);
+  text-align: center;
+}
+
+.desktop-shell.wx-desktop .alma-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* 发丝线胶囊操作按钮 */
+.desktop-shell.wx-desktop .alma-hero-actions :is(.btn, .wx-pill-btn),
+.desktop-shell.wx-desktop .stage-card-actions .btn {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .alma-hero-actions :is(.btn, .wx-pill-btn):hover,
+.desktop-shell.wx-desktop .stage-card-actions .btn:hover {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-border-strong);
+}
+
+.desktop-shell.wx-desktop .alma-hero-actions :is(.btn.primary, .wx-pill-btn.primary) {
+  background: var(--mm-accent);
+  border-color: var(--mm-accent);
+  color: var(--mm-accent-fg);
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .alma-hero-actions :is(.btn.primary, .wx-pill-btn.primary):hover {
+  background: var(--mm-accent-hover);
+  border-color: var(--mm-accent-hover);
+}
+
+.desktop-shell.wx-desktop .stage-card.alma-hero-stage {
+  max-width: 440px;
+  gap: 12px;
+}
+
+.desktop-shell.wx-desktop .wx-group-hero.alma-hero {
+  max-width: 560px;
+  gap: 14px;
+  padding: 18px 12px;
+}
+
+.desktop-shell.wx-desktop .wx-group-hero-members {
+  margin-top: 2px;
+}
+
+.desktop-shell.wx-desktop .wx-group-hero-chip {
+  height: 26px;
+  padding: 0 10px 0 4px;
+  border-color: var(--mm-border);
+  border-radius: 999px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .wx-group-hero-chip:hover {
+  border-color: var(--mm-border-strong);
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .wx-group-hero-chip-av {
+  background: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .wx-group-mode-card {
+  padding: 12px 14px;
+  border-color: var(--mm-border);
+  border-radius: 12px;
+  background: var(--mm-card-bg);
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .wx-group-mode-card:hover {
+  border-color: var(--mm-border-strong);
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .wx-group-mode-card.active {
+  border-color: var(--mm-text-muted);
+  background: var(--mm-list-active);
+  box-shadow: inset 0 0 0 1px var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .wx-group-mode-card.active .wx-group-mode-name {
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-group-mode-card.active .wx-group-mode-dot {
+  background: var(--mm-text);
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .wx-group-mode-dot {
+  background: var(--mm-border-strong);
+}
+
+/* --------------------------------------------------------------------------
+   12. 统一悬浮圆角 Composer
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .group-composer.alma-composer-wrap,
+.desktop-shell.wx-desktop .group-composer.cue-direct-composer.alma-composer-wrap {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 8px 24px 18px;
+  background: transparent;
+  border-top: none;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-composer-anchor {
+  position: relative;
+  width: 100%;
+  max-width: var(--alma-reading-w);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop .wx-composer-shell.alma-composer-shell {
+  width: 100%;
+  max-width: var(--alma-reading-w);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-composer-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop .wx-composer-toolbar.alma-composer-toolbar {
+  min-height: 28px;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-composer-toolbar .wx-toolbar-left,
+.desktop-shell.wx-desktop .alma-composer-toolbar .wx-toolbar-right {
+  gap: 5px;
+}
+
+.desktop-shell.wx-desktop .alma-composer-toolbar .workflow-mode-group.compact,
+.desktop-shell.wx-desktop .alma-composer-toolbar .workflow-hops-group.compact {
+  padding: 2px;
+  border: 1px solid var(--mm-border);
+  border-radius: 8px;
+  background: var(--mm-card-bg);
+}
+
+.desktop-shell.wx-desktop .alma-composer-toolbar .workflow-mode-group.compact .workflow-mode-btn,
+.desktop-shell.wx-desktop .alma-composer-toolbar .workflow-hops-group.compact .workflow-hop-btn {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-composer-toolbar .workflow-mode-group.compact .workflow-mode-btn.active,
+.desktop-shell.wx-desktop .alma-composer-toolbar .workflow-hops-group.compact .workflow-hop-btn.active {
+  background: var(--mm-input-bg);
+  color: var(--mm-text);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .wx-toolbar-chip {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--mm-border);
+  border-radius: 8px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text-sub);
+  font-size: 11.5px;
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .wx-toolbar-chip:hover,
+.desktop-shell.wx-desktop .wx-toolbar-chip.active {
+  border-color: var(--mm-border-strong);
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-toolbar-chip.active {
+  background: var(--mm-list-active);
+}
+
+.desktop-shell.wx-desktop .alma-composer-toolbar .new-topic-confirm .btn {
+  height: 26px;
+  border-radius: 8px;
+  font-size: 11.5px;
+}
+
+.desktop-shell.wx-desktop .wx-target-popover {
+  border-color: var(--mm-border);
+  border-radius: 12px;
+  background: var(--mm-card-bg);
+  box-shadow: var(--alma-shadow-2);
+  padding: 8px 10px;
+}
+
+.desktop-shell.wx-desktop .group-target-chip {
+  height: 24px;
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .group-target-chip:hover {
+  border-color: var(--mm-border-strong);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .group-target-chip.active {
+  background: var(--mm-list-active);
+  border-color: var(--mm-text-muted);
+  color: var(--mm-text);
+}
+
+/* 卡片 */
+.desktop-shell.wx-desktop .wx-composer-card.alma-composer-card {
+  position: relative;
+  border-radius: 16px;
+  background: var(--mm-composer-bg, var(--mm-card-bg));
+  border: 1px solid var(--mm-border);
+  box-shadow: var(--alma-shadow-1), 0 4px 16px rgba(15, 15, 20, 0.04);
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.desktop-shell.wx-desktop .wx-composer-card.alma-composer-card:focus-within {
+  border-color: var(--mm-border-strong);
+  box-shadow: var(--alma-focus-ring), 0 6px 20px rgba(15, 15, 20, 0.06);
+}
+
+:root[data-theme="dark"] .desktop-shell.wx-desktop .wx-composer-card.alma-composer-card {
+  box-shadow: var(--alma-shadow-1), 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+.desktop-shell.wx-desktop .alma-composer-card .direct-attach-row {
+  padding: 10px 14px 0;
+}
+
+.desktop-shell.wx-desktop .alma-composer-card textarea.group-chat-input,
+.desktop-shell.wx-desktop .alma-composer-card .wx-composer-input {
+  width: 100%;
+  padding: 12px 16px 4px;
+  min-height: 48px;
+  max-height: 180px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  resize: none;
+  box-shadow: none;
+  color: var(--mm-text);
+  font-family: var(--mm-font-ui);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.desktop-shell.wx-desktop .alma-composer-card textarea.group-chat-input:focus,
+.desktop-shell.wx-desktop .alma-composer-card .wx-composer-input:focus {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .alma-composer-card textarea.group-chat-input::placeholder,
+.desktop-shell.wx-desktop .alma-composer-card .wx-composer-input::placeholder {
+  color: var(--mm-text-muted);
+}
+
+/* 底栏 */
+.desktop-shell.wx-desktop .wx-composer-footer.alma-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px 10px;
+}
+
+.desktop-shell.wx-desktop .wx-composer-footer-left,
+.desktop-shell.wx-desktop .wx-composer-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.desktop-shell.wx-desktop .wx-composer-footer-right {
+  gap: 10px;
+}
+
+.desktop-shell.wx-desktop .wx-composer-icon-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .wx-composer-icon-btn > svg {
+  width: 15px;
+  height: 15px;
+}
+
+.desktop-shell.wx-desktop .wx-composer-icon-btn:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-composer-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.desktop-shell.wx-desktop .wx-composer-kbd-hint {
+  padding: 2px 6px;
+  border: 1px solid var(--mm-border);
+  border-radius: 5px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-muted);
+  font-family: var(--mm-font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* 30×30 圆形石墨发送 / 停止 */
+.desktop-shell.wx-desktop .alma-composer-card .btn.alma-send-btn,
+.desktop-shell.wx-desktop .alma-composer-card .alma-send-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--mm-accent);
+  background: var(--mm-accent);
+  color: var(--mm-accent-fg);
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s var(--alma-ease), opacity 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .alma-composer-card .alma-send-btn > svg {
+  width: 15px;
+  height: 15px;
+}
+
+.desktop-shell.wx-desktop .alma-composer-card .btn.primary.alma-send-btn:hover:not(:disabled) {
+  background: var(--mm-accent-hover);
+  border-color: var(--mm-accent-hover);
+}
+
+.desktop-shell.wx-desktop .alma-composer-card .alma-send-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.desktop-shell.wx-desktop .alma-composer-card .alma-send-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.desktop-shell.wx-desktop .alma-composer-card .alma-send-btn.is-sending {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.desktop-shell.wx-desktop .alma-composer-card .btn.danger-outline.alma-send-btn {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border-strong);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-composer-card .btn.danger-outline.alma-send-btn:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-text-muted);
+  color: var(--mm-text);
+}
+
+/* 斜杠 / @ 菜单：从 Composer 锚点向上弹出 */
+.desktop-shell.wx-desktop .alma-composer-anchor .group-mention-menu,
+.desktop-shell.wx-desktop .alma-composer-anchor .group-mention-menu.slash-menu {
+  left: 0;
+  right: auto;
+  width: min(320px, 100%);
+  bottom: calc(100% + 8px);
+  max-height: 240px;
+  padding: 5px;
+  gap: 1px;
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  box-shadow: var(--alma-shadow-2);
+  z-index: 40;
+  animation: alma-pop-in 0.12s ease-out;
+}
+
+.desktop-shell.wx-desktop .alma-composer-anchor .group-mention-item {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-composer-anchor .group-mention-item:hover,
+.desktop-shell.wx-desktop .alma-composer-anchor .group-mention-item.active {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-composer-anchor .group-mention-item-sub {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .group-composer-hint {
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--mm-text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   13. 桌面右栏（保持精确 258px）
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .wx-detail-drawer {
+  width: 258px;
+  flex: 0 0 258px;
+  min-width: 258px;
+  max-width: 258px;
+  background: var(--mm-drawer-bg);
+  border-left: 1px solid var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-header {
+  height: var(--alma-topbar-h, 42px);
+  flex: 0 0 var(--alma-topbar-h, 42px);
+  padding: 0 10px 0 14px;
+  background: transparent;
+  border-bottom: 1px solid var(--mm-border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-close:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-body {
+  padding: 12px;
+  gap: 10px;
+}
+
+.desktop-shell.wx-desktop :is(.wx-drawer-card, .wx-drawer-profile-card, .wx-drawer-quota-card) {
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 10px;
+  box-shadow: none;
+  padding: 10px 12px;
+}
+
+.desktop-shell.wx-desktop .wx-drawer-profile-card {
+  padding: 12px;
+  gap: 10px;
+}
+
+.desktop-shell.wx-desktop .wx-drawer-av {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--mm-text-sub);
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.desktop-shell.wx-desktop .wx-drawer-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-kv {
+  font-size: 11.5px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-kv strong {
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-pill {
+  height: 20px;
+  padding: 0 7px;
+  background: var(--mm-input-bg);
+  border-color: transparent;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-quota-pct {
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-quota-sub {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-extra-badge {
+  background: var(--mm-input-bg);
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop :is(.wx-drawer-btn, .wx-drawer-member-item) {
+  border: 1px solid var(--mm-border);
+  border-radius: 8px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop :is(.wx-drawer-btn, .wx-drawer-member-item):hover {
+  border-color: var(--mm-border-strong);
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-btn.danger {
+  color: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-btn.danger:hover {
+  border-color: color-mix(in srgb, var(--alma-danger) 40%, transparent);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-inline-link {
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-inline-link:hover {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-tile {
+  border: 1px solid var(--mm-border);
+  border-radius: 9px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-tile:hover {
+  border-color: var(--mm-border-strong);
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-tile.active {
+  border-color: var(--mm-text-muted);
+  background: var(--mm-list-active);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-tile-ico {
+  background: var(--mm-input-bg);
+  color: inherit;
+}
+
+.desktop-shell.wx-desktop .wx-drawer-grid-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-grid-avatar.add {
+  background: transparent;
+  border: 1px dashed var(--mm-border-strong);
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-danger-btn {
+  border-radius: 7px;
+  border-color: var(--mm-border);
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-danger-btn:hover {
+  border-color: var(--mm-border-strong);
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-context-box {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border);
+  border-radius: 8px;
+  color: var(--mm-text-sub);
+}
+
+/* 额度悬浮卡 */
+.desktop-shell.wx-desktop .wx-quota-popover {
+  padding: 10px 11px;
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  color: var(--mm-text);
+  box-shadow: var(--alma-shadow-2);
+}
+
+.desktop-shell.wx-desktop .wx-quota-popover-head {
+  border-bottom-color: var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .wx-quota-popover-sub,
+.desktop-shell.wx-desktop .wx-quota-popover-note,
+.desktop-shell.wx-desktop .wx-quota-popover-fallback {
+  color: var(--mm-text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   14. 内置浏览器（#bb-split-resizer 固定 8px）
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .bb-browser-pane {
+  background: var(--mm-stage-bg);
+}
+
+.desktop-shell.wx-desktop #bb-split-resizer.bb-split-resizer,
+.desktop-shell.wx-desktop .bb-split-resizer {
+  flex: 0 0 8px;
+  width: 8px;
+  margin-left: 0;
+  background: transparent;
+  border-left: 1px solid var(--mm-border);
+  border-right: none;
+}
+
+.desktop-shell.wx-desktop .bb-split-resizer::after {
+  width: 2px;
+  background: var(--mm-border-strong);
+}
+
+.desktop-shell.wx-desktop .bb-split-resizer:hover::after,
+.desktop-shell.wx-desktop .bb-split-resizer.dragging::after {
+  height: 44px;
+  background: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .bb-tab-bar.alma-topbar {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 6px;
+  background: var(--mm-list-bg);
+  border-bottom: 1px solid var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .bb-tab {
+  height: 22px;
+  border-radius: 6px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .bb-tab:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .bb-tab.active {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border);
+  color: var(--mm-text);
+  box-shadow: var(--alma-shadow-1);
+}
+
+.desktop-shell.wx-desktop .bb-tab-close {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .bb-tab-close:hover {
+  background: color-mix(in srgb, var(--alma-danger) 12%, transparent);
+  color: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .bb-tab-add {
+  background: transparent;
+  border-color: transparent;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .bb-tab-add:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .bb-toolbar.alma-topbar {
+  min-height: 34px;
+  padding: 3px 6px;
+  background: var(--mm-header-bg);
+  border-bottom: 1px solid var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .bb-toolbar .wx-hdr-btn.icon-only {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .bb-toolbar .wx-hdr-btn.icon-only:hover,
+.desktop-shell.wx-desktop .bb-toolbar .wx-hdr-btn.icon-only.active {
+  background: var(--mm-list-hover);
+  border-color: transparent;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .bb-toolbar .wx-hdr-btn.bb-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .bb-url-input {
+  height: 26px;
+  border: 1px solid var(--mm-border);
+  border-radius: 7px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .bb-url-input:focus {
+  border-color: var(--mm-border-strong);
+  background: var(--mm-card-bg);
+  box-shadow: none;
+  outline: none;
+}
+
+.desktop-shell.wx-desktop .bb-bookmarks-bar {
+  height: 26px;
+  background: var(--mm-stage-bg);
+  border-bottom-color: var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .bb-status-bar {
+  border-top-color: var(--mm-border);
+  color: var(--mm-text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   15. 弹窗 / 命令面板 / 路由浮层 / Toast
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop > .inline-modal {
+  background: rgba(20, 20, 24, 0.32);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+:root[data-theme="dark"] .desktop-shell.wx-desktop > .inline-modal {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .modal-card {
+  background: var(--mm-stage-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 14px;
+  box-shadow: var(--alma-shadow-3);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .modal-title {
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .modal-desc,
+.desktop-shell.wx-desktop > .inline-modal .modal-hint {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .modal-input,
+.desktop-shell.wx-desktop .inline-modal .modal-input {
+  height: 34px;
+  background: var(--mm-input-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 8px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .modal-input:focus,
+.desktop-shell.wx-desktop .inline-modal .modal-input:focus {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border-strong);
+  box-shadow: var(--alma-focus-ring);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .modal-input::placeholder {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop > .inline-modal :is(.settings-group-card, .modal-collapsible, .notify-sound-panel) {
+  background: var(--mm-list-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 10px;
+}
+
+.desktop-shell.wx-desktop > .inline-modal .modal-collapsible-summary {
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .modal-collapsible-summary::after {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .modal-footer {
+  border-top: none;
+}
+
+/* 按钮体系（弹窗内） */
+.desktop-shell.wx-desktop > .inline-modal .btn,
+.desktop-shell.wx-desktop .alma-hero-actions .btn {
+  border-radius: 8px;
+}
+
+.desktop-shell.wx-desktop > .inline-modal .btn:not(.primary):not(.danger):not(.danger-outline) {
+  border-color: var(--mm-border-strong);
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .btn:not(.primary):not(.danger):not(.danger-outline):hover {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .btn.primary {
+  background: var(--mm-accent);
+  border-color: var(--mm-accent);
+  color: var(--mm-accent-fg);
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop > .inline-modal .btn.primary:hover {
+  background: var(--mm-accent-hover);
+  border-color: var(--mm-accent-hover);
+}
+
+.desktop-shell.wx-desktop > .inline-modal .btn.danger-outline {
+  border-color: color-mix(in srgb, var(--alma-danger) 45%, transparent);
+  color: var(--alma-danger);
+  background: transparent;
+}
+
+.desktop-shell.wx-desktop > .inline-modal .mini-btn {
+  border-radius: 7px;
+}
+
+.desktop-shell.wx-desktop > .inline-modal .preset-chip.active {
+  background: var(--mm-list-active);
+  border-color: var(--mm-text-muted);
+  color: var(--mm-text);
+}
+
+/* 命令面板 */
+.desktop-shell.wx-desktop > .inline-modal.cmd-palette-overlay {
+  background: rgba(20, 20, 24, 0.22);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-modal {
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 14px;
+  box-shadow: var(--alma-shadow-3);
+  color: var(--mm-text);
+  animation: alma-pop-in 0.16s ease-out;
+}
+
+.desktop-shell.wx-desktop .cmd-palette-input-wrap {
+  padding: 12px 16px;
+  background: transparent;
+  border-bottom-color: var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-input {
+  font-size: 14.5px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-kbd {
+  padding: 2px 6px;
+  border-color: transparent;
+  border-radius: 5px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-list {
+  padding: 6px;
+  gap: 1px;
+}
+
+.desktop-shell.wx-desktop .cmd-palette-item {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-item:hover,
+.desktop-shell.wx-desktop .cmd-palette-item.active {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-item.active {
+  background: var(--mm-list-active);
+  box-shadow: inset 0 0 0 1px var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-item-group {
+  flex-basis: 64px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-muted);
+  font-weight: 600;
+}
+
+.desktop-shell.wx-desktop .cmd-palette-item-label {
+  color: var(--mm-text);
+  font-weight: 600;
+}
+
+.desktop-shell.wx-desktop .cmd-palette-item-sub {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-item-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-foot {
+  padding: 8px 16px;
+  background: transparent;
+  border-top-color: var(--mm-border);
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .cmd-palette-empty {
+  color: var(--mm-text-muted);
+}
+
+/* 路由浮层 */
+.desktop-shell.wx-desktop .route-picker-popover {
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  box-shadow: var(--alma-shadow-2);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .route-picker-head {
+  background: transparent;
+  border-bottom-color: var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .route-picker-search {
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .route-picker-search:focus {
+  border-color: var(--mm-border-strong);
+  background: var(--mm-card-bg);
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .route-picker-test-btn {
+  height: 26px;
+  border: 1px solid var(--mm-border);
+  border-radius: 6px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .route-picker-test-btn:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-border-strong);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .route-picker-group-hdr {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .route-picker-opt {
+  padding: 6px 8px;
+  border-radius: 7px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .route-picker-opt:hover:not(.is-disabled) {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop .route-picker-opt.selected {
+  background: var(--mm-list-active);
+  color: var(--mm-text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .route-picker-opt-check {
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .route-picker-sep {
+  background: var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .route-picker-trigger {
+  background: var(--mm-input-bg);
+  border-color: transparent;
+  border-radius: 7px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .route-picker-trigger:hover:not(:disabled) {
+  border-color: var(--mm-border-strong);
+}
+
+.desktop-shell.wx-desktop .route-picker-trigger:focus-within {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border-strong);
+  box-shadow: var(--alma-focus-ring);
+}
+
+/* 顶部 Toast */
+.desktop-shell.wx-desktop > .wx-top-toast {
+  height: 32px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mm-card-bg) 94%, transparent);
+  border: 1px solid var(--mm-border);
+  box-shadow: var(--alma-shadow-2);
+  color: var(--mm-text);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.desktop-shell.wx-desktop > .wx-top-toast.is-error {
+  border-color: color-mix(in srgb, var(--alma-danger) 35%, var(--mm-border));
+}
+
+:root[data-theme="dark"] .desktop-shell.wx-desktop > .wx-top-toast {
+  background: color-mix(in srgb, var(--mm-card-bg) 94%, transparent);
+  border-color: var(--mm-border);
+  box-shadow: var(--alma-shadow-2);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .wx-top-toast-close {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .wx-top-toast-close:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop > .download-toast {
+  left: 8px;
+}
+
+/* 限流横幅 */
+.desktop-shell.wx-desktop .wx-limit-banner {
+  background: color-mix(in srgb, var(--alma-danger) 7%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--alma-danger) 20%, transparent);
+  color: var(--alma-danger);
+}
+
+/* 群成员条 */
+.desktop-shell.wx-desktop .group-member-chip {
+  border-color: var(--mm-border);
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+}
+
+/* --------------------------------------------------------------------------
+   16. 焦点可见环（键盘可达性）
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop :is(.alma-icon-btn, .alma-hdr-btn, .alma-sb-mode, .alma-sb-chip, .alma-send-btn, .wx-composer-icon-btn, .alma-sb-section-action, .alma-more-item, .wx-plus-item):focus-visible {
+  outline: none;
+  box-shadow: var(--alma-focus-ring);
+}
+
+.desktop-shell.wx-desktop .alma-sb-row:focus-visible {
+  outline: none;
+  box-shadow: var(--alma-focus-ring);
+}
+
+/* --------------------------------------------------------------------------
+   17. 减少动态效果
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .desktop-shell.wx-desktop :is(.alma-icon-btn, .alma-hdr-btn, .alma-sb-mode, .alma-sb-chip, .alma-sb-row, .alma-sb-ops, .alma-sb-op, .alma-send-btn, .wx-composer-icon-btn, .alma-composer-card, .alma-sb-search-box, .alma-sidebar-resizer::after, .bb-split-resizer::after, .alma-chat-flow .chat-msg-actions) {
+    transition: none !important;
+    animation: none !important;
+  }
+  .desktop-shell.wx-desktop :is(.alma-more-popover, .wx-plus-menu, .alma-sb-picker-popover, .cmd-palette-modal, .alma-composer-anchor .group-mention-menu) {
+    animation: none !important;
+  }
+  .desktop-shell.wx-desktop .alma-sb-row.is-busy .alma-sb-dot {
+    animation: none !important;
+  }
+  .desktop-shell.wx-desktop > .inline-modal {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

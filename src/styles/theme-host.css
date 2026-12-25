@@ -1,67 +1,69 @@
 @layer mm-guard;
 /* ==========================================================================
    multi-muse · Unified Theme Host (semantic --mm-* tokens)
-   - Clean, restrained default palettes that blend with Muse webviews
+   - Alma achromatic graphite default palettes (yetone/alma Light() / Dark())
    - Pure CSS, no external URLs/fonts, CSP-safe
    - Theme plugins inject --mm-* tokens + scoped CSS at runtime
+   - Layout geometry (sidebar / topbar / header / drawer) is owned by the host;
+     plugins may only read them via var(--mm-sidebar-w) etc.
    ========================================================================== */
-/* 1. Default semantic tokens · Clean Default light */
+/* 1. Default semantic tokens · Alma Graphite Light */
 :root {
-  --mm-rail-bg: #f3f4f6;
-  --mm-list-bg: #fafafa;
-  --mm-header-bg: #fafafa;
-  --mm-stage-bg: #f4f5f7;
+  --mm-rail-bg: #f4f4f6;
+  --mm-list-bg: #f4f4f6;
+  --mm-header-bg: #ffffff;
+  --mm-stage-bg: #ffffff;
   --mm-card-bg: #ffffff;
-  --mm-input-bg: #eef0f3;
-  --mm-list-hover: #eceef2;
-  --mm-list-active: #e6ebf5;
-  --mm-list-active-text: #18181b;
-  --mm-border: #e5e7eb;
-  --mm-border-strong: #d1d5db;
-  --mm-text: #18181b;
-  --mm-text-sub: #52525b;
-  --mm-text-muted: #575e6b;
-  --mm-accent: #2563eb;
-  --mm-accent-hover: #1d4ed8;
+  --mm-input-bg: #f1f1f4;
+  --mm-list-hover: #e9e9ee;
+  --mm-list-active: #ffffff;
+  --mm-list-active-text: #1c1c21;
+  --mm-border: #e3e3e8;
+  --mm-border-strong: #d1d1d9;
+  --mm-text: #1c1c21;
+  --mm-text-sub: #4b4b53;
+  --mm-text-muted: #6c6c75;
+  --mm-accent: #45474e;
+  --mm-accent-hover: #2f3137;
   --mm-accent-fg: #ffffff;
-  --mm-bubble-user: #e8f0fe;
-  --mm-bubble-user-text: #172554;
-  --mm-bubble-ai: #ffffff;
-  --mm-drawer-bg: #fafafa;
-  --mm-composer-bg: #fafafa;
-  --mm-online: #10b981;
-  --mm-radius: 8px;
+  --mm-bubble-user: #f1f1f4;
+  --mm-bubble-user-text: #1c1c21;
+  --mm-bubble-ai: transparent;
+  --mm-drawer-bg: #f7f7f9;
+  --mm-composer-bg: #ffffff;
+  --mm-online: #22c55e;
+  --mm-radius: 10px;
   --mm-radius-sm: 6px;
   --mm-font-ui: "PingFang SC", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
   --mm-font-mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   color-scheme: light;
 }
-/* 2. Default semantic tokens · Clean Default dark graphite */
+/* 2. Default semantic tokens · Alma Graphite Dark */
 :root[data-theme="dark"] {
-  --mm-rail-bg: #141416;
-  --mm-list-bg: #19191c;
-  --mm-header-bg: #19191c;
-  --mm-stage-bg: #121214;
-  --mm-card-bg: #202024;
-  --mm-input-bg: #232328;
-  --mm-list-hover: #242429;
-  --mm-list-active: #2a2c34;
-  --mm-list-active-text: #ececef;
-  --mm-border: #2b2c32;
-  --mm-border-strong: #3a3c45;
-  --mm-text: #ececef;
-  --mm-text-sub: #a0a3ad;
-  --mm-text-muted: #8f94a3;
-  --mm-accent: #7aa2f7;
-  --mm-accent-hover: #8fb4ff;
-  --mm-accent-fg: #0d1321;
-  --mm-bubble-user: #243045;
-  --mm-bubble-user-text: #eef2ff;
-  --mm-bubble-ai: #1f2026;
-  --mm-drawer-bg: #19191c;
-  --mm-composer-bg: #19191c;
+  --mm-rail-bg: #161619;
+  --mm-list-bg: #161619;
+  --mm-header-bg: #1a1a1e;
+  --mm-stage-bg: #1a1a1e;
+  --mm-card-bg: #232327;
+  --mm-input-bg: #242429;
+  --mm-list-hover: #26262c;
+  --mm-list-active: #27272d;
+  --mm-list-active-text: #ededf1;
+  --mm-border: #2e2e35;
+  --mm-border-strong: #3d3d47;
+  --mm-text: #ededf1;
+  --mm-text-sub: #b9b9c1;
+  --mm-text-muted: #93939d;
+  --mm-accent: #c6c8ce;
+  --mm-accent-hover: #dedfe4;
+  --mm-accent-fg: #17181b;
+  --mm-bubble-user: #27272d;
+  --mm-bubble-user-text: #ededf1;
+  --mm-bubble-ai: transparent;
+  --mm-drawer-bg: #18181c;
+  --mm-composer-bg: #222227;
   --mm-online: #34d399;
-  --mm-radius: 8px;
+  --mm-radius: 10px;
   --mm-radius-sm: 6px;
   --mm-font-ui: "PingFang SC", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
   --mm-font-mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
@@ -81,7 +83,7 @@
   --stage-bg: var(--mm-stage-bg, var(--mm-bg));
   --card-hover: var(--mm-list-hover);
   --card-active: var(--mm-list-active);
-  --card-active-border: var(--mm-accent);
+  --card-active-border: var(--mm-border-strong);
   --border: var(--mm-border, var(--mm-border-subtle));
   --border-strong: var(--mm-border-strong, var(--mm-border-subtle));
   --border-subtle: var(--mm-border-subtle, var(--mm-border));
@@ -116,7 +118,7 @@
   --wx-stage-bg: var(--mm-stage-bg, var(--mm-bg));
   --wx-header-bg: var(--mm-header-bg, var(--mm-surface));
   --wx-drawer-bg: var(--mm-drawer-bg, var(--mm-list-bg, var(--mm-surface)));
-  --wx-composer-bg: var(--mm-composer-bg, var(--mm-list-bg, var(--mm-surface)));
+  --wx-composer-bg: var(--mm-composer-bg, var(--mm-card-bg, var(--mm-list-bg, var(--mm-surface))));
   --wx-card-bg: var(--mm-card-bg, var(--mm-surface));
   --wx-input-bg: var(--mm-input-bg);
   --wx-border: var(--mm-border, var(--mm-border-subtle));
@@ -131,9 +133,9 @@
   --wx-hover-bg: var(--mm-list-hover);
   --wx-subtext: var(--mm-text-sub);
   --wx-panel-bg: var(--mm-stage-bg, var(--mm-bg));
-  --wx-radius: var(--mm-radius, var(--mm-radius-sm, 8px));
+  --wx-radius: var(--mm-radius, var(--mm-radius-sm, 10px));
 }
-/* 4. Restrained component polish */
+/* 4. Restrained component polish · Alma hairline system */
 html, body, #app, .desktop-shell.wx-desktop {
   background: var(--mm-stage-bg);
   color: var(--mm-text);
@@ -143,14 +145,48 @@ html, body, #app, .desktop-shell.wx-desktop {
 }
 code, pre, kbd, .md-inline-code, .md-pre {
   font-family: var(--mm-font-mono, "SFMono-Regular", Menlo, Consolas, monospace);
-}.wx-rail { background: var(--mm-rail-bg); border-right: 1px solid var(--mm-border); }.wx-middle-col { background: var(--mm-list-bg); border-right: 1px solid var(--mm-border); }.wx-stage-header { background: var(--mm-header-bg); border-bottom: 1px solid var(--mm-border); }.wx-detail-drawer { background: var(--mm-list-bg); border-left: 1px solid var(--mm-border); }.wx-chat-row, .wx-contact-row, .wx-desktop .wx-contact-row.account-row { border-radius: var(--mm-radius); color: var(--mm-text); }.wx-chat-row:hover, .wx-contact-row:hover, .wx-desktop .wx-contact-row.account-row:hover { background: var(--mm-list-hover); }
+}
+.alma-sidebar, .wx-rail {
+  background: var(--mm-rail-bg);
+  border-right: 1px solid var(--mm-border);
+}
+.wx-middle-col {
+  background: var(--mm-list-bg);
+  border-right: 1px solid var(--mm-border);
+}
+.wx-stage-header {
+  background: var(--mm-header-bg);
+  border-bottom: 1px solid var(--mm-border);
+}
+.wx-detail-drawer {
+  background: var(--mm-drawer-bg, var(--mm-list-bg));
+  border-left: 1px solid var(--mm-border);
+}
+.alma-composer-card {
+  background: var(--mm-composer-bg, var(--mm-card-bg));
+  border-color: var(--mm-border);
+}
+.wx-chat-row, .wx-contact-row, .wx-desktop .wx-contact-row.account-row {
+  border-radius: var(--mm-radius);
+  color: var(--mm-text);
+}
+.wx-chat-row:hover, .wx-contact-row:hover, .wx-desktop .wx-contact-row.account-row:hover {
+  background: var(--mm-list-hover);
+}
+/* Alma signature: clean floating card for the selected row (no accent stripe) */
 .desktop-shell.wx-desktop .wx-chat-row.active,
 .desktop-shell.wx-desktop .wx-contact-row.active,
 .desktop-shell.wx-desktop .wx-contact-row.account-row.active {
   background: var(--mm-list-active);
   color: var(--mm-list-active-text, var(--mm-text));
-  border-color: transparent;
-  box-shadow: inset 2px 0 0 var(--mm-accent);
+  border-color: var(--mm-border);
+  box-shadow: 0 0 0 1px var(--mm-border), 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+:root[data-theme="dark"] .desktop-shell.wx-desktop .wx-chat-row.active,
+:root[data-theme="dark"] .desktop-shell.wx-desktop .wx-contact-row.active,
+:root[data-theme="dark"] .desktop-shell.wx-desktop .wx-contact-row.account-row.active {
+  border-color: var(--mm-border-strong);
+  box-shadow: 0 0 0 1px var(--mm-border-strong), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 .wx-chat-row.active :is(.wx-chat-time, .wx-chat-preview, .wx-chat-sub),
 .wx-contact-row.active :is(.wx-contact-sub, .wx-contact-meta) {
@@ -161,13 +197,40 @@ code, pre, kbd, .md-inline-code, .md-pre {
   border-color: var(--mm-border);
   color: var(--mm-text);
   border-radius: var(--mm-radius-sm);
-}.btn, .mini-test-btn, .preset-chip, .notify-preset-btn { border-radius: var(--mm-radius-sm); }
+}
+.btn, .mini-test-btn, .preset-chip, .notify-preset-btn {
+  border-radius: var(--mm-radius-sm);
+}
 .btn.primary {
   background: var(--mm-accent);
   border-color: var(--mm-accent);
   color: var(--mm-accent-fg);
-}.btn.primary:hover { background: var(--mm-accent-hover); border-color: var(--mm-accent-hover); }.group-bubble.user { background: var(--mm-bubble-user); color: var(--mm-bubble-user-text); }.group-bubble.ai { background: var(--mm-bubble-ai); color: var(--mm-text); }:root ::selection { background: color-mix(in srgb, var(--mm-accent) 28%, transparent); color: var(--mm-text); }
-/* 5. Settings · Theme plugin manager */
+}
+.btn.primary:hover { background: var(--mm-accent-hover); border-color: var(--mm-accent-hover); }
+.group-bubble.user {
+  background: var(--mm-bubble-user);
+  color: var(--mm-bubble-user-text);
+}
+.group-bubble.ai {
+  background: var(--mm-bubble-ai);
+  color: var(--mm-text);
+}
+/* Desktop AI replies render directly on the canvas; mobile keeps the card surface */
+.wx-desktop .group-bubble.ai,
+.wx-desktop .group-bubble.assistant {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.wx-mobile .group-bubble.ai,
+.wx-mobile .group-bubble.assistant {
+  background: var(--mm-card-bg);
+}
+:root ::selection {
+  background: color-mix(in srgb, var(--mm-accent) 28%, transparent);
+  color: var(--mm-text);
+}
+/* 5. Settings · Theme plugin manager (Alma hairline cards) */
 .theme-plugin-field {
   display: flex;
   flex-direction: column;
@@ -192,11 +255,17 @@ code, pre, kbd, .md-inline-code, .md-pre {
   border-radius: var(--mm-radius-sm);
   cursor: pointer;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}.theme-plugin-action-btn:hover:not(:disabled) { background: var(--mm-list-hover); border-color: var(--mm-border-strong); }.theme-plugin-action-btn:disabled { opacity: 0.55; cursor: default; }
+}
+.theme-plugin-action-btn:hover:not(:disabled) { background: var(--mm-list-hover); border-color: var(--mm-border-strong); }
+.theme-plugin-action-btn:disabled { opacity: 0.55; cursor: default; }
 .theme-plugin-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
   gap: 8px;
+  padding: 8px;
+  background: var(--mm-list-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: var(--mm-radius);
 }
 .theme-plugin-card {
   position: relative;
@@ -208,16 +277,20 @@ code, pre, kbd, .md-inline-code, .md-pre {
   color: var(--mm-text);
   background: var(--mm-card-bg);
   border: 1px solid var(--mm-border);
-  border-radius: var(--mm-radius);
+  border-radius: var(--mm-radius-sm);
   cursor: pointer;
   user-select: none;
   transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
-}.theme-plugin-card:hover { background: var(--mm-list-hover); border-color: var(--mm-border-strong); }
+}
+.theme-plugin-card:hover { background: var(--mm-list-hover); border-color: var(--mm-border-strong); }
 .theme-plugin-card.active {
   background: var(--mm-list-active);
   color: var(--mm-list-active-text, var(--mm-text));
-  border-color: var(--mm-accent);
-  box-shadow: inset 2px 0 0 var(--mm-accent);
+  border-color: var(--mm-border-strong);
+  box-shadow: 0 0 0 1px var(--mm-text-sub), 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+:root[data-theme="dark"] .theme-plugin-card.active {
+  box-shadow: 0 0 0 1px var(--mm-text-muted), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 .theme-plugin-preview {
   display: grid;
@@ -232,9 +305,10 @@ code, pre, kbd, .md-inline-code, .md-pre {
   gap: 3px;
   padding: 4px;
   border-radius: calc(var(--mm-radius-sm) - 1px);
-  border: 1px solid rgba(128, 128, 128, 0.28);
+  border: 1px solid var(--mm-border);
   overflow: hidden;
-}.theme-plugin-preview-swatches { display: flex; gap: 2px; }
+}
+.theme-plugin-preview-swatches { display: flex; gap: 2px; }
 .theme-plugin-preview-swatches i {
   display: block;
   width: 10px;
@@ -252,7 +326,8 @@ code, pre, kbd, .md-inline-code, .md-pre {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-}.theme-plugin-card.has-delete .theme-plugin-card-head { padding-right: 18px; }
+}
+.theme-plugin-card.has-delete .theme-plugin-card-head { padding-right: 18px; }
 .theme-plugin-card-name {
   font-size: 12px;
   font-weight: 600;
@@ -268,7 +343,7 @@ code, pre, kbd, .md-inline-code, .md-pre {
   font-weight: 600;
   line-height: 1.4;
   color: var(--mm-text-sub);
-  background: color-mix(in srgb, var(--mm-border) 46%, transparent);
+  background: transparent;
   border: 1px solid var(--mm-border);
   border-radius: 999px;
 }
@@ -285,7 +360,8 @@ code, pre, kbd, .md-inline-code, .md-pre {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}.theme-plugin-card.active .theme-plugin-card-desc { color: inherit; opacity: 0.82; }
+}
+.theme-plugin-card.active .theme-plugin-card-desc { color: inherit; opacity: 0.82; }
 .theme-plugin-card-delete {
   position: absolute;
   top: 4px;
@@ -304,13 +380,17 @@ code, pre, kbd, .md-inline-code, .md-pre {
   cursor: pointer;
   opacity: 0.72;
   transition: opacity 0.14s ease, color 0.14s ease, border-color 0.14s ease;
-}.theme-plugin-card:hover .theme-plugin-card-delete, .theme-plugin-card-delete:focus-visible { opacity: 1; }.theme-plugin-card-delete:hover { color: #dc2626; border-color: #dc2626; }.theme-plugin-current-label { color: var(--mm-text-sub); }
+}
+.theme-plugin-card:hover .theme-plugin-card-delete, .theme-plugin-card-delete:focus-visible { opacity: 1; }
+.theme-plugin-card-delete:hover { color: #dc2626; border-color: #dc2626; }
+.theme-plugin-current-label { color: var(--mm-text-muted); }
 .theme-plugin-dir {
   font-size: 11px;
   line-height: 1.4;
   color: var(--mm-text-muted);
   word-break: break-all;
-}.theme-plugin-dir code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--mm-text-sub); }
+}
+.theme-plugin-dir code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--mm-text-sub); }
 .theme-plugin-errors {
   display: flex;
   flex-direction: column;
@@ -328,7 +408,209 @@ code, pre, kbd, .md-inline-code, .md-pre {
   flex-wrap: wrap;
   gap: 4px 8px;
   word-break: break-all;
-}.theme-plugin-error-path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--mm-text-sub); }:root[data-theme="dark"] .theme-plugin-errors { color: #fcd34d; }
-/* 6. Reduced motion guard */
-@media (prefers-reduced-motion: reduce) {:is(.wx-presence-dot, .wx-hdr-presence, .sync-rail-dot, .update-dot, .warn-dot, .bb-plugin-dot) { animation: none !important; transition: none !important; }:is(.wx-rail-app-tile, .wx-rail-brand-img, .theme-plugin-card, .theme-plugin-action-btn, .btn, .mini-btn, .wx-hdr-btn, .ghost-icon-btn, .icon-btn, .wx-rail-btn, .wx-rail-app-btn, .wx-rail-util-btn, .wx-composer-icon-btn, .mobile-nav-icon) { transition: none !important; }.inline-modal, .wx-desktop > .inline-modal { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+.theme-plugin-error-path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--mm-text-sub); }
+:root[data-theme="dark"] .theme-plugin-errors { color: #fcd34d; }
+/* 6. Settings · Alma two-column searchable dialog (desktop) */
+.wx-desktop > .inline-modal .settings-modal-card.alma-settings-modal {
+  width: min(780px, calc(100vw - 48px));
+  height: min(620px, 82vh, calc(100vh - 48px));
+  max-height: min(82vh, 720px);
+  padding: 0;
+  gap: 0;
+  background: var(--mm-stage-bg);
+  border-color: var(--mm-border);
+  border-radius: var(--mm-radius);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
+}
+.alma-settings-layout {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.alma-settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px 10px 12px;
+  background: var(--mm-rail-bg);
+  border-right: 1px solid var(--mm-border);
+  overflow-y: auto;
+}
+.alma-settings-nav .modal-title { padding: 0 6px; font-size: 13.5px; }
+.alma-settings-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.alma-settings-search-icon {
+  position: absolute;
+  left: 9px;
+  width: 15px;
+  height: 15px;
+  color: var(--mm-text-muted);
+  pointer-events: none;
+}
+.alma-settings-search-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 26px 0 28px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--mm-text);
+  background: var(--mm-input-bg);
+  border: 1px solid transparent;
+  border-radius: var(--mm-radius-sm);
+  outline: none;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.alma-settings-search-input::placeholder { color: var(--mm-text-muted); }
+.alma-settings-search-input:focus {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mm-accent) 14%, transparent);
+}
+.alma-settings-search-input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.alma-settings-search-clear {
+  position: absolute;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--mm-text-sub);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.alma-settings-search-clear:hover { background: var(--mm-list-hover); color: var(--mm-text); }
+.alma-settings-nav-list,
+.alma-settings-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.alma-settings-nav-group-title {
+  padding: 8px 9px 3px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  color: var(--mm-text-muted);
+}
+.alma-settings-nav .settings-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 0 auto;
+  width: 100%;
+  justify-content: flex-start;
+  padding: 6px 9px;
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: left;
+  color: var(--mm-text-sub);
+  border-radius: var(--mm-radius-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.alma-settings-nav .settings-tab-btn:hover:not(:disabled):not(.active) {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+.alma-settings-nav .settings-tab-btn.active {
+  background: var(--mm-list-active);
+  color: var(--mm-list-active-text);
+  border-color: var(--mm-border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--mm-border);
+}
+:root[data-theme="dark"] .alma-settings-nav .settings-tab-btn.active {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--mm-border-strong);
+}
+.alma-settings-nav-icon {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  color: var(--mm-text-muted);
+}
+.alma-settings-nav .settings-tab-btn.active .alma-settings-nav-icon { color: currentColor; }
+.alma-settings-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 18px 0;
+}
+.alma-settings-page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 0 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--mm-border);
+}
+.alma-settings-page-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--mm-text);
+}
+.alma-settings-page-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--mm-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.alma-settings-modal .settings-tab-body { padding-right: 8px; }
+.alma-settings-modal .settings-group-card,
+.alma-settings-modal .notify-sound-panel,
+.alma-settings-modal .modal-collapsible {
+  background: var(--mm-card-bg);
+  border-color: var(--mm-border);
+  border-radius: var(--mm-radius);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+:root[data-theme="dark"] .alma-settings-modal .settings-group-card,
+:root[data-theme="dark"] .alma-settings-modal .notify-sound-panel,
+:root[data-theme="dark"] .alma-settings-modal .modal-collapsible {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+.settings-search-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 16px;
+  font-size: 12.5px;
+  color: var(--mm-text-muted);
+  text-align: center;
+  background: var(--mm-card-bg);
+  border: 1px dashed var(--mm-border-strong);
+  border-radius: var(--mm-radius);
+}
+.alma-settings-modal [hidden] { display: none !important; }
+.alma-settings-modal > .update-error-box { margin: 0 18px; }
+.alma-settings-modal > .modal-footer {
+  flex-shrink: 0;
+  margin-top: 0;
+  padding: 12px 18px;
+  border-top: 1px solid var(--mm-border);
+}
+/* 7. Reduced motion guard */
+@media (prefers-reduced-motion: reduce) {
+  :is(.wx-presence-dot, .wx-hdr-presence, .sync-rail-dot, .update-dot, .warn-dot, .bb-plugin-dot) { animation: none !important; transition: none !important; }
+  :is(.wx-rail-app-tile, .wx-rail-brand-img, .alma-sidebar-app-tile, .theme-plugin-card, .theme-plugin-action-btn, .settings-tab-btn, .alma-settings-search-input, .btn, .mini-btn, .wx-hdr-btn, .ghost-icon-btn, .icon-btn, .wx-rail-btn, .wx-rail-app-btn, .wx-rail-util-btn, .wx-composer-icon-btn, .mobile-nav-icon) { transition: none !important; }
+  .inline-modal, .wx-desktop > .inline-modal { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }

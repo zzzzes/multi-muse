@@ -1,16 +1,18 @@
 import { escapeHtml, t, tHtml } from "../i18n";
-import { ICON_DASHBOARD, ICON_EDIT, ICON_PLUS, ICON_TRASH } from "../constants/ui";
-import type { GroupChatRecord, ManagerSnapshot } from "../types";
-import { formatShortTime, groupHasNeedsAuth, resolveMemberMeta } from "../utils/accountHelpers";
+import { ICON_EDIT, ICON_GROUP, ICON_TRASH } from "../constants/ui";
+import type { ManagerSnapshot } from "../types";
+import { groupHasNeedsAuth, resolveMemberMeta } from "../utils/accountHelpers";
 import { getUnreadCount, unreadKeyForGroup } from "../utils/unread";
 
 export interface GroupsPanelParams {
   state: ManagerSnapshot;
   query: string;
   viewMode: "provider" | "groups";
-  alertCount: number;
-  renderGroupAvatarGrid: (state: ManagerSnapshot, g: GroupChatRecord, size: "mini" | "normal") => string;
+  /** @deprecated 数据看板入口已迁移到侧栏底栏「更多」菜单，此字段仅保留签名兼容。 */
+  alertCount?: number;
 }
+
+const ICON_PLUS_SB = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
 
 function workflowModeLabel(mode?: string): string {
   switch (mode) {
@@ -29,8 +31,12 @@ function workflowModeLabel(mode?: string): string {
   }
 }
 
+/**
+ * 群聊 Tab（Alma 单侧栏紧凑行样式）。
+ * 保留 `[data-select-group-id]` / `[data-edit-group-id]` / `[data-delete-group-id]` 钩子。
+ */
 export function renderGroupsPanel(params: GroupsPanelParams): string {
-  const { state, query, viewMode, alertCount, renderGroupAvatarGrid } = params;
+  const { state, query, viewMode } = params;
   const q = query.trim().toLowerCase();
   const matchedGroups = [...state.groupChats]
     .filter((g) => {
@@ -57,45 +63,44 @@ export function renderGroupsPanel(params: GroupsPanelParams): string {
         </div>
       `
       : `
-        <div class="wx-groups-list">
+        <div class="wx-groups-list wx-chat-list">
           ${matchedGroups
             .map((g) => {
               const active = viewMode === "groups" && state.activeGroupId === g.id;
               const unread = getUnreadCount(unreadKeyForGroup(g.id));
               const needsAuth = groupHasNeedsAuth(g);
-              const lastMsg = g.messages[g.messages.length - 1];
-              const lastTs = lastMsg?.createdAtMs ?? g.createdAtMs;
-              const preview = lastMsg
-                ? lastMsg.content.trim()
-                  ? `${lastMsg.senderName || (lastMsg.role === "user" ? t("我") : "AI")}: ${lastMsg.content.trim()}`
-                  : lastMsg.media && lastMsg.media.length > 0
-                    ? t("{0}: [附件 {1}]", lastMsg.senderName || "AI", lastMsg.media.length)
-                    : t("{0} 位成员", g.members.length)
-                : "";
+              const modeLabel = workflowModeLabel(g.workflowMode);
               const memberNames = g.members
                 .slice(0, 3)
                 .map((m) => resolveMemberMeta(state, m).alias)
                 .join("、");
+              const subText = q
+                ? memberNames || t("{0} 位成员", g.members.length)
+                : t("{0} 位成员 · {1}", g.members.length, modeLabel);
+              const dotState = needsAuth ? "offline" : unread > 0 ? "unread" : "online";
+              const dotTitle = needsAuth
+                ? t("部分成员需重新认证")
+                : unread > 0
+                  ? t("{0} 条未读", unread)
+                  : modeLabel;
               return `
-                <div class="wx-chat-row wx-group-list-row ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}">
-                  <div class="wx-chat-avatar wx-group-avatar-wrap">
-                    ${renderGroupAvatarGrid(state, g, "mini")}
-                    ${unread > 0 ? `<span class="wx-row-unread">${unread > 99 ? "99+" : unread}</span>` : ""}
-                  </div>
-                  <div class="wx-chat-body">
-                    <div class="wx-chat-top">
-                      <span class="wx-chat-name">${escapeHtml(g.name)}</span>
-                      <span class="wx-brand-tag">${escapeHtml(workflowModeLabel(g.workflowMode))}</span>
-                      ${lastTs ? `<span class="wx-chat-time">${escapeHtml(formatShortTime(lastTs))}</span>` : ""}
-                    </div>
-                    <div class="wx-chat-sub">
-                      <span class="wx-chat-preview ${needsAuth ? "warn" : ""}">${escapeHtml(preview || (memberNames ? `${g.members.length} · ${memberNames}` : `${g.members.length}`))}</span>
-                      <div class="wx-row-ops row-ops">
-                        <button class="wx-row-op-btn" data-edit-group-id="${escapeHtml(g.id)}" title="${tHtml("编辑群成员与名称")}" type="button">${ICON_EDIT}</button>
-                        <button class="wx-row-op-btn danger" data-delete-group-id="${escapeHtml(g.id)}" title="${tHtml("删除群聊")}" type="button">${ICON_TRASH}</button>
-                      </div>
-                    </div>
-                  </div>
+                <div class="wx-chat-row alma-sb-row wx-group-list-row ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}" title="${escapeHtml(g.name)}">
+                  <span class="alma-sb-lead">
+                    <span class="alma-sb-ico is-group">${ICON_GROUP}</span>
+                    <span class="alma-sb-dot ${dotState}" title="${escapeHtml(dotTitle)}"></span>
+                  </span>
+                  <span class="alma-sb-main">
+                    <span class="wx-chat-name alma-sb-name">${escapeHtml(g.name)}</span>
+                    <span class="alma-sb-sub">${escapeHtml(subText)}</span>
+                  </span>
+                  <span class="alma-sb-tail">
+                    ${unread > 0 ? `<span class="alma-sb-unread" title="${escapeHtml(t("{0} 条未读", unread))}">${unread > 99 ? "99+" : unread}</span>` : ""}
+                    ${needsAuth ? `<span class="alma-sb-alert">${tHtml("需认证")}</span>` : ""}
+                    <span class="alma-sb-ops">
+                      <button class="wx-row-op-btn alma-sb-op" data-edit-group-id="${escapeHtml(g.id)}" title="${tHtml("编辑群成员与名称")}" type="button">${ICON_EDIT}</button>
+                      <button class="wx-row-op-btn danger alma-sb-op" data-delete-group-id="${escapeHtml(g.id)}" title="${tHtml("删除群聊")}" type="button">${ICON_TRASH}</button>
+                    </span>
+                  </span>
                 </div>
               `;
             })
@@ -104,12 +109,11 @@ export function renderGroupsPanel(params: GroupsPanelParams): string {
       `;
 
   return `
-    <div class="wx-groups-toolbar">
-      <button class="wx-tool-chip primary" data-desktop-quick-action="create-group" title="${tHtml("发起新的多 AI 协同群聊")}" type="button">${ICON_PLUS}<span>${tHtml("新建")}</span></button>
-      <button id="open-dashboard-btn" data-alert-count="${alertCount}" class="wx-tool-chip ${alertCount > 0 ? "has-alert" : ""}" title="${tHtml("额度与登录态总览看板")}" type="button">${ICON_DASHBOARD}${alertCount > 0 ? `<span class="wx-tool-alert-dot">${alertCount > 99 ? "99+" : alertCount}</span>` : ""}</button>
-      <button class="wx-tool-chip" data-desktop-quick-action="external" title="${tHtml("管理 API / CLI 智能体")}" type="button"><span>API/CLI</span></button>
-    </div>
-    <div class="wx-contacts-scroll-body">
+    <div class="alma-sb-section alma-sb-section-groups">
+      <div class="alma-sb-section-head">
+        <span class="alma-sb-section-label">${tHtml("群聊")}<span class="alma-sb-section-count">${matchedGroups.length}</span></span>
+        <button class="alma-sb-section-action" data-desktop-quick-action="create-group" title="${tHtml("发起新的多 AI 协同群聊")}" type="button" aria-label="${tHtml("发起新的多 AI 协同群聊")}">${ICON_PLUS_SB}</button>
+      </div>
       ${listHtml}
     </div>
   `;

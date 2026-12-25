@@ -211,7 +211,7 @@ export function renderBuiltinBrowserSidePane(opts: BuiltinBrowserPaneRenderOpts)
   return `
     <div id="bb-split-resizer" class="bb-split-resizer" role="separator" aria-orientation="vertical" title="${tHtml("左右拖拽调整分屏宽度 · 双击恢复 50/50")}"></div>
     <section class="bb-browser-pane" style="flex:0 0 ${widthPct}%;width:${widthPct}%" aria-label="${tHtml("内置浏览器")}">
-      <div class="bb-tab-bar" role="tablist" aria-label="${tHtml("浏览器标签页")}">
+      <div class="bb-tab-bar alma-topbar alma-bb-bar" role="tablist" aria-label="${tHtml("浏览器标签页")}">
         <div class="bb-tab-bar-tabs">
           ${tabs
             .map((tab) => {
@@ -241,7 +241,7 @@ export function renderBuiltinBrowserSidePane(opts: BuiltinBrowserPaneRenderOpts)
           <button id="bb-close-btn" class="wx-hdr-btn icon-only" type="button" title="${tHtml("收起内置浏览器")}">×</button>
         </div>
       </div>
-      <header class="bb-toolbar" data-wx-drag="1">
+      <header class="bb-toolbar alma-topbar alma-bb-bar" data-wx-drag="1">
         <button id="bb-back-btn" class="wx-hdr-btn icon-only" type="button" title="${tHtml("后退")}">←</button>
         <button id="bb-forward-btn" class="wx-hdr-btn icon-only" type="button" title="${tHtml("前进")}">→</button>
         <button id="bb-translate-btn" class="wx-hdr-btn icon-only" type="button" aria-pressed="false" aria-label="${tHtml("翻译为简体中文")}" title="${tHtml("翻译为简体中文（将本页正文及新增文字发送至 Google）")}">

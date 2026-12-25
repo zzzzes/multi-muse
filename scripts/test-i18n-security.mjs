@@ -12,7 +12,7 @@ const vite = await createServer({
 });
 const { t, tHtml, rawHtml, escapeHtml, setLanguage, ensureLanguageLoaded } = await vite.ssrLoadModule("/src/i18n.ts");
 const { renderSyncModalHtml } = await vite.ssrLoadModule("/src/views/syncModal.ts");
-const { renderRailPanel } = await vite.ssrLoadModule("/src/views/railPanel.ts");
+const { renderAlmaSidebar } = await vite.ssrLoadModule("/src/views/almaSidebar.ts");
 const { highlightSearchMatchesInHtml } = await vite.ssrLoadModule("/src/utils/markdown.ts");
 const { renderMessageMediaHtml, mediaObjectUrlCache } = await vite.ssrLoadModule("/src/utils/media.ts");
 await ensureLanguageLoaded("en");
@@ -48,11 +48,15 @@ test("file paths and update titles are escaped once inside real view templates",
     const html = renderSyncModalHtml(state, file, "overlay");
     assert.ok(html.includes(`<br/>${tHtml("已保存：")}<code>${escaped}</code>`));
     assert.equal(html.split(escaped).length - 1, 2);
-    const rail = renderRailPanel({
+    const rail = renderAlmaSidebar({
       state, pinnedRailProviders: [], themeMode: "light", themeLabelText: untrusted,
-      themeIconSvg: "", hasUpdate: true, latestVersion: untrusted,
+      themeIconSvg: "", hasUpdate: true, latestVersion: untrusted, themePluginName: untrusted,
+      moreMenuOpen: true, syncInd: { dotClass: "online", tooltip: untrusted },
+      bodyHtml: `<div class="wx-chat-name">${escapeHtml(untrusted)}</div>`,
     });
     assert.ok(rail.includes(`v${escaped}`));
+    assert.ok(rail.includes(`data-theme-plugin-current="${escapeHtml("default")}"`));
+    assert.ok(rail.includes(`title="${escaped}"`), "sync tooltip and theme name are escaped inside the more popover");
     for (const view of [html, rail]) {
       assert.ok(!view.includes(untrusted));
       assert.ok(!view.includes(escapeHtml(escaped)));

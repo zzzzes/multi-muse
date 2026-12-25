@@ -235,15 +235,11 @@ export function renderPoolsPanel(params: PoolsPanelParams): string {
     importMode === "clash" && clashError ? { ok: false, text: clashError } : subMessage;
 
   return `
-    <div class="wx-pools-col">
-      <div class="wx-pools-head-card">
-        <div class="wx-pools-head-row">
-          <div>
-            <div class="wx-pools-title">${tHtml("代理池路由")}</div>
-            <div class="wx-pools-sub">${tHtml("{0} 池 · {1} 已登录", pools.length, loggedInCount)}</div>
-          </div>
-          <button id="proxy-pool-btn" class="wx-pool-icon-btn" title="${tHtml("高级管理与前置线路")}" type="button">${ICON_SETTINGS}</button>
-        </div>
+    <div class="wx-pools-col alma-sb-pools">
+      <div class="alma-sb-section-head wx-pools-head-card">
+        <div class="alma-sb-section-label">${tHtml("代理池路由")}<span class="alma-sb-section-count">${pools.length}</span></div>
+        <span class="alma-sb-section-sub wx-pools-sub">${tHtml("{0} 已登录", loggedInCount)}</span>
+        <button id="proxy-pool-btn" class="wx-pool-icon-btn alma-sb-section-action" title="${tHtml("高级管理与前置线路")}" type="button">${ICON_SETTINGS}</button>
       </div>
 
       ${mobile ? `<div class="wx-pools-hint">${tHtml("手机可使用手动代理或直连。")}</div>` : `

@@ -7,9 +7,9 @@ import type {
 
 /**
  * multi-muse 前端插件化主题引擎。
- * - 3 套官方内置主题 + 本地用户主题插件
- * - Token / CSS 前端纵深消毒与限制
- * - 不可破坏的 6 条原生 WebView 几何红线守卫
+ * - 4 套官方内置主题（Alma Graphite / Alma Soft Dark + 2 套复古示例）+ 本地用户主题插件
+ * - Token / CSS 前端纵深消毒与限制（含受保护布局变量覆写拦截）
+ * - 不可破坏的 5 条原生 WebView 几何红线守卫（Alma 侧栏体系）
  * - 持久化与冷启动缓存
  */
 
@@ -21,7 +21,7 @@ export const THEME_CSS_STYLE_ID = "mm-theme-plugin-css";
 export const THEME_GUARD_STYLE_ID = "mm-theme-geometry-guard";
 export const THEME_PLUGIN_SCHEMA_VERSION = 1;
 
-const BUILTIN_THEME_IDS = ["default", "retro-platinum", "retro-instrument"] as const;
+const BUILTIN_THEME_IDS = ["default", "alma-soft-dark", "retro-platinum", "retro-instrument"] as const;
 const MAX_PLUGIN_ID_LEN = 48;
 const MAX_TOKEN_KEY_LEN = 64;
 const MAX_TOKEN_VALUE_CHARS = 256;
@@ -39,13 +39,14 @@ const PLATINUM_CSS = `:root[data-theme-plugin="retro-platinum"] .wx-stage-header
 :root[data-theme-plugin="retro-platinum"][data-theme="dark"] .wx-search-bar {
   background-image: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 3px);
 }
-:root[data-theme-plugin="retro-platinum"] .wx-rail-app-tile,
-:root[data-theme-plugin="retro-platinum"] .wx-plus-btn,
-:root[data-theme-plugin="retro-platinum"] .wx-cmd-trigger-btn,
-:root[data-theme-plugin="retro-platinum"] .btn:not(.primary):not(.danger):not(.danger-outline) {
+:root[data-theme-plugin="retro-platinum"] .alma-composer-card,
+:root[data-theme-plugin="retro-platinum"] .alma-sidebar .wx-plus-btn,
+:root[data-theme-plugin="retro-platinum"] .alma-sidebar .wx-cmd-trigger-btn,
+:root[data-theme-plugin="retro-platinum"] .alma-sidebar .btn:not(.primary):not(.danger):not(.danger-outline) {
   border-radius: var(--mm-radius);
   box-shadow: var(--mm-bevel, inset 1px 1px 0 #ffffff);
 }
+:root[data-theme-plugin="retro-platinum"] .alma-composer-card .wx-composer-input,
 :root[data-theme-plugin="retro-platinum"] .wx-search-box,
 :root[data-theme-plugin="retro-platinum"] .modal-input {
   border-radius: var(--mm-radius-sm);
@@ -68,6 +69,7 @@ const INSTRUMENT_CSS = `:root[data-theme-plugin="retro-instrument"] .desktop-she
 }
 :root[data-theme-plugin="retro-instrument"] .wx-search-box,
 :root[data-theme-plugin="retro-instrument"] .modal-input,
+:root[data-theme-plugin="retro-instrument"] .alma-composer-card,
 :root[data-theme-plugin="retro-instrument"] .wx-composer-card {
   border-radius: var(--mm-radius-sm);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.24), inset 0 0 0 1px var(--mm-border);
@@ -88,65 +90,132 @@ const INSTRUMENT_CSS = `:root[data-theme-plugin="retro-instrument"] .desktop-she
 }`;
 
 export const THEME_GEOMETRY_GUARD_LAYER = "mm-guard";
+/**
+ * Alma 5 条几何红线（`@layer mm-guard` 高于所有未分层插件 `!important`）：
+ * 1. 顶栏固定 42px；2. WebView 挂载孔透明；3. 详情抽屉固定 258px；
+ * 4. 内置浏览器分栏拖条固定 8px；5. 侧栏 / 中列折叠态必须归零（含左右边框宽）。
+ */
 export const THEME_GEOMETRY_GUARD_CSS = `@layer mm-guard {
-.wx-stage-header { height: 52px !important; min-height: 52px !important; max-height: 52px !important; flex: 0 0 52px !important; margin-top: 0 !important; margin-bottom: 0 !important; box-sizing: border-box !important; }
+.wx-stage-header { height: 42px !important; min-height: 42px !important; max-height: 42px !important; flex: 0 0 42px !important; margin-top: 0 !important; margin-bottom: 0 !important; box-sizing: border-box !important; }
 .wx-webview-mount-hole { background: transparent !important; background-color: transparent !important; background-image: none !important; }
-.wx-sidebar-edge-dock { width: 18px !important; min-width: 18px !important; max-width: 18px !important; flex: 0 0 18px !important; margin-left: 0 !important; margin-right: 0 !important; box-sizing: border-box !important; }
 .wx-detail-drawer { width: 258px !important; min-width: 258px !important; max-width: 258px !important; flex: 0 0 258px !important; box-sizing: border-box !important; margin-left: 0 !important; margin-right: 0 !important; }
 #bb-split-resizer, .bb-split-resizer { width: 8px !important; min-width: 8px !important; max-width: 8px !important; flex: 0 0 8px !important; box-sizing: border-box !important; }
-.wx-rail.is-collapsed { width: 0 !important; min-width: 0 !important; max-width: 0 !important; flex: 0 0 0px !important; padding: 0 !important; margin: 0 !important; border-right-width: 0 !important; border-left-width: 0 !important; box-shadow: none !important; box-sizing: border-box !important; }
-.wx-middle-col.is-collapsed { width: 0 !important; min-width: 0 !important; max-width: 0 !important; flex: 0 0 0px !important; padding-left: 0 !important; padding-right: 0 !important; margin: 0 !important; border-right-width: 0 !important; border-left-width: 0 !important; box-shadow: none !important; box-sizing: border-box !important; }
+.alma-sidebar.is-collapsed, .wx-middle-col.is-collapsed { width: 0 !important; min-width: 0 !important; max-width: 0 !important; flex: 0 0 0px !important; padding: 0 !important; margin: 0 !important; border-right-width: 0 !important; border-left-width: 0 !important; box-shadow: none !important; box-sizing: border-box !important; }
 }`;
 
+/** Alma Graphite Light（对照 yetone/alma `theme.go` `Light()`，无彩色石墨体系）。 */
 const DEFAULT_LIGHT_TOKENS: Record<string, string> = {
-  "--mm-rail-bg": "#f3f4f6",
-  "--mm-list-bg": "#fafafa",
-  "--mm-header-bg": "#fafafa",
-  "--mm-stage-bg": "#f4f5f7",
+  "--mm-rail-bg": "#f4f4f6",
+  "--mm-list-bg": "#f4f4f6",
+  "--mm-header-bg": "#ffffff",
+  "--mm-stage-bg": "#ffffff",
   "--mm-card-bg": "#ffffff",
-  "--mm-input-bg": "#eef0f3",
-  "--mm-list-hover": "#eceef2",
-  "--mm-list-active": "#e6ebf5",
-  "--mm-list-active-text": "#18181b",
-  "--mm-border": "#e5e7eb",
-  "--mm-border-strong": "#d1d5db",
-  "--mm-text": "#18181b",
-  "--mm-text-sub": "#52525b",
-  "--mm-text-muted": "#575e6b",
-  "--mm-accent": "#2563eb",
-  "--mm-accent-hover": "#1d4ed8",
+  "--mm-input-bg": "#f1f1f4",
+  "--mm-list-hover": "#e9e9ee",
+  "--mm-list-active": "#ffffff",
+  "--mm-list-active-text": "#1c1c21",
+  "--mm-border": "#e3e3e8",
+  "--mm-border-strong": "#d1d1d9",
+  "--mm-text": "#1c1c21",
+  "--mm-text-sub": "#4b4b53",
+  "--mm-text-muted": "#6c6c75",
+  "--mm-accent": "#45474e",
+  "--mm-accent-hover": "#2f3137",
   "--mm-accent-fg": "#ffffff",
-  "--mm-bubble-user": "#e8f0fe",
-  "--mm-bubble-user-text": "#172554",
-  "--mm-bubble-ai": "#ffffff",
-  "--mm-online": "#10b981",
-  "--mm-radius": "8px",
+  "--mm-bubble-user": "#f1f1f4",
+  "--mm-bubble-user-text": "#1c1c21",
+  "--mm-bubble-ai": "transparent",
+  "--mm-drawer-bg": "#f7f7f9",
+  "--mm-composer-bg": "#ffffff",
+  "--mm-online": "#22c55e",
+  "--mm-radius": "10px",
   "--mm-radius-sm": "6px",
 };
 
+/** Alma Graphite Dark（对照 yetone/alma `theme.go` `Dark()`）。 */
 const DEFAULT_DARK_TOKENS: Record<string, string> = {
-  "--mm-rail-bg": "#141416",
-  "--mm-list-bg": "#19191c",
-  "--mm-header-bg": "#19191c",
-  "--mm-stage-bg": "#121214",
-  "--mm-card-bg": "#202024",
-  "--mm-input-bg": "#232328",
-  "--mm-list-hover": "#242429",
-  "--mm-list-active": "#2a2c34",
-  "--mm-list-active-text": "#ececef",
-  "--mm-border": "#2b2c32",
-  "--mm-border-strong": "#3a3c45",
-  "--mm-text": "#ececef",
-  "--mm-text-sub": "#a0a3ad",
-  "--mm-text-muted": "#8f94a3",
-  "--mm-accent": "#7aa2f7",
-  "--mm-accent-hover": "#8fb4ff",
-  "--mm-accent-fg": "#0d1321",
-  "--mm-bubble-user": "#243045",
-  "--mm-bubble-user-text": "#eef2ff",
-  "--mm-bubble-ai": "#1f2026",
+  "--mm-rail-bg": "#161619",
+  "--mm-list-bg": "#161619",
+  "--mm-header-bg": "#1a1a1e",
+  "--mm-stage-bg": "#1a1a1e",
+  "--mm-card-bg": "#232327",
+  "--mm-input-bg": "#242429",
+  "--mm-list-hover": "#26262c",
+  "--mm-list-active": "#27272d",
+  "--mm-list-active-text": "#ededf1",
+  "--mm-border": "#2e2e35",
+  "--mm-border-strong": "#3d3d47",
+  "--mm-text": "#ededf1",
+  "--mm-text-sub": "#b9b9c1",
+  "--mm-text-muted": "#93939d",
+  "--mm-accent": "#c6c8ce",
+  "--mm-accent-hover": "#dedfe4",
+  "--mm-accent-fg": "#17181b",
+  "--mm-bubble-user": "#27272d",
+  "--mm-bubble-user-text": "#ededf1",
+  "--mm-bubble-ai": "transparent",
+  "--mm-drawer-bg": "#18181c",
+  "--mm-composer-bg": "#222227",
   "--mm-online": "#34d399",
-  "--mm-radius": "8px",
+  "--mm-radius": "10px",
+  "--mm-radius-sm": "6px",
+};
+
+/** Alma Soft Dark · 深色（对照 yetone/alma `theme.go` `SoftDark()`）。 */
+const ALMA_SOFT_DARK_TOKENS: Record<string, string> = {
+  "--mm-rail-bg": "#1e1e22",
+  "--mm-list-bg": "#1e1e22",
+  "--mm-header-bg": "#222226",
+  "--mm-stage-bg": "#222226",
+  "--mm-card-bg": "#2a2a2f",
+  "--mm-input-bg": "#2e2e34",
+  "--mm-list-hover": "#313138",
+  "--mm-list-active": "#34343b",
+  "--mm-list-active-text": "#e2e2e7",
+  "--mm-border": "#383840",
+  "--mm-border-strong": "#484852",
+  "--mm-text": "#e2e2e7",
+  "--mm-text-sub": "#b9b9c1",
+  "--mm-text-muted": "#9898a3",
+  "--mm-accent": "#c6c8ce",
+  "--mm-accent-hover": "#dcdde2",
+  "--mm-accent-fg": "#17181b",
+  "--mm-bubble-user": "#2f2f36",
+  "--mm-bubble-user-text": "#e2e2e7",
+  "--mm-bubble-ai": "transparent",
+  "--mm-drawer-bg": "#202024",
+  "--mm-composer-bg": "#2a2a2f",
+  "--mm-online": "#34d399",
+  "--mm-radius": "10px",
+  "--mm-radius-sm": "6px",
+};
+
+/** Alma Soft Dark · 浅色（Warm Paper 暖纸色，面向中文长文阅读）。 */
+const ALMA_SOFT_LIGHT_TOKENS: Record<string, string> = {
+  "--mm-rail-bg": "#f3f1ec",
+  "--mm-list-bg": "#f3f1ec",
+  "--mm-header-bg": "#fcfbf9",
+  "--mm-stage-bg": "#fcfbf9",
+  "--mm-card-bg": "#ffffff",
+  "--mm-input-bg": "#eeece6",
+  "--mm-list-hover": "#e8e5de",
+  "--mm-list-active": "#ffffff",
+  "--mm-list-active-text": "#22201d",
+  "--mm-border": "#e2dfd7",
+  "--mm-border-strong": "#ccc7bc",
+  "--mm-text": "#22201d",
+  "--mm-text-sub": "#545049",
+  "--mm-text-muted": "#6c675e",
+  "--mm-accent": "#4c4842",
+  "--mm-accent-hover": "#35322e",
+  "--mm-accent-fg": "#ffffff",
+  "--mm-bubble-user": "#f0eee8",
+  "--mm-bubble-user-text": "#22201d",
+  "--mm-bubble-ai": "transparent",
+  "--mm-drawer-bg": "#f7f5f0",
+  "--mm-composer-bg": "#ffffff",
+  "--mm-online": "#16a34a",
+  "--mm-radius": "10px",
   "--mm-radius-sm": "6px",
 };
 
@@ -172,6 +241,8 @@ const PLATINUM_LIGHT_TOKENS: Record<string, string> = {
   "--mm-bubble-user": "#39485e",
   "--mm-bubble-user-text": "#f7f5ef",
   "--mm-bubble-ai": "#f4f2ec",
+  "--mm-drawer-bg": "#f4f2ec",
+  "--mm-composer-bg": "#f4f2ec",
   "--mm-online": "#1f7a4d",
   "--mm-radius": "3px",
   "--mm-radius-sm": "3px",
@@ -199,6 +270,8 @@ const PLATINUM_DARK_TOKENS: Record<string, string> = {
   "--mm-bubble-user": "#2b3442",
   "--mm-bubble-user-text": "#e8e5dc",
   "--mm-bubble-ai": "#26272b",
+  "--mm-drawer-bg": "#212226",
+  "--mm-composer-bg": "#212226",
   "--mm-online": "#4cc38a",
   "--mm-radius": "3px",
   "--mm-radius-sm": "3px",
@@ -226,6 +299,8 @@ const INSTRUMENT_LIGHT_TOKENS: Record<string, string> = {
   "--mm-bubble-user": "#e5dbc9",
   "--mm-bubble-user-text": "#231f1b",
   "--mm-bubble-ai": "#faf6ee",
+  "--mm-drawer-bg": "#f5f0e6",
+  "--mm-composer-bg": "#f5f0e6",
   "--mm-online": "#2f7d4f",
   "--mm-radius": "4px",
   "--mm-radius-sm": "3px",
@@ -253,6 +328,8 @@ const INSTRUMENT_DARK_TOKENS: Record<string, string> = {
   "--mm-bubble-user": "#2a221c",
   "--mm-bubble-user-text": "#f0ebe2",
   "--mm-bubble-ai": "#201d1a",
+  "--mm-drawer-bg": "#1a1816",
+  "--mm-composer-bg": "#1a1816",
   "--mm-online": "#5cb878",
   "--mm-radius": "4px",
   "--mm-radius-sm": "3px",
@@ -262,19 +339,39 @@ const BUILTIN_THEME_RAW: ThemePluginPackage[] = [
   {
     schemaVersion: THEME_PLUGIN_SCHEMA_VERSION,
     id: "default",
-    name: "Clean Default",
-    nameZh: "极简默认",
-    description: "A clean, restrained neutral palette that blends with Muse webviews.",
-    descriptionZh: "干净克制的默认外观，与 Muse 等内嵌现代网页和谐融合。",
+    name: "Alma Graphite",
+    nameZh: "Alma 极简石墨",
+    description: "Achromatic graphite palette from Alma: pure white canvas, hairline borders and calm floating selection.",
+    descriptionZh: "Alma 无彩色石墨体系：纯白画布、发丝线与安静的纯白浮卡选中态。",
+    version: "1.1.0",
+    author: "multi-muse",
+    source: "builtin",
+    modes: ["light", "dark"],
+    preview: {
+      light: { bg: "#ffffff", surface: "#f4f4f6", accent: "#45474e", text: "#1c1c21" },
+      dark: { bg: "#1a1a1e", surface: "#232327", accent: "#c6c8ce", text: "#ededf1" },
+    },
+    tokens: { light: { ...DEFAULT_LIGHT_TOKENS }, dark: { ...DEFAULT_DARK_TOKENS } },
+    css: "",
+    warnings: [],
+    dirPath: null,
+  },
+  {
+    schemaVersion: THEME_PLUGIN_SCHEMA_VERSION,
+    id: "alma-soft-dark",
+    name: "Alma Soft Dark",
+    nameZh: "Alma 柔和深灰",
+    description: "Soft graphite dark and warm paper light tuned for long-form Chinese reading.",
+    descriptionZh: "专为中文长文阅读调校的柔和深灰与暖白纸面主题",
     version: "1.0.0",
     author: "multi-muse",
     source: "builtin",
     modes: ["light", "dark"],
     preview: {
-      light: { bg: "#f4f5f7", surface: "#ffffff", accent: "#2563eb", text: "#18181b" },
-      dark: { bg: "#121214", surface: "#202024", accent: "#7aa2f7", text: "#ececef" },
+      light: { bg: "#fcfbf9", surface: "#f3f1ec", accent: "#4c4842", text: "#22201d" },
+      dark: { bg: "#222226", surface: "#2a2a2f", accent: "#c6c8ce", text: "#e2e2e7" },
     },
-    tokens: { light: { ...DEFAULT_LIGHT_TOKENS }, dark: { ...DEFAULT_DARK_TOKENS } },
+    tokens: { light: { ...ALMA_SOFT_LIGHT_TOKENS }, dark: { ...ALMA_SOFT_DARK_TOKENS } },
     css: "",
     warnings: [],
     dirPath: null,
@@ -456,6 +553,30 @@ function containsGuardLayer(haystack: string): boolean {
   return /@layer\b[^;{]*\bmm-guard\b/.test(haystack);
 }
 
+/**
+ * 受保护的布局 Token / CSS 变量：由宿主（Alma 侧栏几何与 `getDesktopLeftPaneWidth()` 公式）独占写入，
+ * 用户主题插件只能通过 `var(--mm-sidebar-w)` 之类只读引用消费，禁止赋值。
+ */
+const PROTECTED_LAYOUT_TOKEN_KEYS: ReadonlySet<string> = new Set(["--mm-sidebar-w", "--mm-topbar-h"]);
+/** 受保护的布局自定义属性名，与 Rust `PROTECTED_LAYOUT_CUSTOM_PROPERTIES` 1:1 对齐。 */
+const PROTECTED_LAYOUT_VAR_NAMES =
+  "wx-rail-w|wx-list-w|wx-list-search-pl|wx-stage-header-pl|mm-sidebar-w|mm-topbar-h";
+const PROTECTED_LAYOUT_VAR_DECL_RE = new RegExp(
+  `--(?:${PROTECTED_LAYOUT_VAR_NAMES})\\s*:`
+);
+/**
+ * `@property` 注册受保护布局变量（与 Rust `guarded_property_at_rule` 1:1 对齐）。
+ * 规范化文本已去注释、解码转义并小写化，因此 `@pro/**\/perty`、`@\70 roperty`、`\2d\2d mm-sidebar-w`
+ * 与大写写法都会命中；普通 `@property --mm-custom-angle { ... }` 不受影响。
+ */
+const PROTECTED_LAYOUT_PROPERTY_AT_RULE_RE = new RegExp(
+  `@property\\s+--(?:${PROTECTED_LAYOUT_VAR_NAMES})(?![a-z0-9_-])`
+);
+const PROTECTED_LAYOUT_VAR_REASON =
+  "禁止覆写受保护的布局变量（--wx-rail-w / --wx-list-w / --wx-list-search-pl / --wx-stage-header-pl / --mm-sidebar-w / --mm-topbar-h）";
+const PROTECTED_LAYOUT_PROPERTY_REASON =
+  "禁止通过 @property 注册受保护的布局变量（--wx-rail-w / --wx-list-w / --wx-list-search-pl / --wx-stage-header-pl / --mm-sidebar-w / --mm-topbar-h）";
+
 const FORBIDDEN_URL_PATTERNS = [
   "https:",
   "http:",
@@ -467,8 +588,6 @@ const FORBIDDEN_URL_PATTERNS = [
   "data:image/svg",
 ] as const;
 
-const REMOTE_IMAGE_SET_PATTERNS = ["https:", "http:", "//"] as const;
-
 function forbiddenUrlReason(arg: string): string | null {
   const lower = arg.trim().toLowerCase();
   for (const pattern of FORBIDDEN_URL_PATTERNS) {
@@ -477,6 +596,7 @@ function forbiddenUrlReason(arg: string): string | null {
   return null;
 }
 
+/** image-set() 复用与 url() / Rust 完全相同的禁用资源判定表。 */
 function forbiddenImageSetReason(haystack: string): string | null {
   const needle = "image-set";
   let from = 0;
@@ -494,10 +614,8 @@ function forbiddenImageSetReason(haystack: string): string | null {
         k += 1;
       }
       const arg = haystack.slice(j + 1, depth === 0 ? k - 1 : k);
-      const lower = arg.toLowerCase();
-      for (const pattern of REMOTE_IMAGE_SET_PATTERNS) {
-        if (lower.includes(pattern)) return pattern;
-      }
+      const reason = forbiddenUrlReason(arg);
+      if (reason) return reason;
       from = k;
       continue;
     }
@@ -519,9 +637,11 @@ export function auditThemeCss(css: string): string | null {
   if (containsCssFunction(normalized, "expression")) return "禁止使用 expression()";
   if (containsBehaviorProperty(normalized)) return "禁止使用 behavior";
   if (containsGuardLayer(normalized)) return "禁止在用户 CSS 中声明 @layer mm-guard";
+  if (PROTECTED_LAYOUT_VAR_DECL_RE.test(normalized)) return PROTECTED_LAYOUT_VAR_REASON;
+  if (PROTECTED_LAYOUT_PROPERTY_AT_RULE_RE.test(normalized)) return PROTECTED_LAYOUT_PROPERTY_REASON;
   const imageSetRemote = forbiddenImageSetReason(normalized);
   if (imageSetRemote) {
-    return `image-set() 包含禁止的外部资源（${imageSetRemote}）`;
+    return `image-set() 包含禁止的外部或不安全资源（${imageSetRemote}）`;
   }
   let i = 0;
   const needle = "url";
@@ -573,6 +693,8 @@ function containsDangerousCssSyntax(lower: string, normalized: string): boolean 
   if (containsCssFunction(lower, "url") || containsCssFunction(normalized, "url")) return true;
   if (containsBehaviorProperty(lower) || containsBehaviorProperty(normalized)) return true;
   if (containsGuardLayer(lower) || containsGuardLayer(normalized)) return true;
+  if (PROTECTED_LAYOUT_VAR_DECL_RE.test(lower) || PROTECTED_LAYOUT_VAR_DECL_RE.test(normalized)) return true;
+  if (PROTECTED_LAYOUT_PROPERTY_AT_RULE_RE.test(lower) || PROTECTED_LAYOUT_PROPERTY_AT_RULE_RE.test(normalized)) return true;
   if (forbiddenImageSetReason(lower) || forbiddenImageSetReason(normalized)) return true;
   return false;
 }
@@ -580,6 +702,7 @@ function containsDangerousCssSyntax(lower: string, normalized: string): boolean 
 export function isValidThemeTokenKey(key: unknown): key is string {
   if (typeof key !== "string") return false;
   if (key.length > MAX_TOKEN_KEY_LEN || !key.startsWith("--mm-")) return false;
+  if (PROTECTED_LAYOUT_TOKEN_KEYS.has(key)) return false;
   const rest = key.slice("--mm-".length);
   if (!rest) return false;
   return /^[a-z0-9-]+$/.test(rest);
@@ -832,10 +955,10 @@ export function themePluginPreviewFor(plugin: ThemePluginPackage): ResolvedTheme
   const derive = (mode: "light" | "dark"): ThemePluginPreviewPalette => {
     const tokens = plugin.tokens?.[mode] ?? {};
     return {
-      bg: pickPreviewColor(tokens, ["--mm-stage-bg", "--mm-bg", "--mm-rail-bg"], mode === "dark" ? "#121214" : "#f4f5f7"),
-      surface: pickPreviewColor(tokens, ["--mm-card-bg", "--mm-surface", "--mm-list-bg"], mode === "dark" ? "#202024" : "#ffffff"),
-      accent: pickPreviewColor(tokens, ["--mm-accent"], mode === "dark" ? "#7aa2f7" : "#2563eb"),
-      text: pickPreviewColor(tokens, ["--mm-text"], mode === "dark" ? "#ececef" : "#18181b"),
+      bg: pickPreviewColor(tokens, ["--mm-stage-bg", "--mm-bg", "--mm-rail-bg"], mode === "dark" ? "#1a1a1e" : "#ffffff"),
+      surface: pickPreviewColor(tokens, ["--mm-card-bg", "--mm-surface", "--mm-list-bg"], mode === "dark" ? "#232327" : "#f4f4f6"),
+      accent: pickPreviewColor(tokens, ["--mm-accent"], mode === "dark" ? "#c6c8ce" : "#45474e"),
+      text: pickPreviewColor(tokens, ["--mm-text"], mode === "dark" ? "#ededf1" : "#1c1c21"),
     };
   };
   const light = plugin.preview?.light ? { ...plugin.preview.light } : derive("light");

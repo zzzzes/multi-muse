@@ -395,11 +395,17 @@ export interface GlobalSearchHit {
 
 export type MobileTab = "messages" | "contacts" | "me";
 
+/**
+ * 桌面端侧栏布局（v4：Alma 单统一侧栏）。
+ * `rail*` / `list*` 为 v3 双栏时代的字段，仅在读取旧 localStorage 时作为回退来源，不再写入。
+ */
 export type DesktopSidebarLayout = {
-  railVisible: boolean;
-  listVisible: boolean;
-  railWidth: number;
-  listWidth: number;
+  sidebarVisible: boolean;
+  sidebarWidth: number;
+  railVisible?: boolean;
+  listVisible?: boolean;
+  railWidth?: number;
+  listWidth?: number;
 };
 
 export type ChatFilterPill = {
