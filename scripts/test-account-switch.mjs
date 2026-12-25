@@ -171,12 +171,13 @@ assert.equal(quota.findBestAvailableAccount(ranked, "muse")?.uuid, "c");
 assert.equal(quota.findBestAvailableAccount(ranked, "dot"), null);
 console.log("Mobile quota ring, reset caption and smart switch checks passed.");
 
-// Alma 单统一侧栏：更新红点 / 主题插件钩子 / 更多弹层常驻 DOM / 三根节点壳层结构。
+// Alma 单统一侧栏：更新红点 / 主题插件钩子 / 更多弹层常驻 DOM / 三根节点壳层结构 / 竖向按行主导航 / 平台筛选下拉。
 const { renderAlmaSidebar, renderAlmaStageCluster } = await loadModule("src/views/almaSidebar.ts");
 const { renderGroupsPanel } = await loadModule("src/views/groupsPanel.ts");
+const { ICON_CHAT_BUBBLE, ICON_SIDEBAR_TOGGLE } = await loadModule("src/constants/ui.ts");
 const sidebarState = { accounts: [], providers: [], groupChats: [], platform: "macos", settings: {} };
 const rail = (hasUpdate, extra = {}) => renderAlmaSidebar({
-  state: sidebarState, pinnedRailProviders: [], themeMode: "light", themeLabelText: "Light", themeIconSvg: "", hasUpdate, latestVersion: "1.2.3",
+  state: sidebarState, themeMode: "light", themeLabelText: "Light", themeIconSvg: "", hasUpdate, latestVersion: "1.2.3",
   ...extra,
 });
 assert.doesNotMatch(rail(false), /update-dot/);
@@ -187,9 +188,20 @@ assert.match(closedMenu, /<aside class="alma-sidebar middle-column wx-middle-col
 assert.match(closedMenu, /<div id="alma-sidebar-resizer" class="wx-col-resizer alma-sidebar-resizer"/);
 assert.doesNotMatch(closedMenu, /class="wx-rail"|id="wx-rail-resizer"|wx-sidebar-edge-dock/);
 assert.match(closedMenu, /id="alma-more-menu-btn"[^>]*aria-expanded="false"/);
-assert.doesNotMatch(closedMenu, /id="wx-rail-apps-picker-popover"|id="desktop-quick-backdrop"|alma-more-dot/, "closed popovers stay unmounted and the more button shows no dot");
+assert.doesNotMatch(closedMenu, /id="alma-platform-filter-menu"|id="desktop-quick-backdrop"|alma-more-dot/, "closed popovers stay unmounted and the more button shows no dot");
 assert.match(closedMenu, /<div id="alma-more-popover" class="alma-more-popover" role="menu" aria-label="[^"]*" hidden>/);
-const openMenu = rail(false, { moreMenuOpen: true, alertCount: 3, railAppsPickerOpen: true, sidebarWidth: 256, pinnedRailProviders: [] });
+// 主导航：竖向按行列表（<nav class="alma-sb-modes alma-sb-nav">），4 个分区全部带 15px 单色图标，工作台用对话气泡而非收起侧栏图标。
+assert.match(closedMenu, /<nav class="alma-sb-modes alma-sb-nav" role="tablist" aria-label="[^"]*">/);
+assert.match(closedMenu, /<button class="alma-sb-mode active" data-desktop-tab="chats" role="tab" aria-selected="true" title="[^"]*" type="button">\s*<span class="alma-sb-mode-ico">\s*<svg[\s\S]*?<\/svg>\s*<\/span>\s*<span class="alma-sb-mode-label">[^<]*<\/span>\s*<\/button>/);
+assert.equal(closedMenu.match(/<span class="alma-sb-mode-ico">\s*<svg/g)?.length, 4, "every mode row carries an inline icon");
+const chatsRow = closedMenu.match(/<button class="alma-sb-mode active" data-desktop-tab="chats"[\s\S]*?<\/button>/)?.[0] ?? "";
+assert.ok(chatsRow.includes(ICON_CHAT_BUBBLE), "工作台 row must use the chat bubble icon");
+assert.ok(!chatsRow.includes(ICON_SIDEBAR_TOGGLE), "工作台 row must not reuse the collapse-sidebar icon");
+// 仅 0 / 1 个筛选项时不渲染平台下拉。
+assert.doesNotMatch(closedMenu, /alma-platform-filter/);
+// 旧横向芯片条 / 收纳按钮 / 收纳浮层已彻底移除。
+assert.doesNotMatch(closedMenu, /alma-provider-strip|alma-sb-chip|wx-rail-apps-picker|wx-rail-apps-popover|wx-chat-filter-bar/);
+const openMenu = rail(false, { moreMenuOpen: true, alertCount: 3, sidebarWidth: 256 });
 assert.match(openMenu, /<div id="alma-more-popover" class="alma-more-popover" role="menu" aria-label="[^"]*">/);
 assert.match(openMenu, /id="open-dashboard-btn" class="alma-more-item" data-alert-count="3"/);
 assert.match(openMenu, /id="sync-all-btn" class="alma-more-item"/);
@@ -197,19 +209,51 @@ assert.match(openMenu, /id="sync-btn" class="alma-more-item"/);
 assert.match(openMenu, /id="skin-toggle-btn"[^>]*data-action="cycle-theme-plugin" data-theme-plugin-current="default"/);
 assert.match(openMenu, /id="theme-toggle-btn"[^>]*data-theme-mode="light"/);
 assert.equal(openMenu.match(/id="open-dashboard-btn"/g)?.length, 1, "dashboard entry exists exactly once");
-// B1：平台收纳浮层必须完全留在侧栏宽度内，不得再用内联 left 越界到右侧原生子 WebView 矩形。
-assert.match(openMenu, /<div id="wx-rail-apps-picker-popover" class="wx-rail-apps-popover alma-sb-picker-popover" role="dialog" aria-label="[^"]*">/);
-assert.doesNotMatch(openMenu, /id="wx-rail-apps-picker-popover"[^>]*style="left:/, "picker popover must not carry an out-of-bounds inline left offset");
-assert.doesNotMatch(openMenu, /style="left:\d+px"/, "sidebar markup must not compute pixel offsets from sidebarWidth");
 assert.deepEqual(openMenu.match(/data-desktop-tab="(chats|groups|pools|notes)"/g), ['data-desktop-tab="chats"', 'data-desktop-tab="groups"', 'data-desktop-tab="pools"', 'data-desktop-tab="notes"']);
 assert.match(openMenu, /id="desktop-search-input" class="wx-search-input"/);
-const collapsed = rail(false, { sidebarVisible: false, searchQuery: "<x>", filterPills: [{ id: "all", label: "All" }, { id: "muse", label: "Muse", hasUnread: true, hasAlert: false, iconHtml: "<img src=\"/logos/muse.png\">" }], activeFilterId: "muse" });
+const filterPills = [
+  { id: "all", label: "全部", hasUnread: false, hasAlert: false, count: 5 },
+  { id: "group", label: "群聊", hasUnread: true, hasAlert: false, count: 1 },
+  { id: "muse", label: "Muse", hasUnread: true, hasAlert: false, count: 3, iconHtml: "<img src=\"/logos/muse.png\">" },
+  { id: "hark", label: "Hark <x>", hasUnread: false, hasAlert: true, count: 1, iconHtml: "<img src=\"/logos/hark.png\">" },
+];
+const collapsed = rail(false, { sidebarVisible: false, searchQuery: "<x>", filterPills, activeFilterId: "muse" });
 assert.match(collapsed, /<aside class="alma-sidebar middle-column wx-middle-col is-collapsed" aria-label="/);
 assert.match(collapsed, /id="desktop-search-clear"/);
 assert.match(collapsed, /value="&lt;x&gt;"/);
-assert.match(collapsed, /data-chat-filter="muse" role="tab" aria-selected="true" title="Muse"/);
-assert.match(collapsed, /<span class="alma-sb-chip-ico"><img src="\/logos\/muse.png"><\/span>/);
+// 平台筛选下拉（默认收起）：触发器展示当前平台 14px 图标 + 名称 + 数量 + 下箭头，菜单用 hidden 属性显隐。
+assert.match(collapsed, /<div class="alma-platform-filter">\s*<button id="alma-platform-filter-btn" class="alma-platform-select-btn " type="button" aria-haspopup="listbox" aria-expanded="false"/);
+assert.match(collapsed, /<span class="alma-platform-ico"><img src="\/logos\/muse.png"><\/span>\s*<span class="alma-platform-select-label">Muse<\/span>\s*<span class="alma-platform-count">3<\/span>\s*<svg class="alma-platform-chevron"/);
+assert.match(collapsed, /<div id="alma-platform-filter-menu" class="alma-platform-menu" role="listbox" aria-label="[^"]*" hidden>/);
+assert.match(collapsed, /data-chat-filter="muse" role="option" aria-selected="true" title="Muse"/);
+assert.match(collapsed, /data-chat-filter="all" role="option" aria-selected="false" title="全部"/);
+const closedMenuHtml = collapsed.match(/<div id="alma-platform-filter-menu"[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? "";
+assert.ok(closedMenuHtml.includes("hidden"), "closed platform menu stays mounted with the hidden attribute");
+assert.doesNotMatch(closedMenuHtml, /role="tab"/, "platform options are listbox options, not the old tab chips");
+// 选中态：仅当前平台带 active + 勾选图标；未读 / 告警微点位于名称之后，不覆盖文字；数量为真实 count。
+assert.equal(collapsed.match(/class="alma-platform-opt active"/g)?.length, 1);
+const museOpt = collapsed.match(/<button class="alma-platform-opt active" data-chat-filter="muse"[\s\S]*?<\/button>/)?.[0] ?? "";
+assert.match(museOpt, /<span class="alma-platform-opt-label">Muse<\/span>/);
+assert.match(museOpt, /<span class="alma-platform-count">3<\/span><span class="alma-platform-check" aria-hidden="true"><svg/);
+const harkOpt = collapsed.match(/<button class="alma-platform-opt " data-chat-filter="hark"[\s\S]*?<\/button>/)?.[0] ?? "";
+assert.match(harkOpt, /<span class="alma-platform-opt-label">Hark &lt;x&gt;<\/span><i class="alma-platform-opt-dot alert" aria-hidden="true"><\/i>/);
+assert.match(harkOpt, /<span class="alma-platform-check" aria-hidden="true"><\/span>/, "inactive rows keep an empty check placeholder");
+const groupOpt = collapsed.match(/<button class="alma-platform-opt " data-chat-filter="group"[\s\S]*?<\/button>/)?.[0] ?? "";
+assert.match(groupOpt, /<i class="alma-platform-opt-dot unread" aria-hidden="true"><\/i>/);
+// 展开态：aria-expanded=true + 菜单不再 hidden；「全部平台」用 4 格图标且文案为“全部平台”。
+const openedFilter = rail(false, { filterPills, activeFilterId: "all", platformFilterMenuOpen: true });
+assert.match(openedFilter, /<button id="alma-platform-filter-btn" class="alma-platform-select-btn open" type="button" aria-haspopup="listbox" aria-expanded="true"/);
+assert.match(openedFilter, /<span class="alma-platform-ico"><svg width="14" height="14"[^>]*><rect x="3" y="3"[\s\S]*?<\/svg><\/span>\s*<span class="alma-platform-select-label">全部平台<\/span>\s*<span class="alma-platform-count">5<\/span>/);
+assert.match(openedFilter, /<div id="alma-platform-filter-menu" class="alma-platform-menu" role="listbox" aria-label="[^"]*">/);
+assert.doesNotMatch(openedFilter, /id="alma-platform-filter-menu"[^>]*hidden/);
+assert.equal(openedFilter.match(/data-chat-filter="/g)?.length, 4, "every pill renders exactly one listbox option");
+// 非工作台分区不渲染平台下拉。
+const poolsTab = rail(false, { desktopTab: "pools", filterPills, activeFilterId: "muse" });
+assert.doesNotMatch(poolsTab, /alma-platform-filter/);
+// 下拉菜单必须完全留在侧栏宽度内，不得用内联 left / 像素偏移越界到右侧原生子 WebView 矩形。
+assert.doesNotMatch(collapsed + openedFilter, /style="left:\d+px"/, "sidebar markup must not compute pixel offsets from sidebarWidth");
 assert.doesNotMatch(collapsed, /<x>/);
+assert.doesNotMatch(collapsed + openedFilter, /alma-provider-strip|alma-sb-chip|wx-rail-apps-picker|wx-rail-apps-popover/);
 const cluster = renderAlmaStageCluster(true);
 assert.match(cluster, /⌘K/);
 // 折叠态侧栏（is-collapsed 但仍在 DOM）保留了原 3 个 ID，顶栏图标簇必须使用独立 ID，否则重复 ID 会让 querySelector 漏绑。
@@ -251,7 +295,53 @@ for (const id of ["wx-sidebar-collapse-btn", "desktop-cmd-palette-btn", "desktop
     mainSource.includes('!target?.closest("#desktop-quick-plus-btn, #alma-stage-plus-btn")'),
     "outside-click close must cover the collapsed stage button"
   );
-  assert.ok(!/id="wx-rail-apps-picker-popover"[^>]*style=/.test(readFileSync(new URL("../src/views/almaSidebar.ts", import.meta.url), "utf8")));
+  // 平台筛选下拉：main.ts 必须用 almaPlatformFilterOpen 驱动开关、选项点击自动收起、外部点击 / Escape / 切换分区 / 折叠侧栏 / 打开弹窗统一关闭，且旧收纳死代码已清理。
+  assert.ok(mainSource.includes("let almaPlatformFilterOpen = false;"), "platform filter open state must exist");
+  assert.ok(mainSource.includes("platformFilterMenuOpen: almaPlatformFilterOpen,"), "sidebar must receive the open state");
+  assert.ok(mainSource.includes('document.querySelector("#alma-platform-filter-btn")?.addEventListener("click"'), "trigger button must toggle the menu");
+  assert.ok(mainSource.includes("const pills = buildAlmaPlatformFilterOptions(state);"), "desktop sidebar must use the full platform list, not the pinned subset");
+  // 「全部」count 口径：仅启用平台的账号 + 群聊 + API/CLI 成员，与 renderDesktopChatsTab 的展示规则一致且恒等于各分项之和。
+  assert.ok(
+    mainSource.includes("const enabledAccountCount = state.accounts.filter((a) => enabledIds.has(a.providerId)).length;"),
+    "「全部」count must only count accounts whose provider is enabled"
+  );
+  assert.ok(
+    mainSource.includes("count: enabledAccountCount + state.groupChats.length + exts.length,"),
+    "「全部」count must be enabled-provider accounts + groups + external agents"
+  );
+  assert.ok(!mainSource.includes("count: state.accounts.length + state.groupChats.length,"), "「全部」count must neither count disabled-provider accounts nor skip external agents");
+  assert.ok(mainSource.includes('!target?.closest("#alma-platform-filter-menu") &&'), "outside-click close must ignore clicks inside the menu");
+  assert.ok(mainSource.includes('!target?.closest("#alma-platform-filter-btn")'), "outside-click close must ignore the trigger button");
+  assert.ok(mainSource.includes("if (ev.key === \"Escape\" && modal.kind === \"none\" && almaPlatformFilterOpen) {"), "Escape must close the platform menu");
+  // 侧栏三弹层互斥：平台筛选下拉 / 底栏「更多」/ 顶栏「+ 新建」同一时刻只保留一个（三个触发器都 stopPropagation，外部点击关闭看不到彼此）。
+  const popoversHelper = mainSource.match(/function closeSidebarPopoversExcept\(keep: "platform-filter" \| "more" \| "quick-plus"\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(popoversHelper, "mutual-exclusion helper must exist");
+  assert.ok(popoversHelper.includes('if (keep !== "platform-filter") almaPlatformFilterOpen = false;'), "helper must close the platform filter for the other two popovers");
+  assert.ok(popoversHelper.includes('if (keep !== "more") almaMoreMenuOpen = false;'), "helper must close the more menu for the other two popovers");
+  assert.ok(popoversHelper.includes('if (keep !== "quick-plus") closeDesktopQuickMenuState();'), "helper must close (and un-elevate) the quick menu for the other two popovers");
+  const platformOpenFn = mainSource.match(/function setAlmaPlatformFilterOpen\(next: boolean\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.match(platformOpenFn, /if \(next\) closeSidebarPopoversExcept\("platform-filter"\);/, "opening the platform filter must close the other two popovers (closing must not touch them)");
+  const quickOpenFn = mainSource.match(/async function setDesktopQuickMenuOpen\(next: boolean\): Promise<void> \{[\s\S]*?\n\}/)?.[0] ?? "";
+  const quickCloseIdx = quickOpenFn.indexOf('closeSidebarPopoversExcept("quick-plus");');
+  const quickOpenIdx = quickOpenFn.indexOf("desktopQuickMenuOpen = true;");
+  assert.ok(quickCloseIdx >= 0 && quickOpenIdx >= 0, "opening the quick menu must close the other two popovers");
+  assert.ok(quickCloseIdx < quickOpenIdx, "quick menu must close the others before flagging itself open");
+  const moreBtnHandler = mainSource.match(/document\.querySelector\("#alma-more-menu-btn"\)\?\.addEventListener\("click", \(ev\) => \{[\s\S]*?\n  \}\);/)?.[0] ?? "";
+  const moreCloseIdx = moreBtnHandler.indexOf('closeSidebarPopoversExcept("more");');
+  const moreToggleIdx = moreBtnHandler.indexOf("almaMoreMenuOpen = !almaMoreMenuOpen;");
+  assert.ok(moreBtnHandler.includes('if (!almaMoreMenuOpen) closeSidebarPopoversExcept("more");'), "opening the more menu must close the other two popovers (toggling it closed must not)");
+  assert.ok(moreCloseIdx >= 0 && moreToggleIdx >= 0 && moreCloseIdx < moreToggleIdx, "more menu must close the others before toggling itself");
+  // 三者的外部点击关闭判定仍各自独立，不能被互斥改动误删。
+  assert.ok(mainSource.includes('!target?.closest("#alma-more-popover") &&'), "more menu outside-click guard must stay");
+  assert.ok(mainSource.includes('!target?.closest(".wx-plus-menu") &&'), "quick menu outside-click guard must stay");
+  for (const dead of ["railAppsPickerOpen", "setRailAppsPickerOpen", "#wx-rail-apps-picker-btn", "#wx-rail-pin-used-btn", "#wx-rail-pin-all-btn", "getPinnedRailProviders", "savePinnedRailProviders", "data-rail-pin-toggle", "data-rail-picker-jump"]) {
+    assert.ok(!mainSource.includes(dead), `main.ts must drop legacy rail picker code: ${dead}`);
+  }
+  assert.ok(mainSource.includes(".wx-chat-filter-bar"), "mobile filter bar scroll restore must stay intact");
+  const sidebarSource = readFileSync(new URL("../src/views/almaSidebar.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(sidebarSource, /alma-provider-strip|alma-sb-chip|wx-rail-apps-picker|wx-rail-apps-popover|id="wx-rail-pin/, "sidebar view must not render the legacy strip or picker");
+  assert.doesNotMatch(sidebarSource, /style="left:\d+px"/, "platform menu must not carry an inline pixel offset");
+  assert.ok(sidebarSource.includes("icon: ICON_CHAT_BUBBLE"), "工作台 mode must use the chat bubble icon");
 }
 const groups = renderGroupsPanel({ state: sidebarState, query: "", viewMode: "groups" });
 assert.match(groups, /data-desktop-quick-action="create-group"/);

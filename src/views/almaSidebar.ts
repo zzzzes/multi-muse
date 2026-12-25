@@ -1,5 +1,6 @@
 import { escapeHtml, t, tHtml } from "../i18n";
 import {
+  ICON_CHAT_BUBBLE,
   ICON_CONTACTS_RAIL,
   ICON_DASHBOARD,
   ICON_MORE_DOTS,
@@ -11,22 +12,15 @@ import {
   ICON_SKIN,
   ICON_SYNC,
   ICON_UPDATE,
-  PROVIDER_LOGOS,
-  customProviderBadgeColor,
   renderAppLogoSvg,
 } from "../constants/ui";
 import type {
   AccountRecord,
   ManagerSnapshot,
-  ProviderInfo,
   ThemeMode,
   ThemePluginPackage,
 } from "../types";
-import {
-  findAccountPageError,
-  groupHasNeedsAuth,
-  localizeProviderShortName,
-} from "../utils/accountHelpers";
+import { findAccountPageError, groupHasNeedsAuth } from "../utils/accountHelpers";
 import { getUnreadCount, totalUnreadCount, unreadKeyForGroup } from "../utils/unread";
 import {
   listBuiltinThemePlugins,
@@ -37,7 +31,7 @@ import {
 /**
  * Alma 单统一侧栏（桌面端）。
  *
- * 结构固定为 5 段：顶部标题带 / 分段模式切换 / 轻量检索与平台筛选 / 主滚动列表 / 极简底栏。
+ * 结构固定为 5 段：顶部标题带 / 按行竖向主导航 / 轻量检索 + 平台筛选下拉 / 主滚动列表 / 极简底栏。
  * 渲染结果为两个根节点：`<aside class="alma-sidebar wx-middle-col">` 与 `<div id="alma-sidebar-resizer">`，
  * 由 main.ts 与 `<main class="wx-stage">` 共同组成桌面壳层的 3 个子节点。
  * 所有原有交互 ID / data-* 钩子全部保留，仅视觉与结构精简。
@@ -55,6 +49,9 @@ export interface AlmaFilterPill {
   label: string;
   hasUnread: boolean;
   hasAlert: boolean;
+  /** 该筛选项下的真实条目数（账号数 / 群聊数），用于下拉触发器与选项的克制数字微标。 */
+  count?: number;
+  /** 可信的 14px 平台图标 HTML（由 main.ts 的 renderProviderLogo 等构造，不经过用户输入）。 */
   iconHtml?: string;
 }
 
@@ -68,8 +65,12 @@ export interface AlmaSidebarRenderParams {
   searchQuery?: string;
   filterPills?: readonly AlmaFilterPill[];
   activeFilterId?: string;
+  /** 「平台筛选」下拉菜单展开态（仅 desktopTab === "chats" 且 pills.length > 1 时渲染）。 */
+  platformFilterMenuOpen?: boolean;
   isMacCmd?: boolean;
+  /** @deprecated 旧「平台收纳」浮层已移除，字段仅为兼容外部调用保留，不再参与渲染。 */
   railAppsPickerOpen?: boolean;
+  /** @deprecated 旧「平台收纳」勾选列表已移除，字段仅为兼容外部调用保留，不再参与渲染。 */
   pinnedRailProviders?: string[];
   quickMenuHtml?: string;
   conflictsHtml?: string;
@@ -87,30 +88,42 @@ export interface AlmaSidebarRenderParams {
   themePluginName?: string;
 }
 
-const ICON_SB_COLLECTOR = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
 const ICON_PLUS_SB = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
 const ICON_REFRESH_SB = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 2v6h-6"/><path d="M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>`;
 
+/** 「全部平台」的 4 格极简图标（14px，单色），同时供 main.ts 构造 "all" 筛选项的 iconHtml。 */
+export const ICON_PLATFORM_ALL = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
+const ICON_PLATFORM_CHEVRON = `<svg class="alma-platform-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+const ICON_PLATFORM_CHECK = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+
 const MODE_TABS: ReadonlyArray<{ id: RailTabId; label: string; title: string; icon: string }> = [
-  { id: "chats", label: "工作台", title: "消息与对话", icon: ICON_SIDEBAR_TOGGLE },
+  { id: "chats", label: "工作台", title: "消息与对话", icon: ICON_CHAT_BUBBLE },
   { id: "groups", label: "群聊", title: "群聊（已创建的多 AI 协同群组）", icon: ICON_CONTACTS_RAIL },
   { id: "pools", label: "代理池", title: "代理池路由", icon: ICON_POOL_RAIL },
   { id: "notes", label: "笔记", title: "全局笔记本（跨端同步 Markdown 备忘与 AI 摘录）", icon: ICON_NOTEBOOK },
 ];
 
-function renderProviderThumb(prov: ProviderInfo, cls: string): string {
-  const logo = PROVIDER_LOGOS[prov.id];
-  if (logo) {
-    return `<img src="${escapeHtml(logo.src)}" alt="" class="${cls} is-${escapeHtml(prov.id)}" draggable="false" />`;
-  }
-  const ch = Array.from(localizeProviderShortName(prov).trim())[0]?.toUpperCase() || "A";
-  const bg = customProviderBadgeColor(prov.id);
-  return `<span class="wx-rail-app-fallback alma-sb-ico-fallback ${cls}" style="background:${bg}">${escapeHtml(ch)}</span>`;
-}
-
 function renderModeDot(badge: number, alert: boolean): string {
   if (badge <= 0) return "";
   return `<span class="alma-sb-mode-dot ${alert ? "alert" : "unread"}" data-count="${badge}" aria-label="${escapeHtml(String(badge))}">${badge > 9 ? "9+" : badge}</span>`;
+}
+
+function renderPlatformIcon(p: AlmaFilterPill): string {
+  return `<span class="alma-platform-ico">${p.id === "all" ? ICON_PLATFORM_ALL : p.iconHtml ?? ""}</span>`;
+}
+
+function renderPlatformCount(p: AlmaFilterPill): string {
+  return typeof p.count === "number" ? `<span class="alma-platform-count">${p.count}</span>` : "";
+}
+
+/** 下拉菜单中的单个平台选项：14px 图标 + 名称 + 未读/告警微点 + 数量 + 选中态轻量勾选。 */
+function renderPlatformOption(p: AlmaFilterPill, active: boolean): string {
+  const dotHtml = !active && p.hasUnread
+    ? `<i class="alma-platform-opt-dot unread" aria-hidden="true"></i>`
+    : !active && p.hasAlert
+      ? `<i class="alma-platform-opt-dot alert" aria-hidden="true"></i>`
+      : "";
+  return `<button class="alma-platform-opt ${active ? "active" : ""}" data-chat-filter="${escapeHtml(p.id)}" role="option" aria-selected="${active}" title="${escapeHtml(p.label)}" type="button">${renderPlatformIcon(p)}<span class="alma-platform-opt-label">${p.id === "all" ? tHtml("全部平台") : escapeHtml(p.label)}</span>${dotHtml}${renderPlatformCount(p)}<span class="alma-platform-check" aria-hidden="true">${active ? ICON_PLATFORM_CHECK : ""}</span></button>`;
 }
 
 export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
@@ -119,8 +132,7 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
   const sidebarVisible = params.sidebarVisible ?? true;
   const isMac = params.platform === "macos";
   const isMacCmd = params.isMacCmd ?? false;
-  const railAppsPickerOpen = params.railAppsPickerOpen ?? false;
-  const pinnedSet = new Set(params.pinnedRailProviders ?? []);
+  const platformFilterMenuOpen = params.platformFilterMenuOpen ?? false;
   const moreMenuOpen = params.moreMenuOpen ?? false;
   const alertCount = params.alertCount ?? 0;
   const searchQuery = params.searchQuery ?? "";
@@ -134,8 +146,9 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
   const activeThemeName =
     params.themePluginName ?? t(activeTheme.nameZh || activeTheme.name);
 
-  const enabledProvidersList = state.providers.filter((p) => p.enabled);
-  const enabledProviders = new Set(enabledProvidersList.map((p) => p.id));
+  const enabledProviders = new Set(
+    state.providers.filter((p) => p.enabled).map((p) => p.id)
+  );
   const anyGroupNeedsAuth = state.groupChats.some(groupHasNeedsAuth);
   const needsAuthCount = state.accounts.filter((a: AccountRecord) =>
     enabledProviders.has(a.providerId) &&
@@ -160,65 +173,26 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
     `;
   };
 
+  // 平台筛选下拉：仅在工作台分区且存在多个筛选项时渲染，取代旧横向芯片条与「平台收纳」二级浮层。
   const pills = params.filterPills ?? [];
   const activeFilterId = params.activeFilterId ?? "all";
-  const filterStripHtml =
-    desktopTab === "chats" && pills.length > 1
+  const activePill = pills.find((p) => p.id === activeFilterId) ?? pills[0];
+  const platformFilterHtml =
+    desktopTab === "chats" && pills.length > 1 && activePill
       ? `
-        <div class="wx-chat-filter-bar alma-provider-strip" role="tablist" aria-label="${tHtml("平台筛选")}">
-          ${pills
-            .map((p) => {
-              const active = p.id === activeFilterId;
-              const dotHtml = !active && p.hasUnread
-                ? `<i class="wx-filter-dot unread alma-sb-chip-dot" aria-hidden="true"></i>`
-                : !active && p.hasAlert
-                  ? `<i class="wx-filter-dot alert alma-sb-chip-dot" aria-hidden="true"></i>`
-                  : "";
-              return `<button class="wx-chat-filter-pill alma-sb-chip ${active ? "active" : ""}" data-chat-filter="${escapeHtml(p.id)}" role="tab" aria-selected="${active}" title="${escapeHtml(p.label)}" type="button">${p.iconHtml ? `<span class="alma-sb-chip-ico">${p.iconHtml}</span>` : ""}<span class="alma-sb-chip-label">${escapeHtml(p.label)}</span>${dotHtml}</button>`;
-            })
-            .join("")}
-          <button id="wx-rail-apps-picker-btn" class="alma-sb-chip alma-sb-picker-btn ${railAppsPickerOpen ? "active" : ""}" type="button" title="${tHtml("平台收纳：勾选显示在左侧的平台图标")}" aria-label="${tHtml("平台收纳")}">
-            <span class="alma-sb-chip-ico">${ICON_SB_COLLECTOR}</span>
+        <div class="alma-platform-filter">
+          <button id="alma-platform-filter-btn" class="alma-platform-select-btn ${platformFilterMenuOpen ? "open" : ""}" type="button" aria-haspopup="listbox" aria-expanded="${platformFilterMenuOpen}" aria-label="${tHtml("按平台筛选")}" title="${tHtml("按平台筛选")}">
+            ${renderPlatformIcon(activePill)}
+            <span class="alma-platform-select-label">${activePill.id === "all" ? tHtml("全部平台") : escapeHtml(activePill.label)}</span>
+            ${renderPlatformCount(activePill)}
+            ${ICON_PLATFORM_CHEVRON}
           </button>
+          <div id="alma-platform-filter-menu" class="alma-platform-menu" role="listbox" aria-label="${tHtml("平台筛选")}"${platformFilterMenuOpen ? "" : " hidden"}>
+            ${pills.map((p) => renderPlatformOption(p, p.id === activeFilterId)).join("")}
+          </div>
         </div>
       `
       : "";
-
-  // 浮层必须完全落在侧栏宽度内，永不跨进右侧原生子 WebView 矩形（定位由 alma-desktop.css 控制）。
-  const pickerPopoverHtml = railAppsPickerOpen
-    ? `
-      <div id="wx-rail-apps-picker-popover" class="wx-rail-apps-popover alma-sb-picker-popover" role="dialog" aria-label="${tHtml("平台收纳")}">
-        <div class="wx-rail-apps-pop-head">
-          <span>${tHtml("平台图标收纳")}</span>
-          <div class="wx-rail-apps-pop-quick">
-            <button id="wx-rail-pin-used-btn" class="wx-rail-apps-qbtn" type="button">${tHtml("仅已加号")}</button>
-            <button id="wx-rail-pin-all-btn" class="wx-rail-apps-qbtn" type="button">${tHtml("全选")}</button>
-          </div>
-        </div>
-        <div class="wx-rail-apps-pop-list">
-          ${enabledProvidersList
-            .map((prov) => {
-              const cnt = state.accounts.filter((a) => a.providerId === prov.id).length;
-              const checked = pinnedSet.has(prov.id);
-              const shortLabel = localizeProviderShortName(prov);
-              return `
-                <div class="wx-rail-apps-pop-row">
-                  <label class="wx-rail-apps-pop-check" title="${tHtml("勾选后显示在筛选条")}">
-                    <input type="checkbox" data-rail-pin-toggle="${escapeHtml(prov.id)}" ${checked ? "checked" : ""} />
-                  </label>
-                  <button class="wx-rail-apps-pop-jump" data-rail-picker-jump="${escapeHtml(prov.id)}" type="button" title="${tHtml("点击直接打开 {0}", shortLabel)}">
-                    <span class="wx-rail-apps-pop-ico">${renderProviderThumb(prov, "wx-rail-apps-pop-img")}</span>
-                    <span class="wx-rail-apps-pop-name">${escapeHtml(shortLabel)}</span>
-                    <span class="wx-rail-apps-pop-cnt">${cnt}</span>
-                  </button>
-                </div>
-              `;
-            })
-            .join("")}
-        </div>
-      </div>
-    `
-    : "";
 
   const moreDot = hasUpdate || syncInd?.dotClass === "online" || Boolean(state.globalShortcutError);
   const syncTitle = syncInd ? syncInd.tooltip : t("跨设备多端加密同步");
@@ -238,12 +212,12 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
           <button id="desktop-quick-plus-btn" class="alma-icon-btn alma-sb-plus-btn" type="button" title="${tHtml("快速新建 / 管理")}" aria-haspopup="menu" data-alma-action="toggle-quick-plus">${ICON_PLUS_SB}</button>
         </div>
       </div>
-      <div class="alma-sb-modes" role="tablist" aria-label="${tHtml("工作台分区")}">
+      <nav class="alma-sb-modes alma-sb-nav" role="tablist" aria-label="${tHtml("工作台分区")}">
         ${modeBtn(MODE_TABS[0], workspaceBadge, workspaceAlert)}
         ${modeBtn(MODE_TABS[1], groupUnreadCount, false)}
         ${modeBtn(MODE_TABS[2], 0, false)}
         ${modeBtn(MODE_TABS[3], 0, false)}
-      </div>
+      </nav>
       <div class="alma-sb-search">
         <div class="wx-search-box alma-sb-search-box">
           <span class="wx-search-icon">${ICON_SEARCH}</span>
@@ -251,10 +225,9 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
           ${searchQuery ? `<button id="desktop-search-clear" class="wx-search-clear" title="${tHtml("清除搜索")}" type="button">×</button>` : ""}
         </div>
       </div>
-      ${filterStripHtml}
+      ${platformFilterHtml}
       ${params.quickMenuHtml ?? ""}
       ${params.conflictsHtml ?? ""}
-      ${pickerPopoverHtml}
       <div class="wx-list-scroll account-list alma-sb-scroll">
         ${params.bodyHtml ?? ""}
       </div>

@@ -60,7 +60,7 @@ import {
   ICON_WIN_MIN,
   renderAppLogoSvg,
 } from "./constants/ui";
-import { renderAlmaSidebar, renderAlmaStageCluster, type AlmaFilterPill } from "./views/almaSidebar";
+import { renderAlmaSidebar, renderAlmaStageCluster, ICON_PLATFORM_ALL, type AlmaFilterPill } from "./views/almaSidebar";
 import { renderGroupsPanel } from "./views/groupsPanel";
 import { renderPoolsPanel, routeStatusText } from "./views/poolsPanel";
 import { buildDirectHandoverContext } from "./utils/handover";
@@ -1782,9 +1782,9 @@ function animateDesktopSidebarToggle(targetVisible: boolean, onDone?: () => void
   const prevVisible = desktopSidebarLayout.sidebarVisible;
   desktopSidebarLayout.sidebarVisible = targetVisible;
   saveDesktopSidebarLayout();
-  // 侧栏展开后菜单回到侧栏内渲染，折叠时菜单位置与平台收纳浮层都会失效，两者统一复位。
+  // 侧栏展开后菜单回到侧栏内渲染，折叠时菜单位置与平台筛选下拉都会失效，两者统一复位。
   closeDesktopQuickMenuState();
-  if (!targetVisible) railAppsPickerOpen = false;
+  if (!targetVisible) almaPlatformFilterOpen = false;
 
   const shell = document.querySelector<HTMLElement>(".desktop-shell.wx-desktop");
   if (!shell || prevVisible === targetVisible) {
@@ -1934,8 +1934,8 @@ let desktopQuickMenuOpen = false;
 let desktopDrawerOpen = false;
 let groupTargetPopoverOpen = false;
 const desktopPinnedIds = new Set<string>(loadStringSetStorage(DESKTOP_PINNED_IDS_KEY));
-const PINNED_RAIL_PROVIDERS_KEY = "agentme.pinnedRailProviders.v1";
-let railAppsPickerOpen = false;
+// Alma 侧栏「平台筛选」下拉（listbox）：仅 desktopTab === "chats" 且存在多个筛选项时渲染。
+let almaPlatformFilterOpen = false;
 // Alma 侧栏底栏「更多」弹层：始终在 DOM 中，仅用 hidden 属性显隐。
 let almaMoreMenuOpen = false;
 // 侧栏拖拽缩放进行中：期间保持拖拽条可见，避免指针捕获丢失。
@@ -1959,6 +1959,8 @@ async function setDesktopQuickMenuOpen(next: boolean): Promise<void> {
     rerenderPreservingScroll();
     return;
   }
+  // 三弹层互斥：打开「+ 新建」时收起平台筛选下拉与底栏「更多」弹层。
+  closeSidebarPopoversExcept("quick-plus");
   desktopQuickMenuOpen = true;
   const needRaise = !desktopSidebarLayout.sidebarVisible && modal.kind === "none";
   if (needRaise && !desktopQuickMenuModalElevated) {
@@ -1973,42 +1975,23 @@ async function setDesktopQuickMenuOpen(next: boolean): Promise<void> {
 let exportingAccountChatKey: string | null = null;
 const autoFailoverHandledKeys = new Set<string>();
 
-function loadStoredPinnedRailProviders(): string[] | null {
-  try {
-    const raw = localStorage.getItem(PINNED_RAIL_PROVIDERS_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.map((x) => String(x)).filter(Boolean);
-    }
-  } catch {
-  }
-  return null;
+/**
+ * 侧栏三弹层互斥：平台筛选下拉 / 底栏「更多」/ 顶栏「+ 新建」同一时刻只保留一个。
+ * 三个触发器都会 stopPropagation()，document 级的外部点击关闭逻辑看不到彼此，
+ * 因此在各自的打开处统一收起其余两个。仅改状态、不重渲染，由调用方统一 rerenderPreservingScroll()。
+ */
+function closeSidebarPopoversExcept(keep: "platform-filter" | "more" | "quick-plus"): void {
+  if (keep !== "platform-filter") almaPlatformFilterOpen = false;
+  if (keep !== "more") almaMoreMenuOpen = false;
+  if (keep !== "quick-plus") closeDesktopQuickMenuState();
 }
 
-function getPinnedRailProviders(state: ManagerSnapshot): string[] {
-  const enabledIds = new Set(state.providers.filter((p) => p.enabled).map((p) => p.id));
-  const stored = loadStoredPinnedRailProviders();
-  if (stored !== null) {
-    return stored.filter((id) => enabledIds.has(id));
-  }
-  const withAccounts = ["muse", "hark", "momo", "cue", "xiaodou", "dot"].filter(
-    (pid) => enabledIds.has(pid) && state.accounts.some((a) => a.providerId === pid)
-  );
-  if (withAccounts.length > 0) return withAccounts;
-  return enabledIds.has("muse") ? ["muse"] : Array.from(enabledIds).slice(0, 1);
-}
-
-function savePinnedRailProviders(ids: string[]): void {
-  try {
-    localStorage.setItem(PINNED_RAIL_PROVIDERS_KEY, JSON.stringify(Array.from(new Set(ids))));
-  } catch {
-  }
-}
-
-// 平台收纳浮层已完全收进侧栏宽度内（不跨进原生子 WebView），无需抬升 manager 视图。
-async function setRailAppsPickerOpen(next: boolean): Promise<void> {
-  railAppsPickerOpen = next;
+// 平台筛选下拉完全收在侧栏宽度内（不跨进原生子 WebView），无需抬升 manager 视图。
+function setAlmaPlatformFilterOpen(next: boolean): void {
+  if (almaPlatformFilterOpen === next) return;
+  // 三弹层互斥：打开平台筛选下拉时收起底栏「更多」与「+ 新建」菜单（含复位 manager 抬升）。
+  if (next) closeSidebarPopoversExcept("platform-filter");
+  almaPlatformFilterOpen = next;
   rerenderPreservingScroll();
 }
 let poolsImportMode: "sub" | "clash" = "sub";
@@ -2565,12 +2548,13 @@ function getCloudSyncIndicator(state: ManagerSnapshot): {
   return null;
 }
 
-/** 平台筛选芯片的 14px 微图标（自定义站点无内置 logo 时退回首字母角标）。 */
-function renderAlmaFilterPillIcon(state: ManagerSnapshot, id: string): string {
+/** 平台筛选下拉的 14px 微图标（自定义站点无内置 logo 时退回首字母角标）。 */
+function renderAlmaPlatformFilterIcon(state: ManagerSnapshot, id: string): string {
+  if (id === "all") return ICON_PLATFORM_ALL;
   if (id === "group") return ICON_GROUP;
   if (id === "external") return ICON_CONTACTS;
   const prov = state.providers.find((p) => p.id === id);
-  return prov ? renderProviderLogo(prov, "alma-sb-chip-ico") : "";
+  return prov ? renderProviderLogo(prov, "alma-platform-ico-img") : "";
 }
 
 function renderDesktopSidebarBody(state: ManagerSnapshot): string {
@@ -2590,10 +2574,7 @@ function renderDesktopSidebar(state: ManagerSnapshot): string {
         : desktopTab === "notes"
           ? t("搜索笔记标题、正文或标签...")
           : t("搜索代理池、账号或节点...");
-  const pills = buildChatPlatformFilterPills(state).map<AlmaFilterPill>((p) => ({
-    ...p,
-    iconHtml: renderAlmaFilterPillIcon(state, p.id),
-  }));
+  const pills = buildAlmaPlatformFilterOptions(state);
   return renderAlmaSidebar({
     state,
     platform: state.platform,
@@ -2604,9 +2585,8 @@ function renderDesktopSidebar(state: ManagerSnapshot): string {
     searchQuery: desktopSearchQuery,
     filterPills: pills,
     activeFilterId: resolveEffectiveChatFilter(pills),
+    platformFilterMenuOpen: almaPlatformFilterOpen,
     isMacCmd,
-    railAppsPickerOpen,
-    pinnedRailProviders: getPinnedRailProviders(state),
     // 折叠侧栏 width:0 + overflow:hidden 会裁掉弹层，此时菜单改由舞台渲染（见 renderDesktopStageArea）。
     quickMenuHtml: desktopSidebarLayout.sidebarVisible ? renderDesktopQuickMenu(state) : "",
     conflictsHtml: renderConflictsHtml(state),
@@ -2717,6 +2697,77 @@ function buildChatPlatformFilterPills(state: ManagerSnapshot): ChatFilterPill[] 
 
 function resolveEffectiveChatFilter(pills: ChatFilterPill[]): string {
   return pills.some((p) => p.id === chatPlatformFilter) ? chatPlatformFilter : "all";
+}
+
+/**
+ * Alma 桌面侧栏「平台筛选」下拉的数据源。与 buildChatPlatformFilterPills 保持同一 ID 集合
+ * （保证 renderDesktopChatsTab 的 resolveEffectiveChatFilter 与下拉选中态一致），
+ * 但不再受「平台收纳」勾选列表限制：all → 群聊 → 全部启用平台（有账号的在前，其后为尚未加号的内置平台）→ API/CLI，
+ * 每项带真实数量、未读 / 告警标记与 14px 图标。
+ */
+function buildAlmaPlatformFilterOptions(state: ManagerSnapshot): AlmaFilterPill[] {
+  const byProvider = new Map<string, AccountRecord[]>();
+  for (const acc of state.accounts) {
+    const arr = byProvider.get(acc.providerId);
+    if (arr) arr.push(acc);
+    else byProvider.set(acc.providerId, [acc]);
+  }
+  const enabledProviders = state.providers.filter((p) => p.enabled);
+  const enabledIds = new Set(enabledProviders.map((p) => p.id));
+  const exts = state.externalAgents ?? [];
+  // 「全部」数量与列表实际展示条目一致，且恒等于各分项之和：仅统计启用平台的账号 + 群聊 + API/CLI 成员
+  //（renderDesktopChatsTab 会跳过已禁用 / 未知 provider 的账号）。
+  const enabledAccountCount = state.accounts.filter((a) => enabledIds.has(a.providerId)).length;
+  const pills: AlmaFilterPill[] = [{
+    id: "all",
+    label: t("全部"),
+    hasUnread: false,
+    hasAlert: false,
+    count: enabledAccountCount + state.groupChats.length + exts.length,
+    iconHtml: renderAlmaPlatformFilterIcon(state, "all"),
+  }];
+  if (state.groupChats.length > 0) {
+    pills.push({
+      id: "group",
+      label: t("群聊"),
+      hasUnread: state.groupChats.some((g) => getUnreadCount(unreadKeyForGroup(g.id)) > 0),
+      hasAlert: state.groupChats.some((g) => groupHasNeedsAuth(g)),
+      count: state.groupChats.length,
+      iconHtml: renderAlmaPlatformFilterIcon(state, "group"),
+    });
+  }
+  const withAccounts = enabledProviders.filter((p) => (byProvider.get(p.id)?.length ?? 0) > 0);
+  // 尚未加号的内置平台仍列出（便于直接前往加号）；自定义站点无账号时没有可筛内容，跳过。
+  const emptyBuiltin = enabledProviders.filter(
+    (p) => !p.isCustom && !(byProvider.get(p.id)?.length)
+  );
+  for (const prov of [...withAccounts, ...emptyBuiltin]) {
+    const accs = byProvider.get(prov.id) ?? [];
+    pills.push({
+      id: prov.id,
+      label: localizeProviderShortName(prov),
+      hasUnread: accs.some((a) => getUnreadCount(unreadKeyForAccount(a.providerId, a.uuid)) > 0),
+      hasAlert: accs.some((a) => {
+        const presence = resolveAccountPresence(state, a);
+        return presence.state === "offline" || presence.state === "limited";
+      }),
+      count: accs.length,
+      iconHtml: renderAlmaPlatformFilterIcon(state, prov.id),
+    });
+  }
+  if (exts.length > 0) {
+    pills.push({
+      id: "external",
+      label: "API/CLI",
+      hasUnread: exts.some((e) =>
+        getUnreadCount(unreadKeyForAccount(e.kind === "openai_api" ? "api" : "cli", e.id)) > 0
+      ),
+      hasAlert: false,
+      count: exts.length,
+      iconHtml: renderAlmaPlatformFilterIcon(state, "external"),
+    });
+  }
+  return pills;
 }
 
 function matchesChatFilterForHit(hit: GlobalSearchHit, filter: string): boolean {
@@ -4637,6 +4688,7 @@ async function setModal(
     // 打开其他弹窗前先收起「+ 新建」菜单并转让 manager 抬升权（setModal 自身会发 set_modal_active(true)）。
     desktopQuickMenuOpen = false;
     desktopQuickMenuModalElevated = false;
+    almaPlatformFilterOpen = false;
   }
   if (prevKind === "cue-auth" && next.kind !== "cue-auth") {
     cueStageBusy = false;
@@ -9546,8 +9598,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (modal.kind !== "none" || state.conflicts.length > 0) return;
       const pid = btn.dataset.railProvider as ProviderId | undefined;
       if (!pid) return;
-      if (railAppsPickerOpen) {
-        void setRailAppsPickerOpen(false);
+      if (almaPlatformFilterOpen) {
+        setAlmaPlatformFilterOpen(false);
       }
       desktopTab = "chats";
       closeDesktopQuickMenuState();
@@ -9574,57 +9626,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
-  document.querySelector("#wx-rail-apps-picker-btn")?.addEventListener("click", (ev) => {
+  // Alma 侧栏「平台筛选」下拉：触发器切换显隐；选项点击走 [data-chat-filter] 委托并自动收起。
+  document.querySelector("#alma-platform-filter-btn")?.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    void setRailAppsPickerOpen(!railAppsPickerOpen);
-  });
-
-  document.querySelectorAll<HTMLInputElement>("[data-rail-pin-toggle]").forEach((chk) => {
-    chk.addEventListener("change", () => {
-      const pid = chk.dataset.railPinToggle;
-      if (!pid) return;
-      const cur = new Set(getPinnedRailProviders(state));
-      if (chk.checked) {
-        cur.add(pid);
-      } else {
-        cur.delete(pid);
-      }
-      savePinnedRailProviders(Array.from(cur));
-      rerenderPreservingScroll();
-    });
-  });
-
-  document.querySelectorAll<HTMLElement>("[data-rail-picker-jump]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const pid = btn.dataset.railPickerJump as ProviderId | undefined;
-      await setRailAppsPickerOpen(false);
-      if (!pid || modal.kind !== "none" || state.conflicts.length > 0) return;
-      desktopTab = "chats";
-      closeDesktopQuickMenuState();
-      setChatPlatformFilter(pid);
-      const pAccounts = state.accounts.filter((a) => a.providerId === pid);
-      if (pAccounts.length > 0) {
-        const preferred = pAccounts.find((a) => a.authState === "authenticated") ?? pAccounts[0];
-        await openAccountSession(pid, preferred.uuid);
-        return;
-      }
-      rerenderPreservingScroll();
-      await callCommand("select_provider", { providerId: pid });
-    });
-  });
-
-  document.querySelector("#wx-rail-pin-used-btn")?.addEventListener("click", () => {
-    const usedIds = state.providers
-      .filter((p) => p.enabled && state.accounts.some((a) => a.providerId === p.id))
-      .map((p) => p.id);
-    savePinnedRailProviders(usedIds);
-    rerenderPreservingScroll();
-  });
-
-  document.querySelector("#wx-rail-pin-all-btn")?.addEventListener("click", () => {
-    const allIds = state.providers.filter((p) => p.enabled).map((p) => p.id);
-    savePinnedRailProviders(allIds);
-    rerenderPreservingScroll();
+    setAlmaPlatformFilterOpen(!almaPlatformFilterOpen);
   });
 
   document.querySelectorAll<HTMLElement>("[data-pools-import-mode]").forEach((btn) => {
@@ -10088,6 +10093,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   // Alma 侧栏底栏「更多」弹层：按钮切换显隐，菜单项点击后自动收起（各项自身已按 ID 绑定）。
   document.querySelector("#alma-more-menu-btn")?.addEventListener("click", (ev) => {
     ev.stopPropagation();
+    // 三弹层互斥：打开「更多」时收起平台筛选下拉与「+ 新建」菜单（含复位 manager 抬升）。
+    if (!almaMoreMenuOpen) closeSidebarPopoversExcept("more");
     almaMoreMenuOpen = !almaMoreMenuOpen;
     rerenderPreservingScroll();
   });
@@ -10259,7 +10266,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         // 否则折叠态合法打开的「+ 新建」菜单会在同一帧被自己关掉并误发 set_modal_active(false)）。
         if (wasVisible && !desktopSidebarLayout.sidebarVisible) {
           closeDesktopQuickMenuState();
-          railAppsPickerOpen = false;
+          almaPlatformFilterOpen = false;
         }
         applyDesktopSidebarDom(false);
         syncDesktopLeftPaneWidthToBackend(false);
@@ -18724,6 +18731,7 @@ async function bootstrap(): Promise<void> {
         closeBuiltinBrowserWorkspace(false);
       }
       closeDesktopQuickMenuState();
+      almaPlatformFilterOpen = false;
       let layoutChanged = false;
       if (!desktopSidebarLayout.sidebarVisible) {
         desktopSidebarLayout.sidebarVisible = true;
@@ -18758,7 +18766,14 @@ async function bootstrap(): Promise<void> {
     const chatFilterBtn = target.closest<HTMLElement>("[data-chat-filter]");
     if (chatFilterBtn) {
       const next = chatFilterBtn.dataset.chatFilter;
-      if (!next || chatPlatformFilter === next) return;
+      if (!next) return;
+      // 平台筛选下拉内的选项：无论筛选值是否变化都先收起下拉，再决定是否重渲染。
+      const wasPlatformMenuOpen = almaPlatformFilterOpen;
+      almaPlatformFilterOpen = false;
+      if (chatPlatformFilter === next) {
+        if (wasPlatformMenuOpen) rerenderPreservingScroll();
+        return;
+      }
       saveScrollPosition();
       const bar = chatFilterBtn.closest<HTMLElement>(".wx-chat-filter-bar");
       if (bar) lastChatFilterBarScrollLeft = bar.scrollLeft;
@@ -19511,11 +19526,11 @@ async function bootstrap(): Promise<void> {
       closeRoutePicker();
     }
     if (
-      railAppsPickerOpen &&
-      !target?.closest("#wx-rail-apps-picker-popover") &&
-      !target?.closest("#wx-rail-apps-picker-btn")
+      almaPlatformFilterOpen &&
+      !target?.closest("#alma-platform-filter-menu") &&
+      !target?.closest("#alma-platform-filter-btn")
     ) {
-      void setRailAppsPickerOpen(false);
+      setAlmaPlatformFilterOpen(false);
     }
     if (
       almaMoreMenuOpen &&
@@ -19627,6 +19642,11 @@ async function bootstrap(): Promise<void> {
     if (ev.key === "Escape" && modal.kind === "none" && desktopQuickMenuOpen) {
       ev.preventDefault();
       void setDesktopQuickMenuOpen(false);
+      return;
+    }
+    if (ev.key === "Escape" && modal.kind === "none" && almaPlatformFilterOpen) {
+      ev.preventDefault();
+      setAlmaPlatformFilterOpen(false);
       return;
     }
     if (ev.key === "Escape" && modal.kind === "none" && almaMoreMenuOpen) {

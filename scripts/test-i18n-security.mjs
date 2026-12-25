@@ -49,7 +49,7 @@ test("file paths and update titles are escaped once inside real view templates",
     assert.ok(html.includes(`<br/>${tHtml("已保存：")}<code>${escaped}</code>`));
     assert.equal(html.split(escaped).length - 1, 2);
     const rail = renderAlmaSidebar({
-      state, pinnedRailProviders: [], themeMode: "light", themeLabelText: untrusted,
+      state, themeMode: "light", themeLabelText: untrusted,
       themeIconSvg: "", hasUpdate: true, latestVersion: untrusted, themePluginName: untrusted,
       moreMenuOpen: true, syncInd: { dotClass: "online", tooltip: untrusted },
       bodyHtml: `<div class="wx-chat-name">${escapeHtml(untrusted)}</div>`,
@@ -60,6 +60,51 @@ test("file paths and update titles are escaped once inside real view templates",
     for (const view of [html, rail]) {
       assert.ok(!view.includes(untrusted));
       assert.ok(!view.includes(escapeHtml(escaped)));
+    }
+  }
+});
+
+test("platform filter dropdown escapes pill ids and labels in both the trigger and the listbox options", () => {
+  const state = { accounts: [], groupChats: [], providers: [] };
+  const pills = [
+    { id: "all", label: untrusted, hasUnread: false, hasAlert: false, count: 2 },
+    { id: untrusted, label: untrusted, hasUnread: true, hasAlert: true, count: 1, iconHtml: `<img src="/logos/x.png">` },
+  ];
+  for (const lang of ["zh-CN", "en"]) {
+    setLanguage(lang);
+    for (const platformFilterMenuOpen of [false, true]) {
+      const closed = renderAlmaSidebar({
+        state, themeMode: "light", themeLabelText: "x", themeIconSvg: "", hasUpdate: false,
+        filterPills: pills, activeFilterId: "all", platformFilterMenuOpen,
+      });
+      const active = renderAlmaSidebar({
+        state, themeMode: "light", themeLabelText: "x", themeIconSvg: "", hasUpdate: false,
+        filterPills: pills, activeFilterId: untrusted, platformFilterMenuOpen,
+      });
+      for (const rail of [closed, active]) {
+        assert.ok(!rail.includes(untrusted), "raw pill id / label must never reach the markup");
+        assert.ok(!rail.includes(escapeHtml(escaped)), "pill text must be escaped exactly once");
+        assert.ok(rail.includes(`data-chat-filter="${escaped}"`));
+        assert.ok(rail.includes(`title="${escaped}"`));
+        assert.ok(rail.includes(`<span class="alma-platform-opt-label">${escaped}</span>`));
+      }
+      // "all" 的可见文案固定为本地化的「全部平台」（label 仅作转义后的 title 提示）：恶意 pill 贡献 data-chat-filter / title / label 三处。
+      assert.ok(closed.includes(`<span class="alma-platform-select-label">${tHtml("全部平台")}</span>`));
+      assert.ok(closed.includes(`<span class="alma-platform-opt-label">${tHtml("全部平台")}</span>`));
+      assert.equal(closed.split(escaped).length - 1, 4);
+      // 选中恶意 id 的平台时，触发器额外渲染一次转义后的名称，且 hidden 属性随开关切换。
+      assert.ok(active.includes(`<span class="alma-platform-select-label">${escaped}</span>`));
+      assert.equal(active.split(escaped).length - 1, 5);
+      // hidden 属性与 aria-expanded 随开关切换。
+      for (const rail of [closed, active]) {
+        if (platformFilterMenuOpen) {
+          assert.match(rail, /class="alma-platform-select-btn open" type="button" aria-haspopup="listbox" aria-expanded="true"/);
+          assert.doesNotMatch(rail, /id="alma-platform-filter-menu"[^>]*hidden/);
+        } else {
+          assert.match(rail, /class="alma-platform-select-btn " type="button" aria-haspopup="listbox" aria-expanded="false"/);
+          assert.match(rail, /id="alma-platform-filter-menu"[^>]* hidden>/);
+        }
+      }
     }
   }
 });
