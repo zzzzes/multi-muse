@@ -6,29 +6,20 @@
 
 <p align="center"><a href="README.md">简体中文</a> | <strong>English</strong></p>
 
-<p align="center">A cross-platform workbench for isolated multi-account AI, a millennium Y2K multi-theme desktop experience, and security-first multi-agent collaboration.<br>
-Built with Tauri 2 · native TypeScript / Vite · v1.0.0 · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+<p align="center">A cross-platform workbench for isolated multi-account AI, a pluggable theme system, and security-first multi-agent collaboration.<br>
+Built with Tauri 2 · native TypeScript / Vite · v1.1.0 · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## Why multi-muse
 
-A multi-account AI workbench should not settle for a flat blue-and-white template, nor should it trade away account isolation, agent orchestration, or security boundaries. `multi-muse` gathers isolated multi-platform accounts, a millennium Y2K desktop aesthetic, multi-agent collaboration, and end-to-end encrypted sync into one window, with secure defaults wired into every critical path.
+A multi-account AI workbench should not settle for a generic flat template, nor should it trade away account isolation, agent orchestration, or security boundaries. `multi-muse` gathers isolated multi-platform accounts, a clean and restrained pluggable theme system, multi-agent collaboration, and end-to-end encrypted sync into one window, with secure defaults wired into every critical path.
 
-### Original Y2K Millennium Multi-Theme Desktop
+### Pluggable Theme System
 
-- Combines `data-theme` (light / dark) with `data-skin` (4 original skins) into **8 high-contrast palettes**: **Sky 2008**, **Classic 2006**, **Neon Space**, and **Pixel Garden**.
-- Glossy 3D title bars, window frames and layered paper surfaces, beveled 3D buttons, signature selection highlights (mostly warm gold, electric cyan in Neon Space), and LED status lights are built entirely from pure CSS theme layers, with zero external fonts or network dependencies.
-- Information density and readability come first: clear hierarchy, focus emphasis, and keyboard accessibility remain intact across every skin.
-
-| Skin | Mode | Title bar | Frame | Paper / Sidebar | Accent | Selection | Text |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Sky 2008 | Light | `#1E6FD0` | `#B8CDF0` | `#F8FBFF` / `#D8E9FC` | `#0D5FC9` | `#FFD166` | `#0C1A31` |
-| Sky 2008 | Dark | `#19558F` | `#1E2F4D` | `#0F1B30` / `#152744` | `#72C0FF` | `#FFD166` | `#EDF5FF` |
-| Classic 2006 | Light | `#1E5BE6` | `#9DB8E8` | `#FFFFFF` / `#DCE6F8` | `#1546D0` | `#FFE066` | `#101A30` |
-| Classic 2006 | Dark | `#163A80` | `#223564` | `#0C1220` / `#111A30` | `#76B0FF` | `#FFD44D` | `#F2F6FF` |
-| Neon Space | Light | `#B233D6` | `#C9A6F0` | `#FBF5FF` / `#EFE2FF` | `#7A1FB5` | `#59ECFF` | `#241036` |
-| Neon Space | Dark | `#7A1FA8` | `#2A154D` | `#10091F` / `#180D30` | `#5FF5FF` | `#5FF5FF` | `#F8EFFF` |
-| Pixel Garden | Light | `#3A7F33` | `#C9B385` | `#FFFDF0` / `#F1E5C8` | `#286324` | `#FFD166` | `#2B2313` |
-| Pixel Garden | Dark | `#325D28` | `#3A2F1F` | `#17140D` / `#201B11` | `#B7E07A` | `#FFCF6B` | `#F8F2DF` |
+- **Clean, restrained default theme**: the built-in `default` theme (Clean Default) uses neutral grays and a low-saturation accent so it blends naturally with light and dark AI web pages without competing for attention.
+- **Two built-in low-saturation retro plugin examples**: `retro-platinum` (Retro Platinum) and `retro-instrument` (Retro Instrument), both built from pure CSS and `--mm-*` semantic tokens with zero external fonts or network dependencies.
+- **Local hot-reloading plugins**: supports directory plugins (`<id>/manifest.json` + `theme.css`) and single-file plugins (`<id>.theme.json`) under `<dataDir>/themes/`, with one-click import, sample plugin creation, plugin deletion, and one-click restore to default; reload in Settings and changes apply instantly without restarting the app.
+- **Safety and geometry guardrails**: plugin CSS passes a strict security audit (blocking `@import`, `</style`, remote `url()`, `expression()`, and other dangerous syntax, and rejecting symlinks), all theme plugin commands are restricted to the `manager` WebView, and the runtime locks six native WebView geometry redlines through `#mm-theme-geometry-guard`.
+- See [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md) for the complete directory / single-file specification, field and `--mm-*` token reference, security limits, and a copy-paste retro theme example.
 
 ### Strongly Isolated Multi-Platform Account Workbench
 
@@ -66,12 +57,12 @@ See [`docs/architecture.md`](docs/architecture.md) for detailed module coordinat
 
 | Path | Responsibility |
 | --- | --- |
-| `src/` | Native TypeScript + Vite frontend, Y2K 8-theme styles, and feature panels |
-| `src-tauri/src/` | Tauri 2 commands, provider protocols, session / group chat / proxy / sync / security modules |
+| `src/` | Native TypeScript + Vite frontend, pluggable theme host and theme plugin modules, and feature panels |
+| `src-tauri/src/` | Tauri 2 commands, provider protocols, session / group chat / proxy / sync / security, and theme plugin modules |
 | `browser-extension/`, `browser-connector/` | Chrome MV3 extension and local relay |
 | `sync-server/`, `sync-server-cf/`, `relay-worker/` | Self-hosted Rust sync server, Cloudflare Workers sync, and relay |
-| `website/` | Original Y2K showcase site and vector assets |
-| `scripts/`, `docs/`, `updates/` | Build and verification scripts, architecture and release docs, update manifest |
+| `website/` | Interactive showcase site (3 official themes × light / dark live switching and plugin theme showcase) with local assets |
+| `scripts/`, `docs/`, `updates/` | Build and verification scripts, architecture / theme plugin spec and release docs, update manifest |
 
 ## Local Development, Verification, and Build
 
@@ -118,5 +109,5 @@ Get platform builds from **[GitHub Releases](https://github.com/zzzzes/multi-mus
 ## References & License
 
 - **Architecture inspiration and evolution**: multi-muse's core design and architecture are inspired by and evolved from the open-source project **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)** (Apache-2.0 License). The upstream acknowledgement chain is preserved: [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager), [qybaihe/botark](https://github.com/qybaihe/botark), and [Resinat/Resin](https://github.com/Resinat/Resin).
-- **Y2K theme design philosophy**: the millennium Y2K desktop theme philosophy references **[y2k-agent-themes](https://github.com/hellokaton/y2k-agent-themes)** (MIT License). All multi-muse Y2K stylesheets and 8 palettes are original pure-CSS implementations with zero external font or network dependencies.
+- **Theme system**: the built-in Clean Default theme and the Retro Platinum / Retro Instrument official plugin examples are original pure-CSS implementations following the `--mm-*` semantic token contract and the six native WebView geometry redlines, with zero external fonts or network dependencies. See [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md) for the theme plugin specification.
 - **License**: released under **[Apache-2.0](LICENSE)**. Third-party notices live in [`src-tauri/notices/`](src-tauri/notices).

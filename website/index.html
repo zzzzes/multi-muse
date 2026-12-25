@@ -1,29 +1,31 @@
 <!doctype html>
-<html lang="zh-CN" data-skin="y2k-sky" data-theme="light">
+<html lang="zh-CN" data-theme-id="default" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="multi-muse 是面向多 AI 账号隔离、原创 Y2K 千禧多主题桌面体验与安全优先多智能体协同的跨平台工作台。"
+      content="multi-muse 是面向多 AI 账号隔离、插件化主题体系与安全优先多智能体协同的跨平台工作台。"
     />
-    <meta name="theme-color" content="#cfe4fc" id="theme-color" />
+    <meta name="theme-color" content="#f4f5f7" id="theme-color" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="multi-muse · Y2K 多账号 AI 工作台" />
+    <meta property="og:title" content="multi-muse · 插件化主题多账号 AI 工作台" />
     <meta
       property="og:description"
-      content="独立 WebView Profile、Live Deck 低延迟切号、多智能体群聊、双内核代理与端到端加密同步，装进一套可实时换肤的千禧 Y2K 桌面。"
+      content="独立 WebView Profile、Live Deck 低延迟切号、多智能体群聊、双内核代理、端到端加密同步，以及支持本地热重载的插件化主题体系。"
     />
     <link rel="icon" type="image/png" href="./assets/app-logo.png" />
     <link rel="stylesheet" href="./styles.css" />
-    <title>multi-muse · Y2K 多账号 AI 工作台</title>
+    <title>multi-muse · 插件化主题多账号 AI 工作台</title>
     <script>
       (function () {
         try {
-          var skin = localStorage.getItem("multi-muse:skin");
+          var themeId = localStorage.getItem("multi-muse:theme-id");
           var theme = localStorage.getItem("multi-muse:theme");
-          if (["y2k-sky", "y2k-classic", "y2k-neon", "y2k-farm"].indexOf(skin) !== -1) {
-            document.documentElement.dataset.skin = skin;
+          if (
+            ["default", "retro-platinum", "retro-instrument"].indexOf(themeId) !== -1
+          ) {
+            document.documentElement.dataset.themeId = themeId;
           }
           if (theme === "light" || theme === "dark") {
             document.documentElement.dataset.theme = theme;
@@ -41,42 +43,50 @@
           <img class="brand-logo" src="./assets/app-logo.png" width="44" height="44" alt="" />
           <span class="brand-text">
             <strong>multi-muse</strong>
-            <small>Y2K DESKTOP WORKBENCH</small>
+            <small>PLUGGABLE THEME WORKBENCH</small>
           </span>
         </a>
 
         <nav class="site-nav" aria-label="主导航">
           <a href="#workbench">工作台</a>
-          <a href="#themes">皮肤</a>
+          <a href="#themes">官方主题</a>
+          <a href="#plugins">插件主题</a>
           <a href="#features">能力</a>
           <a href="#security">安全</a>
           <a href="#download">下载</a>
         </nav>
 
         <div class="appearance-panel" aria-label="外观切换">
-          <div class="skin-switcher" role="group" aria-label="Y2K 皮肤">
-            <button type="button" class="skin-chip" data-skin-option="y2k-sky" aria-pressed="true">
-              <span class="chip-dot" aria-hidden="true"></span>晴空 2008
+          <div class="theme-switcher" role="group" aria-label="官方主题">
+            <button type="button" class="theme-chip" data-theme-option="default" aria-pressed="true">
+              <span class="chip-dot" aria-hidden="true"></span>极简默认
             </button>
-            <button type="button" class="skin-chip" data-skin-option="y2k-classic" aria-pressed="false">
-              <span class="chip-dot" aria-hidden="true"></span>经典 2006
+            <button
+              type="button"
+              class="theme-chip"
+              data-theme-option="retro-platinum"
+              aria-pressed="false"
+            >
+              <span class="chip-dot" aria-hidden="true"></span>经典白金
             </button>
-            <button type="button" class="skin-chip" data-skin-option="y2k-neon" aria-pressed="false">
-              <span class="chip-dot" aria-hidden="true"></span>午夜空间
-            </button>
-            <button type="button" class="skin-chip" data-skin-option="y2k-farm" aria-pressed="false">
-              <span class="chip-dot" aria-hidden="true"></span>像素牧场
+            <button
+              type="button"
+              class="theme-chip"
+              data-theme-option="retro-instrument"
+              aria-pressed="false"
+            >
+              <span class="chip-dot" aria-hidden="true"></span>复古仪器
             </button>
           </div>
           <button
             type="button"
-            class="theme-toggle"
-            id="theme-toggle"
+            class="polarity-toggle"
+            id="polarity-toggle"
             aria-pressed="false"
             aria-label="切换浅色或深色主题"
           >
             <span class="led" aria-hidden="true"></span>
-            <span id="theme-toggle-label">浅色</span>
+            <span id="polarity-toggle-label">浅色</span>
           </button>
         </div>
       </div>
@@ -84,32 +94,40 @@
       <div class="ticker" aria-hidden="true">
         <div class="ticker-track">
           <span class="ticker-group">
-            <span>ORIGINAL Y2K DESKTOP</span>
-            <span>✦</span>
-            <span>4 SKINS × 2 THEMES</span>
-            <span>✦</span>
+            <span>PLUGGABLE THEME SYSTEM</span>
+            <span>·</span>
+            <span>3 OFFICIAL THEMES × LIGHT / DARK</span>
+            <span>·</span>
+            <span>HOT-RELOAD LOCAL THEME PLUGINS</span>
+            <span>·</span>
+            <span>--MM-* SEMANTIC TOKENS</span>
+            <span>·</span>
+            <span>6 GEOMETRY GUARDRAILS</span>
+            <span>·</span>
             <span>ISOLATED WEBVIEW PROFILES</span>
-            <span>✦</span>
+            <span>·</span>
             <span>MIHOMO + XRAY</span>
-            <span>✦</span>
-            <span>END-TO-END ENCRYPTED SYNC</span>
-            <span>✦</span>
-            <span>PURE CSS Y2K ENGINE</span>
-            <span>✦</span>
+            <span>·</span>
+            <span>E2E ENCRYPTED SYNC</span>
+            <span>·</span>
           </span>
           <span class="ticker-group">
-            <span>ORIGINAL Y2K DESKTOP</span>
-            <span>✦</span>
-            <span>4 SKINS × 2 THEMES</span>
-            <span>✦</span>
+            <span>PLUGGABLE THEME SYSTEM</span>
+            <span>·</span>
+            <span>3 OFFICIAL THEMES × LIGHT / DARK</span>
+            <span>·</span>
+            <span>HOT-RELOAD LOCAL THEME PLUGINS</span>
+            <span>·</span>
+            <span>--MM-* SEMANTIC TOKENS</span>
+            <span>·</span>
+            <span>6 GEOMETRY GUARDRAILS</span>
+            <span>·</span>
             <span>ISOLATED WEBVIEW PROFILES</span>
-            <span>✦</span>
+            <span>·</span>
             <span>MIHOMO + XRAY</span>
-            <span>✦</span>
-            <span>END-TO-END ENCRYPTED SYNC</span>
-            <span>✦</span>
-            <span>PURE CSS Y2K ENGINE</span>
-            <span>✦</span>
+            <span>·</span>
+            <span>E2E ENCRYPTED SYNC</span>
+            <span>·</span>
           </span>
         </div>
       </div>
@@ -118,18 +136,21 @@
     <main id="main">
       <section class="hero wrap" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="led led-pulse" aria-hidden="true"></span>ORIGINAL Y2K MULTI-ACCOUNT WORKBENCH</p>
-          <h1 id="hero-title">把多个 AI 账号，<span class="title-glint">收进千禧之窗。</span></h1>
+          <p class="eyebrow">
+            <span class="led led-pulse" aria-hidden="true"></span>PLUGGABLE THEME MULTI-ACCOUNT WORKBENCH
+          </p>
+          <h1 id="hero-title">把多个 AI 账号，<span class="title-accent">收进一扇克制的窗。</span></h1>
           <p class="hero-lead">
-            <strong>multi-muse</strong> 是为多 AI 账号隔离、原创 Y2K 多主题桌面体验与安全优先多智能体协同而生的跨平台工作台。独立 WebView Profile、Live Deck 低延迟切号、多智能体群聊、双内核代理与端到端加密同步，全部装进同一套可实时换肤的千禧桌面。
+            <strong>multi-muse</strong>
+            是为多 AI 账号隔离、插件化主题体系与安全优先多智能体协同而生的跨平台工作台。独立 WebView Profile、Live Deck 低延迟切号、多智能体群聊、双内核代理与端到端加密同步，全部装进同一套可实时换肤、也可热重载本地主题插件的桌面。
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#download">获取 multi-muse</a>
             <a class="btn btn-secondary" href="https://github.com/zzzzes/multi-muse">查看源码</a>
           </div>
           <ul class="hero-specs" aria-label="产品特性摘要">
-            <li><strong>8</strong><span>套高对比配色</span></li>
-            <li><strong>4</strong><span>种群聊编排</span></li>
+            <li><strong>3</strong><span>套官方主题</span></li>
+            <li><strong>2</strong><span>种明暗极性</span></li>
             <li><strong>2</strong><span>代理内核</span></li>
             <li><strong>0</strong><span>外部资源依赖</span></li>
           </ul>
@@ -139,13 +160,13 @@
         <figure
           class="demo-window window"
           id="workbench"
-          aria-label="multi-muse Y2K 桌面工作台演示：三栏账号、对话纸面与额度面板"
+          aria-label="multi-muse 桌面工作台演示：三栏账号、对话与额度面板"
         >
           <div class="window-titlebar">
             <div class="titlebar-left">
               <img src="./assets/app-logo.png" width="22" height="22" alt="" />
               <span class="titlebar-title">multi-muse — 多账号工作台</span>
-              <span class="titlebar-badge" id="demo-skin-label">晴空 2008 · 浅色</span>
+              <span class="titlebar-badge" id="demo-theme-label">极简默认 · 浅色</span>
             </div>
             <div class="window-controls" aria-hidden="true">
               <span class="win-btn">_</span>
@@ -222,7 +243,7 @@
                 <div class="account-top">
                   <span class="platform-pill pill-dot">Dot</span>
                   <span class="account-name">研究</span>
-                  <span class="led led-small led-gold" aria-hidden="true"></span>
+                  <span class="led led-small led-signal" aria-hidden="true"></span>
                 </div>
                 <div class="account-meta">
                   <span>剩余 88% · 18 天</span>
@@ -234,10 +255,12 @@
               </div>
 
               <span class="rail-add" aria-hidden="true">＋ 新建隔离账号</span>
-              <div class="rail-foot"><span class="led led-small" aria-hidden="true"></span>Cookie 保险库已加密</div>
+              <div class="rail-foot">
+                <span class="led led-small" aria-hidden="true"></span>Cookie 保险库已加密
+              </div>
             </aside>
 
-            <section class="demo-chat" aria-label="演示对话纸面">
+            <section class="demo-chat" aria-label="演示对话区">
               <header class="chat-head">
                 <div class="chat-identity">
                   <span class="chat-title">Muse · 主号</span>
@@ -257,23 +280,25 @@
                   <p>帮我比较一下 Muse 和 Hark 的剩余额度，再把结论写进全局笔记。</p>
                 </div>
                 <div class="message ai-message">
-                  <span class="message-author"><span class="led led-small" aria-hidden="true"></span>multi-muse 协同回复</span>
+                  <span class="message-author">
+                    <span class="led led-small" aria-hidden="true"></span>multi-muse 协同回复
+                  </span>
                   <p>
                     Muse 剩余 <strong>72%</strong>，Hark 剩余 <strong>41%</strong>。已把对照结论整理成待审批的笔记条目，确认后会通过端到端加密同步到其他设备。
                   </p>
                   <div class="message-tags">
-                    <span class="tag tag-gold">笔记审批</span>
+                    <span class="tag tag-signal">笔记审批</span>
                     <span class="tag">A2A 接力</span>
                     <span class="tag">SSRF 拦截</span>
                   </div>
                 </div>
-                <div class="paper-note">
-                  <span class="note-pin" aria-hidden="true"></span>
+                <div class="note-banner">
+                  <span class="note-dot" aria-hidden="true"></span>
                   <div class="note-copy">
                     <strong>全局笔记本 · 额度对照结论</strong>
                     <span>等待审批写入 · 可一键撤销</span>
                   </div>
-                  <span class="tag tag-gold">批准 / 撤销</span>
+                  <span class="tag tag-signal">批准 / 撤销</span>
                 </div>
               </div>
 
@@ -298,14 +323,20 @@
 
               <div class="side-panel">
                 <h3>代理路由</h3>
-                <div class="route-row"><span class="led led-small" aria-hidden="true"></span>Mihomo 主内核<strong>86ms</strong></div>
-                <div class="route-row"><span class="led led-small led-gold" aria-hidden="true"></span>Xray XHTTP 辅<strong>待命</strong></div>
+                <div class="route-row">
+                  <span class="led led-small" aria-hidden="true"></span>Mihomo 主内核<strong>86ms</strong>
+                </div>
+                <div class="route-row">
+                  <span class="led led-small led-signal" aria-hidden="true"></span>Xray XHTTP 辅<strong>待命</strong>
+                </div>
                 <p class="side-note">按账号隔离路由 · 统一测速</p>
               </div>
 
               <div class="side-panel">
                 <h3>同步与安全</h3>
-                <div class="route-row"><span class="led led-small" aria-hidden="true"></span>零知识同步<strong>已加密</strong></div>
+                <div class="route-row">
+                  <span class="led led-small" aria-hidden="true"></span>零知识同步<strong>已加密</strong>
+                </div>
                 <p class="side-note">PBKDF2 + AES-GCM · SHA-256 MAC</p>
               </div>
             </aside>
@@ -316,176 +347,367 @@
             <span class="status-chip">草稿已持久化</span>
             <span class="status-chip">诊断已脱敏</span>
             <span class="status-spacer"></span>
-            <span class="status-clock">2008.08.08 · 20:08</span>
+            <span class="status-clock">LIVE DECK READY</span>
           </div>
         </figure>
       </section>
 
       <section class="section wrap" id="themes" aria-labelledby="themes-title">
         <div class="section-head">
-          <p class="eyebrow">4 ORIGINAL SKINS × LIGHT / DARK</p>
-          <h2 id="themes-title">一套界面，八种千禧年姿态</h2>
+          <p class="eyebrow">3 OFFICIAL THEMES × LIGHT / DARK</p>
+          <h2 id="themes-title">三套官方主题，克制而真正复古</h2>
           <p>
-            全部主题视觉由纯 CSS 变量与本地资源实现，无任何外部字体、CDN 或脚本依赖。点击右上角或任意皮肤卡片，整页立即实时换肤。
+            默认主题干净克制，与明暗 AI 网页自然融合；两套内置官方插件示例取材自经典白金与复古仪器的低饱和配色。全部主题由纯 CSS 变量构建，零外部字体、图片或 CDN 依赖；点击右上角或任意主题卡片即可实时换肤。
           </p>
         </div>
 
-        <div class="skin-grid">
-          <article class="skin-card is-active" data-skin-card="y2k-sky">
-            <div class="skin-preview" aria-hidden="true">
+        <div class="theme-grid">
+          <article class="theme-card is-active" data-theme-card="default">
+            <div class="theme-preview" aria-hidden="true">
               <div
-                class="skin-half skin-light"
-                style="--sw-bg: #d8e9fc; --sw-panel: #f8fbff; --sw-title-a: #0a3f94; --sw-title-b: #1e6fd0; --sw-accent: #0d5fc9; --sw-gold: #ffd166; --sw-ink: #0c1a31"
+                class="preview-half preview-light"
+                style="--pv-bg: #f4f5f7; --pv-panel: #ffffff; --pv-title-a: #fbfcfd; --pv-title-b: #eef1f5; --pv-title-ink: #1d232c; --pv-accent: #3b5b7a; --pv-signal: #8a6f52; --pv-ink: #181b20; --pv-line: #dde2e9"
               >
-                <span class="skin-half-label">LIGHT</span>
-                <span class="skin-window-title">晴空 2008</span>
-                <span class="skin-window-line"></span>
-                <span class="skin-window-line short"></span>
-                <span class="skin-window-chip"></span>
+                <span class="preview-label">LIGHT</span>
+                <span class="preview-title">极简默认</span>
+                <span class="preview-line"></span>
+                <span class="preview-line short"></span>
+                <span class="preview-chip"></span>
               </div>
               <div
-                class="skin-half skin-dark"
-                style="--sw-bg: #152744; --sw-panel: #0f1b30; --sw-title-a: #071d3d; --sw-title-b: #19558f; --sw-accent: #72c0ff; --sw-gold: #ffd166; --sw-ink: #edf5ff"
+                class="preview-half preview-dark"
+                style="--pv-bg: #101216; --pv-panel: #181b20; --pv-title-a: #1b1f25; --pv-title-b: #16191e; --pv-title-ink: #e8ecf2; --pv-accent: #8fb0d2; --pv-signal: #c0a07b; --pv-ink: #e7eaf0; --pv-line: #2a3039"
               >
-                <span class="skin-half-label">DARK</span>
-                <span class="skin-window-title">晴空 2008</span>
-                <span class="skin-window-line"></span>
-                <span class="skin-window-line short"></span>
-                <span class="skin-window-chip"></span>
+                <span class="preview-label">DARK</span>
+                <span class="preview-title">极简默认</span>
+                <span class="preview-line"></span>
+                <span class="preview-line short"></span>
+                <span class="preview-chip"></span>
               </div>
             </div>
-            <div class="skin-card-body">
-              <div class="skin-card-head">
-                <h3>晴空 2008</h3>
-                <span class="skin-code">SKY 2008</span>
+            <div class="theme-card-body">
+              <div class="theme-card-head">
+                <h3>极简默认</h3>
+                <span class="theme-code">CLEAN DEFAULT</span>
               </div>
-              <p>明快天蓝玻璃窗框、深海靛暗色与暖金选中高亮，像刚开机的千禧宽屏桌面。</p>
-              <div class="palette-row" aria-hidden="true">
-                <span class="swatch" style="background: #f8fbff"></span>
-                <span class="swatch" style="background: #0d5fc9"></span>
-                <span class="swatch" style="background: #ffd166"></span>
-                <code>#F8FBFF · #0D5FC9 · #FFD166</code>
-              </div>
-              <button type="button" class="btn btn-mini skin-apply" data-skin-option="y2k-sky" aria-pressed="true">应用皮肤</button>
-            </div>
-          </article>
-
-          <article class="skin-card" data-skin-card="y2k-classic">
-            <div class="skin-preview" aria-hidden="true">
-              <div
-                class="skin-half skin-light"
-                style="--sw-bg: #dce6f8; --sw-panel: #ffffff; --sw-title-a: #0a2a9e; --sw-title-b: #1e5be6; --sw-accent: #1546d0; --sw-gold: #ffe066; --sw-ink: #101a30"
-              >
-                <span class="skin-half-label">LIGHT</span>
-                <span class="skin-window-title">经典 2006</span>
-                <span class="skin-window-line"></span>
-                <span class="skin-window-line short"></span>
-                <span class="skin-window-chip"></span>
-              </div>
-              <div
-                class="skin-half skin-dark"
-                style="--sw-bg: #111a30; --sw-panel: #0c1220; --sw-title-a: #050f2c; --sw-title-b: #163a80; --sw-accent: #76b0ff; --sw-gold: #ffd44d; --sw-ink: #f2f6ff"
-              >
-                <span class="skin-half-label">DARK</span>
-                <span class="skin-window-title">经典 2006</span>
-                <span class="skin-window-line"></span>
-                <span class="skin-window-line short"></span>
-                <span class="skin-window-chip"></span>
-              </div>
-            </div>
-            <div class="skin-card-body">
-              <div class="skin-card-head">
-                <h3>经典 2006</h3>
-                <span class="skin-code">CLASSIC 2006</span>
-              </div>
-              <p>高饱和网吧蓝窗框、纯白凹陷纸面与亮金选中行，斜面按钮带来老派桌面秩序感。</p>
+              <p>中性灰阶、细腻边框与低饱和板岩蓝强调色，与暗色 / 亮色 AI 网页自然融合，把注意力留给内容本身。</p>
               <div class="palette-row" aria-hidden="true">
                 <span class="swatch" style="background: #ffffff"></span>
-                <span class="swatch" style="background: #1546d0"></span>
-                <span class="swatch" style="background: #ffe066"></span>
-                <code>#FFFFFF · #1546D0 · #FFE066</code>
+                <span class="swatch" style="background: #3b5b7a"></span>
+                <span class="swatch" style="background: #8a6f52"></span>
+                <code>#FFFFFF · #3B5B7A · #8A6F52</code>
               </div>
-              <button type="button" class="btn btn-mini skin-apply" data-skin-option="y2k-classic" aria-pressed="false">应用皮肤</button>
+              <button type="button" class="btn btn-mini theme-apply" data-theme-option="default" aria-pressed="true">
+                应用主题
+              </button>
             </div>
           </article>
 
-          <article class="skin-card" data-skin-card="y2k-neon">
-            <div class="skin-preview" aria-hidden="true">
+          <article class="theme-card" data-theme-card="retro-platinum">
+            <div class="theme-preview" aria-hidden="true">
               <div
-                class="skin-half skin-light"
-                style="--sw-bg: #efe2ff; --sw-panel: #fbf5ff; --sw-title-a: #4a139e; --sw-title-b: #b233d6; --sw-accent: #7a1fb5; --sw-gold: #59ecff; --sw-ink: #241036"
+                class="preview-half preview-light"
+                style="--pv-bg: #e6e2d8; --pv-panel: #f4f1e9; --pv-title-a: #d9d5ca; --pv-title-b: #cbc6ba; --pv-title-ink: #24221e; --pv-accent: #3d5970; --pv-signal: #8a6a4b; --pv-ink: #24221e; --pv-line: #c3bdb0"
               >
-                <span class="skin-half-label">LIGHT</span>
-                <span class="skin-window-title">午夜空间</span>
-                <span class="skin-window-line"></span>
-                <span class="skin-window-line short"></span>
-                <span class="skin-window-chip"></span>
+                <span class="preview-label">LIGHT</span>
+                <span class="preview-title">经典白金</span>
+                <span class="preview-line"></span>
+                <span class="preview-line short"></span>
+                <span class="preview-chip"></span>
               </div>
               <div
-                class="skin-half skin-dark"
-                style="--sw-bg: #180d30; --sw-panel: #10091f; --sw-title-a: #180530; --sw-title-b: #7a1fa8; --sw-accent: #5ff5ff; --sw-gold: #5ff5ff; --sw-ink: #f8efff"
+                class="preview-half preview-dark"
+                style="--pv-bg: #1b1a17; --pv-panel: #26241f; --pv-title-a: #302d26; --pv-title-b: #27241e; --pv-title-ink: #efe9dc; --pv-accent: #93b0c4; --pv-signal: #c7a27b; --pv-ink: #ebe5d8; --pv-line: #3c3830"
               >
-                <span class="skin-half-label">DARK</span>
-                <span class="skin-window-title">午夜空间</span>
-                <span class="skin-window-line"></span>
-                <span class="skin-window-line short"></span>
-                <span class="skin-window-chip"></span>
+                <span class="preview-label">DARK</span>
+                <span class="preview-title">经典白金</span>
+                <span class="preview-line"></span>
+                <span class="preview-line short"></span>
+                <span class="preview-chip"></span>
               </div>
             </div>
-            <div class="skin-card-body">
-              <div class="skin-card-head">
-                <h3>午夜空间</h3>
-                <span class="skin-code">NEON SPACE</span>
+            <div class="theme-card-body">
+              <div class="theme-card-head">
+                <h3>经典白金</h3>
+                <span class="theme-code">RETRO PLATINUM</span>
               </div>
-              <p>千禧复古紫、洋红与电光青，1px 虚线框细节与霓虹选中高亮像悬浮在夜色里的仪表灯。</p>
+              <p>暖灰白金机身、克制细边框与低饱和钢青强调色，保留经典桌面时代的秩序感，却不过度怀旧。</p>
               <div class="palette-row" aria-hidden="true">
-                <span class="swatch" style="background: #fbf5ff"></span>
-                <span class="swatch" style="background: #7a1fb5"></span>
-                <span class="swatch" style="background: #59ecff"></span>
-                <code>#FBF5FF · #7A1FB5 · #59ECFF</code>
+                <span class="swatch" style="background: #f4f1e9"></span>
+                <span class="swatch" style="background: #3d5970"></span>
+                <span class="swatch" style="background: #8a6a4b"></span>
+                <code>#F4F1E9 · #3D5970 · #8A6A4B</code>
               </div>
-              <button type="button" class="btn btn-mini skin-apply" data-skin-option="y2k-neon" aria-pressed="false">应用皮肤</button>
+              <button
+                type="button"
+                class="btn btn-mini theme-apply"
+                data-theme-option="retro-platinum"
+                aria-pressed="false"
+              >
+                应用主题
+              </button>
             </div>
           </article>
 
-          <article class="skin-card" data-skin-card="y2k-farm">
-            <div class="skin-preview" aria-hidden="true">
+          <article class="theme-card" data-theme-card="retro-instrument">
+            <div class="theme-preview" aria-hidden="true">
               <div
-                class="skin-half skin-light"
-                style="--sw-bg: #f1e5c8; --sw-panel: #fffdf0; --sw-title-a: #1d4e21; --sw-title-b: #3a7f33; --sw-accent: #286324; --sw-gold: #ffd166; --sw-ink: #2b2313"
+                class="preview-half preview-light"
+                style="--pv-bg: #ded9c9; --pv-panel: #ece8da; --pv-title-a: #c9c3ae; --pv-title-b: #bab39d; --pv-title-ink: #24231b; --pv-accent: #3f5a45; --pv-signal: #9a5b32; --pv-ink: #26251d; --pv-line: #bdb6a0"
               >
-                <span class="skin-half-label">LIGHT</span>
-                <span class="skin-window-title">像素牧场</span>
-                <span class="skin-window-line"></span>
-                <span class="skin-window-line short"></span>
-                <span class="skin-window-chip"></span>
+                <span class="preview-label">LIGHT</span>
+                <span class="preview-title">复古仪器</span>
+                <span class="preview-line"></span>
+                <span class="preview-line short"></span>
+                <span class="preview-chip"></span>
               </div>
               <div
-                class="skin-half skin-dark"
-                style="--sw-bg: #201b11; --sw-panel: #17140d; --sw-title-a: #142b16; --sw-title-b: #325d28; --sw-accent: #b7e07a; --sw-gold: #ffcf6b; --sw-ink: #f8f2df"
+                class="preview-half preview-dark"
+                style="--pv-bg: #14160f; --pv-panel: #1d2017; --pv-title-a: #252a1d; --pv-title-b: #1e2217; --pv-title-ink: #e7e3d1; --pv-accent: #a9bd92; --pv-signal: #c88f5d; --pv-ink: #dfdccb; --pv-line: #343829"
               >
-                <span class="skin-half-label">DARK</span>
-                <span class="skin-window-title">像素牧场</span>
-                <span class="skin-window-line"></span>
-                <span class="skin-window-line short"></span>
-                <span class="skin-window-chip"></span>
+                <span class="preview-label">DARK</span>
+                <span class="preview-title">复古仪器</span>
+                <span class="preview-line"></span>
+                <span class="preview-line short"></span>
+                <span class="preview-chip"></span>
               </div>
             </div>
-            <div class="skin-card-body">
-              <div class="skin-card-head">
-                <h3>像素牧场</h3>
-                <span class="skin-code">PIXEL GARDEN</span>
+            <div class="theme-card-body">
+              <div class="theme-card-head">
+                <h3>复古仪器</h3>
+                <span class="theme-code">RETRO INSTRUMENT</span>
               </div>
-              <p>青草绿、暖麦田金与复古木框，像午后打开的像素农场，温和又耐看。</p>
+              <p>旧仪器面板的橄榄灰、刻度感细线与氧化铜色信号点，像一台低噪声的模拟仪表，安静而精确。</p>
               <div class="palette-row" aria-hidden="true">
-                <span class="swatch" style="background: #fffdf0"></span>
-                <span class="swatch" style="background: #286324"></span>
-                <span class="swatch" style="background: #ffd166"></span>
-                <code>#FFFDF0 · #286324 · #FFD166</code>
+                <span class="swatch" style="background: #ece8da"></span>
+                <span class="swatch" style="background: #3f5a45"></span>
+                <span class="swatch" style="background: #9a5b32"></span>
+                <code>#ECE8DA · #3F5A45 · #9A5B32</code>
               </div>
-              <button type="button" class="btn btn-mini skin-apply" data-skin-option="y2k-farm" aria-pressed="false">应用皮肤</button>
+              <button
+                type="button"
+                class="btn btn-mini theme-apply"
+                data-theme-option="retro-instrument"
+                aria-pressed="false"
+              >
+                应用主题
+              </button>
             </div>
           </article>
+        </div>
+      </section>
+
+      <section class="section wrap" id="plugins" aria-labelledby="plugins-title">
+        <div class="section-head">
+          <p class="eyebrow">PLUGGABLE THEME SYSTEM</p>
+          <h2 id="plugins-title">本地主题插件，热重载秒生效</h2>
+          <p>
+            除了 3 套官方主题，multi-muse 还支持在 <code>&lt;dataDir&gt;/themes/</code> 中编写与热重载本地主题插件：目录插件由 <code>manifest.json</code> + <code>theme.css</code> 组成，也可使用单文件 <code>&lt;id&gt;.theme.json</code>。编辑保存后点击「重新加载插件」立即生效，无需重启应用。
+          </p>
+        </div>
+
+        <div class="plugin-grid">
+          <div class="plugin-copy">
+            <article class="plugin-card window">
+              <div class="plugin-card-head">
+                <span class="feature-index">01</span>
+                <div>
+                  <h3>三步开发工作流</h3>
+                  <p>从示例插件开始，快速完成第一套自定义主题。</p>
+                </div>
+              </div>
+              <ol class="step-list">
+                <li>
+                  <strong>创建示例插件</strong>
+                  <span>
+                    点击「创建示例插件」，在 <code>&lt;dataDir&gt;/themes/my-retro-custom/</code> 生成
+                    <code>manifest.json</code> 与 <code>theme.css</code>。
+                  </span>
+                </li>
+                <li>
+                  <strong>编辑文件</strong>
+                  <span>
+                    修改 <code>--mm-*</code> Token 与安全 CSS；内置
+                    <code>default</code> / <code>retro-platinum</code> / <code>retro-instrument</code>
+                    ID 受保护不可覆盖。
+                  </span>
+                </li>
+                <li>
+                  <strong>重新加载</strong>
+                  <span>
+                    在设置中点击「重新加载插件」秒生效；同时支持一键导入、删除插件与一键恢复默认主题。
+                  </span>
+                </li>
+              </ol>
+            </article>
+
+            <article class="plugin-card window">
+              <div class="plugin-card-head">
+                <span class="feature-index">02</span>
+                <div>
+                  <h3>安全边界与 Token 契约</h3>
+                  <p>插件仅提供 CSS 主题能力，不执行脚本，全部命令仅限 manager WebView。</p>
+                </div>
+              </div>
+              <ul class="plugin-points">
+                <li>
+                  禁用 <code>@import</code>、<code>&lt;/style</code>、远程 <code>url()</code>、<code>expression()</code>、<code>behavior:</code>、<code>-moz-binding</code>，并拒绝符号链接。
+                </li>
+                <li>
+                  目录插件 <code>manifest.json</code> ≤ 64 KiB、CSS ≤ 256 KiB；单文件插件 ≤ 256 KiB，均使用 UTF-8。
+                </li>
+                <li>
+                  5 个命令：<code>list_theme_plugins</code>、<code>import_theme_plugin</code>、<code>delete_theme_plugin</code>、<code>open_themes_dir</code>、<code>create_sample_theme_plugin</code>。
+                </li>
+                <li>
+                  Token 键必须以 <code>--mm-</code> 开头：从 <code>--mm-bg</code>、<code>--mm-surface</code>、<code>--mm-accent</code>、<code>--mm-text</code>、<code>--mm-border-subtle</code>、<code>--mm-radius-sm</code> 到 26 个细粒度组件变量。
+                </li>
+              </ul>
+              <a
+                class="plugin-spec-link"
+                href="https://github.com/zzzzes/multi-muse/blob/main/docs/theme-plugin-spec.md"
+                >阅读主题插件开发规范 →</a
+              >
+            </article>
+          </div>
+
+          <div class="plugin-demo window">
+            <div class="window-titlebar">
+              <div class="titlebar-left">
+                <img src="./assets/app-logo.png" width="20" height="20" alt="" />
+                <span class="titlebar-title">themes/my-retro-custom — 主题插件热重载</span>
+              </div>
+              <div class="window-controls" aria-hidden="true">
+                <span class="win-btn">_</span>
+                <span class="win-btn">□</span>
+                <span class="win-btn win-close">×</span>
+              </div>
+            </div>
+            <div class="code-window-body">
+              <div class="code-tabs" role="tablist" aria-label="主题插件文件">
+                <button
+                  type="button"
+                  class="code-tab is-active"
+                  role="tab"
+                  aria-selected="true"
+                  data-code-tab="manifest"
+                >
+                  manifest.json
+                </button>
+                <button
+                  type="button"
+                  class="code-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-code-tab="css"
+                >
+                  theme.css
+                </button>
+                <span class="code-tabs-meta">schemaVersion: 1 · id: my-retro-custom</span>
+              </div>
+
+              <div class="code-panel is-active" data-code-panel="manifest" role="tabpanel">
+                <pre><code>{
+  <span class="tok-key">"schemaVersion"</span>: <span class="tok-num">1</span>,
+  <span class="tok-key">"id"</span>: <span class="tok-str">"my-retro-custom"</span>,
+  <span class="tok-key">"name"</span>: <span class="tok-str">"My Retro Custom"</span>,
+  <span class="tok-key">"nameZh"</span>: <span class="tok-str">"我的复古自定义主题"</span>,
+  <span class="tok-key">"version"</span>: <span class="tok-str">"0.1.0"</span>,
+  <span class="tok-key">"author"</span>: <span class="tok-str">"You"</span>,
+  <span class="tok-key">"modes"</span>: [<span class="tok-str">"light"</span>, <span class="tok-str">"dark"</span>],
+  <span class="tok-key">"tokens"</span>: {
+    <span class="tok-key">"light"</span>: {
+      <span class="tok-key">"--mm-bg"</span>: <span class="tok-str">"#f4efe6"</span>,
+      <span class="tok-key">"--mm-surface"</span>: <span class="tok-str">"#fbf7ef"</span>,
+      <span class="tok-key">"--mm-accent"</span>: <span class="tok-str">"#9b6b43"</span>,
+      <span class="tok-key">"--mm-text"</span>: <span class="tok-str">"#3a2f27"</span>
+    },
+    <span class="tok-key">"dark"</span>: {
+      <span class="tok-key">"--mm-bg"</span>: <span class="tok-str">"#211c18"</span>,
+      <span class="tok-key">"--mm-accent"</span>: <span class="tok-str">"#d3a878"</span>
+    }
+  },
+  <span class="tok-key">"cssFile"</span>: <span class="tok-str">"theme.css"</span>
+}</code></pre>
+              </div>
+
+              <div class="code-panel" data-code-panel="css" role="tabpanel" hidden>
+                <pre><code><span class="tok-comment">/* 修改后点击「重新加载插件」，无需重启应用 */</span>
+<span class="tok-prop">:root</span> {
+  <span class="tok-key">--mm-retro-border</span>: <span class="tok-num">1px</span> solid <span class="tok-fn">var</span>(<span class="tok-key">--mm-border-subtle</span>);
+}
+
+<span class="tok-prop">button, input, select, textarea</span> {
+  <span class="tok-key">border-radius</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-radius-sm</span>);
+  <span class="tok-key">border-color</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-border</span>);
+}
+
+<span class="tok-prop">.card, .panel</span> {
+  <span class="tok-key">background</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-card-bg</span>, <span class="tok-fn">var</span>(<span class="tok-key">--mm-surface</span>));
+  <span class="tok-key">border</span>: <span class="tok-fn">var</span>(<span class="tok-key">--mm-retro-border</span>);
+}</code></pre>
+              </div>
+
+              <div class="reload-bar">
+                <span class="reload-dot" aria-hidden="true"></span>
+                <span class="reload-status" id="plugin-reload-status"
+                  >已加载 1 个本地插件 · 校验通过 · 0 条警告</span
+                >
+                <button type="button" class="btn btn-mini" id="plugin-reload">重新加载插件</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="geometry-panel window">
+          <div class="geometry-head">
+            <div>
+              <p class="eyebrow">GEOMETRY GUARDRAILS</p>
+              <h3><code>#mm-theme-geometry-guard</code> 锁定的 6 条原生 WebView 几何红线</h3>
+            </div>
+            <p>
+              主题运行时在样式层尾部挂载守卫层，以 <code>!important</code> 强制锁死以下几何值。主题插件 CSS 可以换肤，但不能破坏原生子 WebView 对齐，也不得改动安全区变量。
+            </p>
+          </div>
+          <ul class="geometry-grid">
+            <li>
+              <span class="geo-value">52px</span>
+              <strong>顶部工作区栏</strong>
+              <code>.wx-stage-header</code>
+              <p>固定 52px 且无上边距</p>
+            </li>
+            <li>
+              <span class="geo-value">透明</span>
+              <strong>子 WebView 挂载孔</strong>
+              <code>.wx-webview-mount-hole</code>
+              <p>保持背景透明</p>
+            </li>
+            <li>
+              <span class="geo-value">18px</span>
+              <strong>侧栏折叠条</strong>
+              <code>.wx-sidebar-edge-dock</code>
+              <p>固定 18px</p>
+            </li>
+            <li>
+              <span class="geo-value">258px</span>
+              <strong>详情抽屉</strong>
+              <code>.wx-detail-drawer</code>
+              <p>固定 258px</p>
+            </li>
+            <li>
+              <span class="geo-value">8px</span>
+              <strong>分隔条</strong>
+              <code>#bb-split-resizer</code>
+              <p>固定 8px</p>
+            </li>
+            <li>
+              <span class="geo-value">0 边框</span>
+              <strong>折叠态侧栏</strong>
+              <code>.wx-rail.is-collapsed</code>
+              <code>.wx-middle-col.is-collapsed</code>
+              <p>左右边框宽归零，匹配面板宽度公式</p>
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -500,16 +722,20 @@
           <article class="feature-card window">
             <div class="feature-head">
               <span class="feature-index">01</span>
-              <h3>原创 Y2K 千禧多主题桌面</h3>
+              <h3>插件化主题体系</h3>
             </div>
             <p>
-              以 <code>data-theme</code> 与 <code>data-skin</code> 组合出 8 套高对比配色。立体光泽标题栏、窗框与纸面分层、斜面立体按钮、暖金选中高亮和 LED 状态灯，全部由纯 CSS 主题层完成。
+              干净克制的现代默认主题与经典白金 / 复古仪器两套低饱和真复古官方插件示例；支持
+              <code>&lt;dataDir&gt;/themes/</code>
+              目录插件与单文件插件热重载、一键导入与示例创建，并由
+              <code>#mm-theme-geometry-guard</code> 守住 6 条原生 WebView 几何红线。
             </p>
             <ul class="chip-list">
-              <li>晴空 2008</li>
-              <li>经典 2006</li>
-              <li>午夜空间</li>
-              <li>像素牧场</li>
+              <li>极简默认</li>
+              <li>经典白金</li>
+              <li>复古仪器</li>
+              <li>插件热重载</li>
+              <li>几何护栏</li>
             </ul>
           </article>
 
@@ -582,13 +808,14 @@
               <p class="eyebrow">SECURITY BY DEFAULT</p>
               <h2 id="security-title">把安全边界写进每一层</h2>
               <p>
-                从浏览器命令到自动更新，从本地凭据到同步服务端，关键链路默认拒绝不可信输入，并在异常时选择更安全的失败方式。
+                从浏览器命令到自动更新，从本地凭据到同步服务端，关键链路默认拒绝不可信输入，并在异常时选择更安全的失败方式。主题插件同样经过严格 CSS 安全审计，并拒绝符号链接。
               </p>
               <ul class="security-badges">
                 <li>SSRF 拦截</li>
                 <li>SHA-256 强制校验</li>
                 <li>0o600 凭据</li>
                 <li>级联审批</li>
+                <li>主题 CSS 审计</li>
               </ul>
             </div>
 
@@ -678,25 +905,41 @@
             </div>
 
             <div class="download-grid">
-              <a class="download-card" href="https://github.com/zzzzes/multi-muse/releases" aria-label="前往 GitHub Releases 下载 macOS 安装包">
+              <a
+                class="download-card"
+                href="https://github.com/zzzzes/multi-muse/releases"
+                aria-label="前往 GitHub Releases 下载 macOS 安装包"
+              >
                 <span class="file-badge">DMG</span>
                 <h3>macOS</h3>
                 <p>macOS 14+ · Apple Silicon / Intel</p>
                 <span class="download-go">前往下载 →</span>
               </a>
-              <a class="download-card" href="https://github.com/zzzzes/multi-muse/releases" aria-label="前往 GitHub Releases 下载 Windows 安装包">
+              <a
+                class="download-card"
+                href="https://github.com/zzzzes/multi-muse/releases"
+                aria-label="前往 GitHub Releases 下载 Windows 安装包"
+              >
                 <span class="file-badge">EXE</span>
                 <h3>Windows</h3>
                 <p>Windows 10 / 11 · x64 · WebView2</p>
                 <span class="download-go">前往下载 →</span>
               </a>
-              <a class="download-card" href="https://github.com/zzzzes/multi-muse/releases" aria-label="前往 GitHub Releases 下载 Android APK">
+              <a
+                class="download-card"
+                href="https://github.com/zzzzes/multi-muse/releases"
+                aria-label="前往 GitHub Releases 下载 Android APK"
+              >
                 <span class="file-badge">APK</span>
                 <h3>Android</h3>
                 <p>Android ARM64 · 独立 Profile 隔离</p>
                 <span class="download-go">前往下载 →</span>
               </a>
-              <a class="download-card" href="https://github.com/zzzzes/multi-muse/releases" aria-label="前往 GitHub Releases 下载 iOS 未签名 IPA">
+              <a
+                class="download-card"
+                href="https://github.com/zzzzes/multi-muse/releases"
+                aria-label="前往 GitHub Releases 下载 iOS 未签名 IPA"
+              >
                 <span class="file-badge">IPA</span>
                 <h3>iOS</h3>
                 <p>iOS 17+ · 未签名 IPA 自签安装</p>
@@ -729,17 +972,22 @@
               <h3>架构借鉴与演进</h3>
               <p>
                 multi-muse 的核心设计与架构借鉴并演进自开源项目
-                <a href="https://github.com/YANGXULE1412/Agent-Me">[Agent-Me]</a>（Apache-2.0 License），特此致谢。上游开源致谢链同时保留：
+                <a href="https://github.com/YANGXULE1412/Agent-Me">Agent-Me</a>（Apache-2.0
+                License），特此致谢。上游开源致谢链同时保留：
                 <a href="https://github.com/ldjx7/multi-agent-account-manager">ldjx7/multi-agent-account-manager</a>、
                 <a href="https://github.com/qybaihe/botark">qybaihe/botark</a>、
                 <a href="https://github.com/Resinat/Resin">Resinat/Resin</a>。
               </p>
             </article>
             <article>
-              <h3>Y2K 主题设计理念</h3>
+              <h3>主题系统</h3>
               <p>
-                Y2K 千禧桌面主题的设计理念参考
-                <a href="https://github.com/hellokaton/y2k-agent-themes">y2k-agent-themes</a>（MIT License）。multi-muse 的全部 Y2K 样式表与 8 套高对比色板均为原创纯 CSS 实现，零外部字体与网络依赖。
+                内置极简默认主题与经典白金 / 复古仪器两套官方插件示例均为原创纯 CSS 实现，遵循
+                <code>--mm-*</code>
+                语义 Token 契约与 6 条原生 WebView 几何红线，零外部字体与网络依赖。开发规范见
+                <a href="https://github.com/zzzzes/multi-muse/blob/main/docs/theme-plugin-spec.md"
+                  >docs/theme-plugin-spec.md</a
+                >。
               </p>
             </article>
             <article>
@@ -762,7 +1010,7 @@
           <img src="./assets/app-logo.png" width="36" height="36" alt="" />
           <div>
             <strong>multi-muse</strong>
-            <span>Y2K 千禧桌面多账号 AI 工作台</span>
+            <span>插件化主题多账号 AI 工作台</span>
           </div>
         </div>
         <nav class="footer-nav" aria-label="项目链接">
@@ -770,32 +1018,35 @@
           <a href="https://github.com/zzzzes/multi-muse/releases">发布记录</a>
           <a href="https://github.com/zzzzes/multi-muse/issues">问题反馈</a>
           <a href="https://github.com/zzzzes/multi-muse/blob/main/LICENSE">Apache-2.0</a>
+          <a href="https://github.com/zzzzes/multi-muse/blob/main/docs/theme-plugin-spec.md">主题插件规范</a>
         </nav>
-        <p class="footer-note">© multi-muse contributors · 纯 CSS 主题构建，零外部网络依赖。</p>
+        <p class="footer-note">© multi-muse contributors · 纯 CSS 主题体系，零外部资源依赖。</p>
       </div>
     </footer>
 
     <script>
       (function () {
         var root = document.documentElement;
-        var skinButtons = Array.prototype.slice.call(document.querySelectorAll("[data-skin-option]"));
-        var skinCards = Array.prototype.slice.call(document.querySelectorAll("[data-skin-card]"));
-        var themeToggle = document.getElementById("theme-toggle");
-        var themeLabel = document.getElementById("theme-toggle-label");
+        var themeButtons = Array.prototype.slice.call(
+          document.querySelectorAll("[data-theme-option]")
+        );
+        var themeCards = Array.prototype.slice.call(
+          document.querySelectorAll("[data-theme-card]")
+        );
+        var polarityToggle = document.getElementById("polarity-toggle");
+        var polarityLabel = document.getElementById("polarity-toggle-label");
         var themeMeta = document.getElementById("theme-color");
-        var demoSkinLabel = document.getElementById("demo-skin-label");
+        var demoThemeLabel = document.getElementById("demo-theme-label");
 
         var names = {
-          "y2k-sky": "晴空 2008",
-          "y2k-classic": "经典 2006",
-          "y2k-neon": "午夜空间",
-          "y2k-farm": "像素牧场",
+          default: "极简默认",
+          "retro-platinum": "经典白金",
+          "retro-instrument": "复古仪器",
         };
         var metaColors = {
-          "y2k-sky": { light: "#cfe4fc", dark: "#070f1d" },
-          "y2k-classic": { light: "#c9d9f4", dark: "#070c17" },
-          "y2k-neon": { light: "#e6d7fb", dark: "#080414" },
-          "y2k-farm": { light: "#dcebc4", dark: "#0e0c07" },
+          default: { light: "#f4f5f7", dark: "#101216" },
+          "retro-platinum": { light: "#e6e2d8", dark: "#1b1a17" },
+          "retro-instrument": { light: "#ded9c9", dark: "#14160f" },
         };
 
         function writePreference(key, value) {
@@ -804,47 +1055,94 @@
           } catch (error) {}
         }
 
-        function applyTheme(skin, theme, persist) {
-          if (!names[skin]) skin = "y2k-sky";
+        function applyTheme(themeId, theme, persist) {
+          if (!names[themeId]) themeId = "default";
           if (theme !== "dark") theme = "light";
-          root.dataset.skin = skin;
+          root.dataset.themeId = themeId;
           root.dataset.theme = theme;
 
-          skinButtons.forEach(function (button) {
+          themeButtons.forEach(function (button) {
             button.setAttribute(
               "aria-pressed",
-              button.getAttribute("data-skin-option") === skin ? "true" : "false"
+              button.getAttribute("data-theme-option") === themeId ? "true" : "false"
             );
           });
-          skinCards.forEach(function (card) {
-            card.classList.toggle("is-active", card.getAttribute("data-skin-card") === skin);
+          themeCards.forEach(function (card) {
+            card.classList.toggle(
+              "is-active",
+              card.getAttribute("data-theme-card") === themeId
+            );
           });
 
-          themeToggle.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
-          themeLabel.textContent = theme === "dark" ? "深色" : "浅色";
-          if (demoSkinLabel) {
-            demoSkinLabel.textContent = names[skin] + " · " + (theme === "dark" ? "深色" : "浅色");
+          polarityToggle.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+          polarityLabel.textContent = theme === "dark" ? "深色" : "浅色";
+          if (demoThemeLabel) {
+            demoThemeLabel.textContent =
+              names[themeId] + " · " + (theme === "dark" ? "深色" : "浅色");
           }
-          if (themeMeta) {
-            themeMeta.setAttribute("content", metaColors[skin][theme]);
+          if (themeMeta && metaColors[themeId]) {
+            themeMeta.setAttribute("content", metaColors[themeId][theme]);
           }
           if (persist) {
-            writePreference("multi-muse:skin", skin);
+            writePreference("multi-muse:theme-id", themeId);
             writePreference("multi-muse:theme", theme);
           }
         }
 
-        skinButtons.forEach(function (button) {
+        themeButtons.forEach(function (button) {
           button.addEventListener("click", function () {
-            applyTheme(button.getAttribute("data-skin-option"), root.dataset.theme, true);
+            applyTheme(button.getAttribute("data-theme-option"), root.dataset.theme, true);
           });
         });
 
-        themeToggle.addEventListener("click", function () {
-          applyTheme(root.dataset.skin, root.dataset.theme === "dark" ? "light" : "dark", true);
+        polarityToggle.addEventListener("click", function () {
+          applyTheme(
+            root.dataset.themeId,
+            root.dataset.theme === "dark" ? "light" : "dark",
+            true
+          );
         });
 
-        applyTheme(root.dataset.skin || "y2k-sky", root.dataset.theme || "light", false);
+        var codeTabs = Array.prototype.slice.call(
+          document.querySelectorAll("[data-code-tab]")
+        );
+        var codePanels = Array.prototype.slice.call(
+          document.querySelectorAll("[data-code-panel]")
+        );
+        codeTabs.forEach(function (tab) {
+          tab.addEventListener("click", function () {
+            var target = tab.getAttribute("data-code-tab");
+            if (target !== "manifest" && target !== "css") return;
+            codeTabs.forEach(function (other) {
+              var active = other === tab;
+              other.setAttribute("aria-selected", active ? "true" : "false");
+              other.classList.toggle("is-active", active);
+            });
+            codePanels.forEach(function (panel) {
+              var active = panel.getAttribute("data-code-panel") === target;
+              panel.hidden = !active;
+              panel.classList.toggle("is-active", active);
+            });
+          });
+        });
+
+        var reloadButton = document.getElementById("plugin-reload");
+        var reloadStatus = document.getElementById("plugin-reload-status");
+        if (reloadButton && reloadStatus) {
+          var reloadMessages = [
+            "热重载完成 · 无需重启 · 已应用 12 个 --mm-* Token",
+            "已扫描主题目录 · 1 个用户插件 · 0 条校验错误",
+            "热重载完成 · 6 条几何护栏已由 #mm-theme-geometry-guard 锁定",
+          ];
+          var reloadIndex = 0;
+          reloadButton.addEventListener("click", function () {
+            reloadStatus.textContent = reloadMessages[reloadIndex];
+            reloadStatus.setAttribute("data-state", "ok");
+            reloadIndex = (reloadIndex + 1) % reloadMessages.length;
+          });
+        }
+
+        applyTheme(root.dataset.themeId || "default", root.dataset.theme || "light", false);
       })();
     </script>
   </body>

@@ -6,29 +6,20 @@
 
 <p align="center"><strong>简体中文</strong> | <a href="README.en.md">English</a></p>
 
-<p align="center">面向多 AI 账号隔离、千禧 Y2K 多主题桌面体验与安全优先多智能体协同的跨平台工作台。<br>
-基于 Tauri 2 · 原生 TypeScript / Vite · v1.0.0 · Apache-2.0 · 仓库 <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+<p align="center">面向多 AI 账号隔离、插件化主题体系与安全优先多智能体协同的跨平台工作台。<br>
+基于 Tauri 2 · 原生 TypeScript / Vite · v1.1.0 · Apache-2.0 · 仓库 <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## 为什么做 multi-muse
 
-多账号 AI 工作台不该只有千篇一律的扁平蓝白界面，也不该在账号隔离、协同编排与安全边界之间做取舍。`multi-muse` 把独立隔离的多平台账号、千禧 Y2K 桌面美学、多智能体协同和端到端加密同步收进同一扇窗里，并把安全默认值写进每一条关键链路。
+多账号 AI 工作台不该只有千篇一律的扁平界面，也不该在账号隔离、协同编排与安全边界之间做取舍。`multi-muse` 把独立隔离的多平台账号、干净克制的插件化主题体系、多智能体协同和端到端加密同步收进同一扇窗里，并把安全默认值写进每一条关键链路。
 
-### 原创 Y2K 千禧多主题桌面体验
+### 插件化主题体系（Pluggable Theme System）
 
-- 以 `data-theme`（浅 / 深）× `data-skin`（4 套原创皮肤）组合出 **8 套高对比配色**：**晴空 2008**、**经典 2006**、**午夜空间**、**像素牧场**。
-- 立体光泽标题栏、窗框与纸面分层、斜面立体按钮、标志性选中高亮（暖金为主，午夜空间为电光青）与 LED 状态灯，全部由纯 CSS 主题层构建，零外部字体与网络依赖。
-- 界面信息密度与可读性优先：保留清晰的层级、焦点强调和键盘可达性，换肤不牺牲正文对比度。
-
-| 皮肤 | 模式 | 标题栏 | 窗框 | 纸面 / 侧栏 | 主强调 | 选中高亮 | 文字 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 晴空 2008 | 浅 | `#1E6FD0` | `#B8CDF0` | `#F8FBFF` / `#D8E9FC` | `#0D5FC9` | `#FFD166` | `#0C1A31` |
-| 晴空 2008 | 深 | `#19558F` | `#1E2F4D` | `#0F1B30` / `#152744` | `#72C0FF` | `#FFD166` | `#EDF5FF` |
-| 经典 2006 | 浅 | `#1E5BE6` | `#9DB8E8` | `#FFFFFF` / `#DCE6F8` | `#1546D0` | `#FFE066` | `#101A30` |
-| 经典 2006 | 深 | `#163A80` | `#223564` | `#0C1220` / `#111A30` | `#76B0FF` | `#FFD44D` | `#F2F6FF` |
-| 午夜空间 | 浅 | `#B233D6` | `#C9A6F0` | `#FBF5FF` / `#EFE2FF` | `#7A1FB5` | `#59ECFF` | `#241036` |
-| 午夜空间 | 深 | `#7A1FA8` | `#2A154D` | `#10091F` / `#180D30` | `#5FF5FF` | `#5FF5FF` | `#F8EFFF` |
-| 像素牧场 | 浅 | `#3A7F33` | `#C9B385` | `#FFFDF0` / `#F1E5C8` | `#286324` | `#FFD166` | `#2B2313` |
-| 像素牧场 | 深 | `#325D28` | `#3A2F1F` | `#17140D` / `#201B11` | `#B7E07A` | `#FFCF6B` | `#F8F2DF` |
+- **干净克制的现代基础主题**：默认主题 `default`（极简默认 / Clean Default）以中性灰阶与低饱和强调色为主，与暗色 / 亮色 AI 网页自然融合，不抢内容焦点。
+- **内置 2 套低饱和真复古官方插件示例**：`retro-platinum`（经典白金 / Retro Platinum）与 `retro-instrument`（复古仪器 / Retro Instrument），均由纯 CSS 与 `--mm-*` 语义 Token 构建，零外部字体与网络依赖。
+- **本地热重载插件**：支持 `<dataDir>/themes/` 目录插件（`<id>/manifest.json` + `theme.css`）与单文件插件（`<id>.theme.json`），提供一键导入、创建示例插件、删除插件与一键恢复默认；在设置中重新加载即可秒级生效，无需重启应用。
+- **安全与几何护栏**：插件 CSS 强制执行安全审计（禁止 `@import`、`</style`、远程 `url()`、`expression()` 等危险语法并拒绝符号链接），全部主题插件命令仅限 `manager` WebView；运行时以 `#mm-theme-geometry-guard` 锁定 6 条原生 WebView 几何红线。
+- 完整插件目录 / 单文件规范、字段与 `--mm-*` Token 速查表、安全限制及可直接复制的复古主题示例见 [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md)。
 
 ### 多平台强隔离账号工作台
 
@@ -66,12 +57,12 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/` | 原生 TypeScript + Vite 前端、Y2K 8 套主题样式与各功能面板 |
-| `src-tauri/src/` | Tauri 2 命令、平台协议适配、会话 / 群聊 / 代理 / 同步 / 安全模块 |
+| `src/` | 原生 TypeScript + Vite 前端、插件化主题宿主与主题插件模块、各功能面板 |
+| `src-tauri/src/` | Tauri 2 命令、平台协议适配、会话 / 群聊 / 代理 / 同步 / 安全与主题插件模块 |
 | `browser-extension/`、`browser-connector/` | Chrome MV3 扩展与本地中继 |
 | `sync-server/`、`sync-server-cf/`、`relay-worker/` | 自建 Rust 同步服务端、Cloudflare Workers 同步与中继 |
-| `website/` | 原创 Y2K 展示官网与本地资源 |
-| `scripts/`、`docs/`、`updates/` | 构建与验证脚本、架构与发布文档、更新清单 |
+| `website/` | 交互式官网（3 套官方主题 × 浅 / 深实时换肤与插件化主题展示）与本地资源 |
+| `scripts/`、`docs/`、`updates/` | 构建与验证脚本、架构 / 主题插件规范与发布文档、更新清单 |
 
 ## 本地开发、验证与构建
 
@@ -118,5 +109,5 @@ npm run check:version             # 校验四处构建版本一致
 ## 参考与致谢
 
 - **架构借鉴与演进**：multi-muse 的核心设计与架构借鉴并演进自开源项目 **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)**（Apache-2.0 License），特此致谢。上游开源致谢链同时保留：[ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager)、[qybaihe/botark](https://github.com/qybaihe/botark)、[Resinat/Resin](https://github.com/Resinat/Resin)。
-- **Y2K 主题设计理念**：Y2K 千禧桌面主题的设计理念参考 **[y2k-agent-themes](https://github.com/hellokaton/y2k-agent-themes)**（MIT License）。multi-muse 的全部 Y2K 样式表与 8 套色板均为原创纯 CSS 实现，零外部字体与网络依赖。
+- **主题体系**：内置极简默认主题与经典白金 / 复古仪器两套官方插件示例均为原创纯 CSS 实现，遵循 `--mm-*` 语义 Token 契约与 6 条原生 WebView 几何红线，零外部字体与网络依赖。主题插件开发规范见 [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md)。
 - **开源协议**：本项目遵循 **[Apache-2.0](LICENSE)** 协议开源，第三方组件声明见 [`src-tauri/notices/`](src-tauri/notices)。
