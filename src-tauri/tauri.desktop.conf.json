@@ -1,0 +1,6 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/mihomo", "binaries/xray"],
+    "resources": ["notices/mihomo.txt"]
+  }
+}
