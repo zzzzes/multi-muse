@@ -163,5 +163,5 @@ export function customProviderBadgeColor(providerId: string): string {
 }
 
 export function renderAppLogoSvg(className: string): string {
-  return `<img class="${className}" src="/logos/multi-muse-logo.svg" alt="multi-muse" draggable="false" />`;
+  return `<img class="${className}" src="/logos/multi-muse-logo.png" alt="multi-muse" draggable="false" />`;
 }
