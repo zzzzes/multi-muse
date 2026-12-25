@@ -42,7 +42,7 @@ use tokio::sync::Mutex;
 use url::Url;
 use uuid::Uuid;
 
-pub const APP_TITLE: &str = "AgentMe";
+pub const APP_TITLE: &str = "multi-muse";
 /// 内置浏览器后台标签闲置多久后卸载网页（内存紧张时立即卸载）。
 #[cfg(desktop)]
 const BUILTIN_TAB_IDLE_DISCARD_MS: u64 = 30 * 60 * 1000;
@@ -2276,7 +2276,7 @@ impl SessionManager {
     }
     let payload = AiReplyNotificationPayload {
       kind: "test".to_string(),
-      title: "AgentMe · 通知测试".to_string(),
+      title: "multi-muse · 通知测试".to_string(),
       body: "AI 回复通知已启用".to_string(),
       provider_id: None,
       account_uuid: None,
@@ -2298,11 +2298,11 @@ impl SessionManager {
           perm = notif.request_permission().unwrap_or(PermissionState::Denied);
         }
         if perm != PermissionState::Granted {
-          return Err("系统通知权限未授予，请在系统设置中允许「AgentMe」发送通知".to_string());
+          return Err("系统通知权限未授予，请在系统设置中允许「multi-muse」发送通知".to_string());
         }
         notif
           .builder()
-          .title("AgentMe · 通知测试")
+          .title("multi-muse · 通知测试")
           .body("AI 回复通知已启用")
           .show()
           .map_err(|e| format!("发送测试通知失败: {e}"))

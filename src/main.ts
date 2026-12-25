@@ -11459,7 +11459,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       autoFailoverEnabled: state.settings.autoFailoverEnabled ?? true,
       persistentKeepAliveEnabled: state.settings.persistentKeepAliveEnabled ?? true,
       bridgeEnabled: Boolean(bridgeCfg?.enabled),
-      bridgePort: bridgeCfg?.port && bridgeCfg.port >= 1024 ? bridgeCfg.port : 17865,
+      bridgePort: bridgeCfg?.port && bridgeCfg.port >= 1024 ? bridgeCfg.port : 17895,
       bridgeMaxSteps: bridgeCfg?.maxAgentSteps && bridgeCfg.maxAgentSteps >= 1 ? bridgeCfg.maxAgentSteps : 12,
       bridgeRequireApproval: bridgeCfg?.requireApprovalForSensitive ?? true,
       bridgeStatus: null,

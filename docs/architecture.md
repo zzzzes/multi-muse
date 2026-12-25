@@ -1,4 +1,4 @@
-# Agent-Me 架构总览
+# multi-muse 架构总览
 
 - 基线：`main` @ `9d019ed`（2026-12-23），版本 `0.8.23`，Apache-2.0
 - 仓库：`https://github.com/zzzzes/multi-muse`（借鉴自开源项目 Agent-Me 的独立仓库）
@@ -95,7 +95,7 @@
 
 ### 3.8 浏览器自动化
 
-- `browser_bridge.rs`：本地 `127.0.0.1:17865`（`DEFAULT_BROWSER_BRIDGE_PORT`）`/health` + `/ws`，Bearer token；`BrowserAction`、`assess_action_risk` 高危审批、`validate_extension_origin`、`is_blocked_url_scheme`。
+- `browser_bridge.rs`：本地 `127.0.0.1:17895`（`DEFAULT_BROWSER_BRIDGE_PORT`）`/health` + `/ws`，Bearer token；`BrowserAction`、`assess_action_risk` 高危审批、`validate_extension_origin`、`is_blocked_url_scheme`。
 - `browser-extension/`（MV3）：`chrome.debugger` CDP 引擎、侧边栏、Cookie 导入、接管遮罩。
 - `builtin_browser.rs` + `builtin_browser_fit.js`：右栏多标签 WebView（最多 16 标签，闲置 30 分钟卸载）。
 - `muse_native_bridge.rs` + `muse_native_page.js`：Muse 原生 Noise 通道操作右栏。
@@ -181,7 +181,7 @@ main.rs -> lib.rs run()
 ### 4.7 浏览器自动化
 
 ```
-Chrome MV3 扩展 -> 127.0.0.1:17865 /health + /ws（Bearer token）
+Chrome MV3 扩展 -> 127.0.0.1:17895 /health + /ws（Bearer token）
   -> BrowserAction -> assess_action_risk 高危审批 -> chrome.debugger CDP 执行
   -> content_bridge.js 采集 / takeover_overlay.js 用户接管
 Muse 另有原生直连通道（muse_native_bridge.rs）

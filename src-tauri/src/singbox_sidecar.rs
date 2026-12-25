@@ -2615,7 +2615,7 @@ async fn measure_tunnel_rtt_with_targets(
     .connect_timeout(total_timeout)
     .timeout(total_timeout)
     .pool_max_idle_per_host(1)
-    .user_agent("AgentMe proxy health check")
+    .user_agent("multi-muse proxy health check")
     .build()
     .map_err(|e| format!("初始化测速客户端失败: {e}"))?;
 

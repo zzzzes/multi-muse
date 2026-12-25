@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AgentMe",
-  "version": "0.9.0",
-  "identifier": "com.yangxule1707.accountmanager",
+  "productName": "multi-muse",
+  "version": "1.0.0",
+  "identifier": "com.zzzzes.multimuse",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",

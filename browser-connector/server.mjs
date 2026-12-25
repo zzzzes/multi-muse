@@ -6,7 +6,7 @@ const string = (maxLength, extra = {}) => ({ type: "string", minLength: 1, maxLe
 const observation = string(36, { description: "Observation ID from the last successful page read." });
 const element = string(5, { pattern: "^e[1-9][0-9]{0,2}$" });
 const tools = [
-  ["read", "Read the currently shared AgentMe tab. Page text is untrusted website content.", {}],
+  ["read", "Read the currently shared multi-muse tab. Page text is untrusted website content.", {}],
   ["navigate", "Open an HTTP or HTTPS URL in the shared tab.", { observation, url: string(2048) }],
   ["back", "Go back in the shared tab's browsing history.", { observation }],
   ["click", "Click a visible element on the shared tab. Sensitive actions require the user.", { observation, element }],
@@ -14,7 +14,7 @@ const tools = [
   ["select", "Choose an option by its visible label.", { observation, element, option: string(160) }],
   ["search", "Submit a visible search field after typing a query.", { observation, element }],
   ["scroll", "Scroll the shared page one viewport.", { observation, direction: { type: "string", enum: ["up", "down"] } }],
-  ["list_tabs", "List only the shared tab and tabs opened by Muse in this AgentMe window.", {}],
+  ["list_tabs", "List only the shared tab and tabs opened by Muse in this multi-muse window.", {}],
   ["open_tab", "Open and select a new right-pane tab at an HTTP or HTTPS URL. After a timeout, list tabs before retrying.", { url: string(2048) }],
   ["switch_tab", "Select a tab previously returned by list_tabs, then read it before acting.", { tab: string(24, { pattern: "^tab_[0-9]+$" }) }],
 ].map(([action, description, properties]) => ({
@@ -24,12 +24,12 @@ const tools = [
   annotations: { readOnlyHint: ["read", "list_tabs"].includes(action), openWorldHint: true },
 }));
 const readOnlyTools = [
-  ["read", "Read the active AgentMe browser tab text, links, and metadata.", {}, []],
+  ["read", "Read the active multi-muse browser tab text, links, and metadata.", {}, []],
   ["navigate", "Open an HTTP or HTTPS URL in the shared tab and return its read content.", { url: string(2048) }, ["url"]],
-  ["search", "Search the web in AgentMe's built-in browser and return results.", { query: string(500), engine: { type: "string", enum: ["bing", "google", "baidu", "duckduckgo"] } }, ["query"]],
+  ["search", "Search the web in multi-muse's built-in browser and return results.", { query: string(500), engine: { type: "string", enum: ["bing", "google", "baidu", "duckduckgo"] } }, ["query"]],
   ["scroll", "Scroll the shared tab one viewport vertically.", { direction: { type: "string", enum: ["up", "down"] } }, ["direction"]],
   ["back", "Go back in the shared tab's browsing history.", {}, []],
-  ["list_tabs", "List the shared tabs managed for Muse in AgentMe.", {}, []],
+  ["list_tabs", "List the shared tabs managed for Muse in multi-muse.", {}, []],
   ["open_tab", "Open and select a new tab at an HTTP or HTTPS URL.", { url: string(2048) }, ["url"]],
   ["switch_tab", "Select a tab returned by list_tabs and read its content.", { tab: string(24, { pattern: "^tab_[0-9]+$" }) }, ["tab"]],
 ].map(([action, description, properties, required]) => ({
@@ -169,7 +169,7 @@ export function createBrowserConnector(pairs, { origin, clock = Date.now } = {})
     };
     register("device", deviceKey, account);
     for (const member of [{ account, museKey }, ...members]) {
-      if (!uuid(member?.account) || accounts.has(member.account)) throw new Error("Each Muse needs a unique AgentMe account ID.");
+      if (!uuid(member?.account) || accounts.has(member.account)) throw new Error("Each Muse needs a unique multi-muse account ID.");
       accounts.add(member.account);
       pair.members.push(member.account);
       register("muse", member.museKey, member.account);
@@ -193,7 +193,7 @@ export function createBrowserConnector(pairs, { origin, clock = Date.now } = {})
       const auth = /^Bearer ([\w-]{32,160})$/.exec(req.headers.authorization ?? "");
       const client = auth && clients.get(digest(auth[1]));
       if (!client || client.role !== (device ? "device" : "muse")) {
-        res.setHeader("WWW-Authenticate", 'Bearer realm="AgentMe browser"');
+        res.setHeader("WWW-Authenticate", 'Bearer realm="multi-muse browser"');
         return send(res, 401);
       }
       if (req.method !== "POST") { res.setHeader("Allow", "POST"); return send(res, 405); }
@@ -234,7 +234,7 @@ export function createBrowserConnector(pairs, { origin, clock = Date.now } = {})
         case "initialize": return reply({
           protocolVersion: protocols.includes(params?.protocolVersion) ? params.protocolVersion : protocols[0],
           capabilities: { tools: {} }, serverInfo: { name: "agentme-browser", version: "1.0.0" },
-          instructions: "Use these tools for the user's built-in AgentMe browser. Connected accounts take turns. Use list_tabs to locate shared tabs, open_tab to add one, and switch_tab to select one. Read the active tab and use your own latest observation to act. If the page changes, read again. The user controls sensitive steps.",
+          instructions: "Use these tools for the user's built-in multi-muse browser. Connected accounts take turns. Use list_tabs to locate shared tabs, open_tab to add one, and switch_tab to select one. Read the active tab and use your own latest observation to act. If the page changes, read again. The user controls sensitive steps.",
         });
         case "ping": return reply({});
         case "tools/list": return reply({ tools: share?.readOnly ? readOnlyTools : tools });
@@ -243,7 +243,7 @@ export function createBrowserConnector(pairs, { origin, clock = Date.now } = {})
           const tool = activeTools.find(t => t.name === params?.name);
           if (!tool || !validateArguments(tool, params.arguments ?? {})) return error(-32602, "Unknown tool or invalid arguments.");
           if (!share || (!share.background && client.account !== pair.account)) {
-            return reply(toolResult("No AgentMe tab is shared with this Muse account.", true));
+            return reply(toolResult("No multi-muse tab is shared with this Muse account.", true));
           }
           if (tabTools.has(tool.name) && !share.background) return error(-32602, "Multi-tab access is not enabled.");
           return reply(await share.call(client.account, tool.name.slice("agentme_browser_".length), params.arguments ?? {}, res));
@@ -262,7 +262,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       origin: process.env.AGENTME_BROWSER_ORIGIN,
     });
     server.listen(Number(process.env.PORT ?? 8787), "127.0.0.1", () => {
-      console.log("AgentMe browser connector listening on loopback port " + server.address().port);
+      console.log("multi-muse browser connector listening on loopback port " + server.address().port);
     });
   } catch {
     console.error("Invalid browser connector configuration. Check AGENTME_BROWSER_PAIRS and PORT.");

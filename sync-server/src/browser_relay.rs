@@ -154,7 +154,7 @@ impl BrowserShareSlot {
   }
 
   fn close(&mut self) {
-    let msg = "AgentMe desktop disconnected or stopped sharing.".to_string();
+    let msg = "multi-muse desktop disconnected or stopped sharing.".to_string();
     for (_, call) in self.in_flight.drain() {
       if let Some(tx) = call.tx {
         let _ = tx.send((true, msg.clone()));
@@ -431,7 +431,7 @@ fn lookup_pairing(state: &AppState, headers: &HeaderMap, is_device: bool) -> Res
   let Some(token) = extract_bearer(headers) else {
     return Err((
       StatusCode::UNAUTHORIZED,
-      [(header::WWW_AUTHENTICATE, "Bearer realm=\"AgentMe browser\"")],
+      [(header::WWW_AUTHENTICATE, "Bearer realm=\"multi-muse browser\"")],
       Json(json!({ "error": "unauthorized" })),
     )
       .into_response());
@@ -478,7 +478,7 @@ fn lookup_pairing(state: &AppState, headers: &HeaderMap, is_device: bool) -> Res
   let Some((user_id, read_only, background)) = row else {
     return Err((
       StatusCode::UNAUTHORIZED,
-      [(header::WWW_AUTHENTICATE, "Bearer realm=\"AgentMe browser\"")],
+      [(header::WWW_AUTHENTICATE, "Bearer realm=\"multi-muse browser\"")],
       Json(json!({ "error": "unauthorized" })),
     )
       .into_response());
@@ -767,15 +767,15 @@ fn relay_tools(read_only: bool) -> Vec<Value> {
   };
   if read_only {
     return vec![
-      def("read", "Read the active AgentMe browser tab text and links.", json!({}), &[], true),
-      def("search", "Search the web in AgentMe built-in browser.", json!({ "query": { "type": "string", "minLength": 1, "maxLength": 500 }, "engine": { "type": "string", "enum": ["bing", "google", "baidu", "duckduckgo"] } }), &["query"], true),
+      def("read", "Read the active multi-muse browser tab text and links.", json!({}), &[], true),
+      def("search", "Search the web in multi-muse built-in browser.", json!({ "query": { "type": "string", "minLength": 1, "maxLength": 500 }, "engine": { "type": "string", "enum": ["bing", "google", "baidu", "duckduckgo"] } }), &["query"], true),
       def("list_tabs", "List shared tabs.", json!({}), &[], true),
     ];
   }
   let obs = json!({ "type": "string", "minLength": 1, "maxLength": 36 });
   let el = json!({ "type": "string", "minLength": 1, "maxLength": 5 });
   vec![
-    def("read", "Read the currently shared AgentMe tab.", json!({}), &[], true),
+    def("read", "Read the currently shared multi-muse tab.", json!({}), &[], true),
     def("navigate", "Open an HTTP or HTTPS URL in the shared tab.", json!({ "observation": obs, "url": { "type": "string", "minLength": 1, "maxLength": 2048 } }), &["observation", "url"], false),
     def("back", "Go back in the shared tab's history.", json!({ "observation": obs }), &["observation"], false),
     def("click", "Click a visible element on the shared tab.", json!({ "observation": obs, "element": el }), &["observation", "element"], false),
@@ -925,7 +925,7 @@ async fn muse_mcp_inner(
         "protocolVersion": ver,
         "capabilities": { "tools": {} },
         "serverInfo": { "name": "agentme-sync-browser", "version": "1.0.0" },
-        "instructions": "Use these tools to read and search the user's AgentMe built-in browser. Each connected Muse account receives its own dedicated browser tab and runs concurrently in parallel.",
+        "instructions": "Use these tools to read and search the user's multi-muse built-in browser. Each connected Muse account receives its own dedicated browser tab and runs concurrently in parallel.",
       }));
       if let Ok(hdr_val) = HeaderValue::from_str(&sid) {
         resp
@@ -961,7 +961,7 @@ async fn muse_mcp_inner(
       {
         let Some(slot) = guard.get_mut(&pairing.user_id) else {
           return reply(json!({
-            "content": [{ "type": "text", "text": "AgentMe desktop is not connected or browser sharing is turned off." }],
+            "content": [{ "type": "text", "text": "multi-muse desktop is not connected or browser sharing is turned off." }],
             "isError": true
           }));
         };

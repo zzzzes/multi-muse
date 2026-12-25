@@ -154,11 +154,11 @@ fn parse_error_message(body: &str, fallback: String) -> String {
 
 fn default_device_name() -> String {
   match crate::platform::current_platform_name() {
-    "macos" => "AgentMe macOS".to_string(),
-    "windows" => "AgentMe Windows".to_string(),
-    "android" => "AgentMe Android".to_string(),
-    "ios" => "AgentMe iOS".to_string(),
-    _ => "AgentMe Desktop".to_string(),
+    "macos" => "multi-muse macOS".to_string(),
+    "windows" => "multi-muse Windows".to_string(),
+    "android" => "multi-muse Android".to_string(),
+    "ios" => "multi-muse iOS".to_string(),
+    _ => "multi-muse Desktop".to_string(),
   }
 }
 

@@ -1,6 +1,6 @@
-# 在 Muse 对话中操作 AgentMe 右栏
+# 在 Muse 对话中操作 multi-muse 右栏
 
-AgentMe 桌面版默认通过内置的原生通道连接 Muse，让已登录的 Muse 账号直接操作右侧内置浏览器（macOS 使用 WKWebView，Windows 使用 WebView2），无需安装外部 Chrome 扩展，也无需额外填写中转地址或设备密钥。
+multi-muse 桌面版默认通过内置的原生通道连接 Muse，让已登录的 Muse 账号直接操作右侧内置浏览器（macOS 使用 WKWebView，Windows 使用 WebView2），无需安装外部 Chrome 扩展，也无需额外填写中转地址或设备密钥。
 
 ## 默认用法：原生浏览器直连
 
@@ -40,7 +40,7 @@ Cue、Hark、Dot 等非 Muse 账号打开右栏后，标签栏右侧提供独立
 | `sync-server` 或 `sync-server-cf` | `POST /v1/browser/device/register` | `/browser/device/start`、`/browser/device/poll`、`/browser/device/result`、`/browser/device/stop` | `/browser/mcp` 或 `/mcp`，也支持在路径末尾添加成员标识 |
 | `browser-connector/server.mjs` | 启动前通过环境变量 `AGENTME_BROWSER_PAIRS` 配置，不提供注册接口 | `/device/start`、`/device/poll`、`/device/result`、`/device/stop` | `/mcp` |
 
-独立脚本要求 `AGENTME_BROWSER_PAIRS` 是非空 JSON 数组。每组包含主账号的 AgentMe UUID `account`、设备端的 `deviceKey` 和主账号的 `museKey`。可选的 `members` 数组最多包含 63 个成员，每个成员提供独立的 `account` 和 `museKey`。账号不可跨组重复。每个密钥都必须唯一，由 32 至 160 个英文字母、数字、下划线或短横线组成。
+独立脚本要求 `AGENTME_BROWSER_PAIRS` 是非空 JSON 数组。每组包含主账号的 multi-muse UUID `account`、设备端的 `deviceKey` 和主账号的 `museKey`。可选的 `members` 数组最多包含 63 个成员，每个成员提供独立的 `account` 和 `museKey`。账号不可跨组重复。每个密钥都必须唯一，由 32 至 160 个英文字母、数字、下划线或短横线组成。
 
 配置好环境变量后运行 `node browser-connector/server.mjs`。脚本只监听 `127.0.0.1`，默认端口为 `8787`，可用 `PORT` 更改。设备端还需要实现上述租约和结果回传流程。
 

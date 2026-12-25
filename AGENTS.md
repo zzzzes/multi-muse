@@ -6,7 +6,7 @@
 
 multi-muse 是基于 Tauri 2 + 原生 TypeScript/Vite 的跨平台（macOS / Windows / Android / iOS）多 AI 账号隔离工作台：每个账号独立 WebView profile，叠加原生协议直连（Muse / Hark / Cue / 小豆 / Dot）、多智能体群聊、代理池（Mihomo 主 + Xray 辅）、零知识同步、内置浏览器 + Chrome MV3 扩展、IM 渠道、定时任务与原创 Y2K 四套多极性皮肤体系。
 
-桌面安装包 identifier 保留为 `com.yangxule1707.accountmanager`（保障历史数据目录与构建兼容），面向用户界面与品牌标识统一为 **multi-muse**，版本以 `package.json` 为准（当前 0.9.0，Apache-2.0）。完整架构见 [`docs/architecture.md`](docs/architecture.md)。
+桌面应用 productName 为 **multi-muse**，identifier 为 `com.zzzzes.multimuse`，macOS / Windows / Linux 应用数据目录统一使用 `com.zzzzes.multimuse`，本地 Browser Bridge 默认端口为 `17895`（旧版 AgentMe 为 `17865`），可与运行中的 `/Applications/AgentMe.app` 安全并行双开。Android 原生插件内部 Kotlin 包名仍保留 `com.yangxule1707.accountmanager`（与 App identifier 独立，保障插件注册与共存安装）。面向用户界面与品牌标识统一为 **multi-muse**，版本以 `package.json` 为准（当前 1.0.0，Apache-2.0）。完整架构见 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 目录地图
 
@@ -74,6 +74,6 @@ node scripts/version.mjs --check --release  # 发版前额外校验 latest.json 
 
 ## 手动测试前
 
-- 先关闭正在运行的 AgentMe。
-- 备份应用数据目录（macOS：`~/Library/Application Support/com.yangxule1707.accountmanager/`，以实际 `dataDir` 诊断值为准）与旧版 `.app`/DMG；备份不要提交到仓库。
-- dev 与正式版共用 identifier 和同一数据目录，不要让两个实例同时写 `accounts.json`。
+- 先关闭正在运行的 multi-muse 实例；可与旧版 `/Applications/AgentMe.app` 安全并行双开（identifier、数据目录与默认桥接端口均已独立）。
+- 备份应用数据目录（macOS：`~/Library/Application Support/com.zzzzes.multimuse/`，以实际 `dataDir` 诊断值为准）与旧版 `.app`/DMG；备份不要提交到仓库。旧版 AgentMe 数据目录不会被自动迁移或改动。
+- dev 与正式版共用 `com.zzzzes.multimuse` identifier 和同一数据目录，不要让两个 multi-muse 实例同时写 `accounts.json`。

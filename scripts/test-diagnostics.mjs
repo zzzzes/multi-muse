@@ -35,7 +35,7 @@ const fixture = {
 test("report is multi-line plain text with every diagnostic field", () => {
   const report = formatDiagnosticsReport(fixture);
   const lines = report.split("\n");
-  assert.equal(lines[0], "AgentMe diagnostics");
+  assert.equal(lines[0], "multi-muse diagnostics");
   assert.ok(lines.length >= 11, "header plus all key/value lines");
   const entries = Object.fromEntries(
     lines.slice(1).map((line) => {

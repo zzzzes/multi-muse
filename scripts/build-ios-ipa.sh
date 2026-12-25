@@ -66,7 +66,7 @@ if "- sdk: AVFoundation.framework" not in text:
         text = text.replace(anchor, anchor + "      - sdk: AVFoundation.framework\n", 1)
 
 conf_path = pathlib.Path(sys.argv[3])
-app_name = "AgentMe"
+app_name = "multi-muse"
 try:
     app_name = json.loads(conf_path.read_text(encoding="utf-8")).get("productName") or app_name
 except Exception:

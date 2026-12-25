@@ -167,7 +167,7 @@ jobs:
           codesign --force --deep --sign - "$uni_app"
           codesign --verify --deep --strict "$uni_app"
 
-          COPYFILE_DISABLE=1 tar -czf "$out_dir/agent-me-macos-universal.app.tar.gz" -C "$uni_root" "$app_name"
+          COPYFILE_DISABLE=1 tar -czf "$out_dir/multi-muse-macos-universal.app.tar.gz" -C "$uni_root" "$app_name"
 
           dmg_stage="$RUNNER_TEMP/dmg-stage"
           rm -rf "$dmg_stage"
@@ -176,7 +176,7 @@ jobs:
           ln -s /Applications "$dmg_stage/Applications"
           touch "$dmg_stage/.metadata_never_index"
 
-          dmg_out="$out_dir/agent-me-macos-universal.dmg"
+          dmg_out="$out_dir/multi-muse-macos-universal.dmg"
           # Size the volume from logical file sizes, including the universal sidecars.
           stage_kib=$(du -Ask "$dmg_stage" | awk '{print $1}')
           stage_mib=$(( (stage_kib + 1023) / 1024 ))
@@ -184,7 +184,7 @@ jobs:
           for attempt in 1 2 3 4 5; do
             image_mib=$((stage_mib + 64 + 32 * (attempt - 1)))
             echo "Packing ${stage_mib} MiB into a ${image_mib} MiB volume (attempt $attempt)"
-            if hdiutil create -volname "Agent Me" -size "${image_mib}m" -fs HFS+ \
+            if hdiutil create -volname "multi-muse" -size "${image_mib}m" -fs HFS+ \
               -srcfolder "$dmg_stage" -ov -format UDZO "$dmg_out"; then
               ok=1
               break
@@ -202,7 +202,7 @@ jobs:
           name: macos-universal-dmg
           path: |
             ${{ runner.temp }}/out/*.dmg
-            ${{ runner.temp }}/out/agent-me-macos-universal.app.tar.gz
+            ${{ runner.temp }}/out/multi-muse-macos-universal.app.tar.gz
           if-no-files-found: error
 
   windows:
@@ -523,16 +523,16 @@ jobs:
               echo "Missing macOS build artifact(s)" >&2
               exit 1
             fi
-            cp "$mac_tar" "$pub_dir/agent-me-macos-universal.app.tar.gz"
-            cp "$mac_dmg" "$pub_dir/agent-me-macos-universal.dmg"
-            mac_sha=$(sha256sum "$pub_dir/agent-me-macos-universal.app.tar.gz" | awk '{print $1}')
-            mac_size=$(stat -c%s "$pub_dir/agent-me-macos-universal.app.tar.gz")
+            cp "$mac_tar" "$pub_dir/multi-muse-macos-universal.app.tar.gz"
+            cp "$mac_dmg" "$pub_dir/multi-muse-macos-universal.dmg"
+            mac_sha=$(sha256sum "$pub_dir/multi-muse-macos-universal.app.tar.gz" | awk '{print $1}')
+            mac_size=$(stat -c%s "$pub_dir/multi-muse-macos-universal.app.tar.gz")
             platforms_json=$(jq -c \
               --argjson base "$platforms_json" \
-              --arg url "${base_url}/agent-me-macos-universal.app.tar.gz" \
+              --arg url "${base_url}/multi-muse-macos-universal.app.tar.gz" \
               --arg sha "$mac_sha" \
               --argjson size "$mac_size" \
-              '$base + {macos: {url: $url, sha256: $sha, filename: "agent-me-macos-universal.app.tar.gz", size: $size}}' \
+              '$base + {macos: {url: $url, sha256: $sha, filename: "multi-muse-macos-universal.app.tar.gz", size: $size}}' \
               <<< '{}')
           fi
 
@@ -542,15 +542,15 @@ jobs:
               echo "Missing Windows build artifact" >&2
               exit 1
             fi
-            cp "$win_exe" "$pub_dir/agent-me-windows-x64-setup.exe"
-            win_sha=$(sha256sum "$pub_dir/agent-me-windows-x64-setup.exe" | awk '{print $1}')
-            win_size=$(stat -c%s "$pub_dir/agent-me-windows-x64-setup.exe")
+            cp "$win_exe" "$pub_dir/multi-muse-windows-x64-setup.exe"
+            win_sha=$(sha256sum "$pub_dir/multi-muse-windows-x64-setup.exe" | awk '{print $1}')
+            win_size=$(stat -c%s "$pub_dir/multi-muse-windows-x64-setup.exe")
             platforms_json=$(jq -c \
               --argjson base "$platforms_json" \
-              --arg url "${base_url}/agent-me-windows-x64-setup.exe" \
+              --arg url "${base_url}/multi-muse-windows-x64-setup.exe" \
               --arg sha "$win_sha" \
               --argjson size "$win_size" \
-              '$base + {windows: {url: $url, sha256: $sha, filename: "agent-me-windows-x64-setup.exe", size: $size}}' \
+              '$base + {windows: {url: $url, sha256: $sha, filename: "multi-muse-windows-x64-setup.exe", size: $size}}' \
               <<< '{}')
           fi
 
@@ -560,15 +560,15 @@ jobs:
               echo "Missing Android release artifact" >&2
               exit 1
             fi
-            cp "$android_apk" "$pub_dir/agent-me-android-arm64-release.apk"
-            apk_sha=$(sha256sum "$pub_dir/agent-me-android-arm64-release.apk" | awk '{print $1}')
-            apk_size=$(stat -c%s "$pub_dir/agent-me-android-arm64-release.apk")
+            cp "$android_apk" "$pub_dir/multi-muse-android-arm64-release.apk"
+            apk_sha=$(sha256sum "$pub_dir/multi-muse-android-arm64-release.apk" | awk '{print $1}')
+            apk_size=$(stat -c%s "$pub_dir/multi-muse-android-arm64-release.apk")
             platforms_json=$(jq -c \
               --argjson base "$platforms_json" \
-              --arg url "${base_url}/agent-me-android-arm64-release.apk" \
+              --arg url "${base_url}/multi-muse-android-arm64-release.apk" \
               --arg sha "$apk_sha" \
               --argjson size "$apk_size" \
-              '$base + {android: {url: $url, sha256: $sha, filename: "agent-me-android-arm64-release.apk", size: $size}}' \
+              '$base + {android: {url: $url, sha256: $sha, filename: "multi-muse-android-arm64-release.apk", size: $size}}' \
               <<< '{}')
           fi
 
@@ -578,15 +578,15 @@ jobs:
               echo "Missing iOS IPA artifact" >&2
               exit 1
             fi
-            cp "$ios_ipa" "$pub_dir/agent-me-ios-unsigned.ipa"
-            ipa_sha=$(sha256sum "$pub_dir/agent-me-ios-unsigned.ipa" | awk '{print $1}')
-            ipa_size=$(stat -c%s "$pub_dir/agent-me-ios-unsigned.ipa")
+            cp "$ios_ipa" "$pub_dir/multi-muse-ios-unsigned.ipa"
+            ipa_sha=$(sha256sum "$pub_dir/multi-muse-ios-unsigned.ipa" | awk '{print $1}')
+            ipa_size=$(stat -c%s "$pub_dir/multi-muse-ios-unsigned.ipa")
             platforms_json=$(jq -c \
               --argjson base "$platforms_json" \
-              --arg url "${base_url}/agent-me-ios-unsigned.ipa" \
+              --arg url "${base_url}/multi-muse-ios-unsigned.ipa" \
               --arg sha "$ipa_sha" \
               --argjson size "$ipa_size" \
-              '$base + {ios: {url: $url, sha256: $sha, filename: "agent-me-ios-unsigned.ipa", size: $size}}' \
+              '$base + {ios: {url: $url, sha256: $sha, filename: "multi-muse-ios-unsigned.ipa", size: $size}}' \
               <<< '{}')
           fi
 
@@ -594,7 +594,7 @@ jobs:
             echo "Missing browser-extension/manifest.json" >&2
             exit 1
           fi
-          zip -r "$pub_dir/agent-me-browser-extension.zip" browser-extension \
+          zip -r "$pub_dir/multi-muse-browser-extension.zip" browser-extension \
             -x '*.DS_Store' '*__MACOSX*' '*.map'
 
           pub_date=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
@@ -636,15 +636,15 @@ jobs:
             macos|windows|android|ios) targets=("$REQUESTED_PLATFORMS") ;;
             *) echo "Unknown release target" >&2; exit 1 ;;
           esac
-          files=("$pub_dir/agent-me-browser-extension.zip" "$pub_dir/latest.json")
+          files=("$pub_dir/multi-muse-browser-extension.zip" "$pub_dir/latest.json")
           for platform in "${targets[@]}"; do
             case "$platform" in
               macos)
-                filename=agent-me-macos-universal.app.tar.gz
-                files+=("$pub_dir/agent-me-macos-universal.dmg") ;;
-              windows) filename=agent-me-windows-x64-setup.exe ;;
-              android) filename=agent-me-android-arm64-release.apk ;;
-              ios) filename=agent-me-ios-unsigned.ipa ;;
+                filename=multi-muse-macos-universal.app.tar.gz
+                files+=("$pub_dir/multi-muse-macos-universal.dmg") ;;
+              windows) filename=multi-muse-windows-x64-setup.exe ;;
+              android) filename=multi-muse-android-arm64-release.apk ;;
+              ios) filename=multi-muse-ios-unsigned.ipa ;;
             esac
             asset="$pub_dir/$filename"
             files+=("$asset")

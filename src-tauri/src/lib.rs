@@ -318,14 +318,14 @@ fn build_tray_menu(
       "Show / Hide Window",
       "Command Palette (Cmd/Ctrl+K)",
       "Refresh All Quotas",
-      "Quit AgentMe",
+      "Quit multi-muse",
     )
   } else {
     (
       "显示 / 隐藏窗口",
       "打开命令面板 (⌘K)",
       "一键刷新全部额度",
-      "退出 AgentMe",
+      "退出 multi-muse",
     )
   };
 
@@ -1352,9 +1352,9 @@ async fn set_app_language(
   #[cfg(desktop)]
   {
     let tooltip = if english {
-      "AgentMe · AI Account Cockpit"
+      "multi-muse · AI Account Cockpit"
     } else {
-      "AgentMe · AI 助手多账号工作台"
+      "multi-muse · AI 助手多账号工作台"
     };
     if let Some(state) = app.try_state::<TrayMenuState>() {
       state.english.store(english, Ordering::Release);
@@ -3460,24 +3460,24 @@ fn resolve_default_app_data_dir() -> Option<std::path::PathBuf> {
       std::path::PathBuf::from(home)
         .join("Library")
         .join("Application Support")
-        .join("com.yangxule1707.accountmanager")
+        .join("com.zzzzes.multimuse")
     });
   }
   #[cfg(windows)]
   {
     return std::env::var_os("APPDATA")
-      .map(|appdata| std::path::PathBuf::from(appdata).join("com.yangxule1707.accountmanager"));
+      .map(|appdata| std::path::PathBuf::from(appdata).join("com.zzzzes.multimuse"));
   }
   #[cfg(all(not(target_os = "macos"), not(windows)))]
   {
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-      return Some(std::path::PathBuf::from(xdg).join("com.yangxule1707.accountmanager"));
+      return Some(std::path::PathBuf::from(xdg).join("com.zzzzes.multimuse"));
     }
     std::env::var_os("HOME").map(|home| {
       std::path::PathBuf::from(home)
         .join(".local")
         .join("share")
-        .join("com.yangxule1707.accountmanager")
+        .join("com.zzzzes.multimuse")
     })
   }
 }
@@ -3563,7 +3563,7 @@ pub fn run() {
         }));
       }
       crate::applog!(
-        "[startup] AgentMe {} ({}) 启动",
+        "[startup] multi-muse {} ({}) 启动",
         app.package_info().version,
         platform::current_platform_name()
       );
@@ -3583,7 +3583,7 @@ pub fn run() {
         let _tray = TrayIconBuilder::with_id("main-tray")
           .icon(tray_icon)
           .menu(&tray_menu)
-          .tooltip("AgentMe · AI 助手多账号工作台")
+          .tooltip("multi-muse · AI 助手多账号工作台")
           .show_menu_on_left_click(false)
           .on_menu_event(|app_handle, event| {
             let id = event.id().as_ref();

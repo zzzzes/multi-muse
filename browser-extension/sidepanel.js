@@ -158,7 +158,7 @@ let mode = "chat";
 let state = {
   connectionStatus: "disconnected",
   lastError: "",
-  config: { port: 17865, token: "" },
+  config: { port: 17895, token: "" },
   accounts: [],
   activeTask: null,
   activeEngine: "",
@@ -803,7 +803,7 @@ $("#refresh-btn").addEventListener("click", () => {
 });
 
 $("#cfg-save-btn").addEventListener("click", async () => {
-  const port = Number($("#cfg-port").value || 17865);
+  const port = Number($("#cfg-port").value || 17895);
   const token = $("#cfg-token").value.trim();
   await chrome.runtime.sendMessage({
     type: "save_config",
@@ -943,7 +943,7 @@ async function bootstrap() {
   const initial = await chrome.runtime.sendMessage({ type: "get_state" });
   if (initial) {
     state = initial;
-    $("#cfg-port").value = String(state.config?.port || 17865);
+    $("#cfg-port").value = String(state.config?.port || 17895);
     $("#cfg-token").value = state.config?.token || "";
     if (!state.config?.token) {
       $("#settings-drawer").classList.remove("hidden");

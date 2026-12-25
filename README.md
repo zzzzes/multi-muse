@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="website/assets/app-logo.svg" width="112" height="112" alt="multi-muse 原创 Y2K 立体棱镜徽标">
+  <img src="website/assets/app-logo.png" width="112" height="112" alt="multi-muse 应用图标">
 </p>
 
 <h1 align="center">multi-muse</h1>
@@ -7,7 +7,7 @@
 <p align="center"><strong>简体中文</strong> | <a href="README.en.md">English</a></p>
 
 <p align="center">面向多 AI 账号隔离、千禧 Y2K 多主题桌面体验与安全优先多智能体协同的跨平台工作台。<br>
-基于 Tauri 2 · 原生 TypeScript / Vite · Apache-2.0 · 仓库 <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+基于 Tauri 2 · 原生 TypeScript / Vite · v1.0.0 · Apache-2.0 · 仓库 <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## 为什么做 multi-muse
 
@@ -16,7 +16,7 @@
 ### 原创 Y2K 千禧多主题桌面体验
 
 - 以 `data-theme`（浅 / 深）× `data-skin`（4 套原创皮肤）组合出 **8 套高对比配色**：**晴空 2008**、**经典 2006**、**午夜空间**、**像素牧场**。
-- 立体光泽标题栏、窗框与纸面分层、斜面立体按钮、标志性选中高亮（暖金为主，午夜空间为电光青）与 LED 状态灯，全部由纯 CSS 与矢量 SVG 构建，零外部字体、图片与网络依赖。
+- 立体光泽标题栏、窗框与纸面分层、斜面立体按钮、标志性选中高亮（暖金为主，午夜空间为电光青）与 LED 状态灯，全部由纯 CSS 主题层构建，零外部字体与网络依赖。
 - 界面信息密度与可读性优先：保留清晰的层级、焦点强调和键盘可达性，换肤不牺牲正文对比度。
 
 | 皮肤 | 模式 | 标题栏 | 窗框 | 纸面 / 侧栏 | 主强调 | 选中高亮 | 文字 |
@@ -70,7 +70,7 @@
 | `src-tauri/src/` | Tauri 2 命令、平台协议适配、会话 / 群聊 / 代理 / 同步 / 安全模块 |
 | `browser-extension/`、`browser-connector/` | Chrome MV3 扩展与本地中继 |
 | `sync-server/`、`sync-server-cf/`、`relay-worker/` | 自建 Rust 同步服务端、Cloudflare Workers 同步与中继 |
-| `website/` | 原创 Y2K 展示官网与矢量资源 |
+| `website/` | 原创 Y2K 展示官网与本地资源 |
 | `scripts/`、`docs/`、`updates/` | 构建与验证脚本、架构与发布文档、更新清单 |
 
 ## 本地开发、验证与构建
@@ -102,11 +102,21 @@ npm run check:version             # 校验四处构建版本一致
 
 - **macOS**：下载 `.dmg` 或 `.app.tar.gz`。构建未经过 Apple 公证，若被 Gatekeeper 拦截，可在系统设置中放行，或对已安装的应用包执行 `xattr -rd com.apple.quarantine <应用包路径>`。
 - **Windows**：下载 `-setup.exe` 安装运行，内置 Mihomo、Xray 与隔离 WebView2 Profile。
-- **Android / iOS**：支持 ARM64 `.apk` 与未签名 `.ipa` 自签安装。
+- **Android / iOS**：支持 ARM64 `.apk` 与未签名 `.ipa` 自签安装，可与旧版 AgentMe 共存安装。
 - **自建零知识同步服务端**：Docker 镜像 `ghcr.io/zzzzes/multi-muse-sync-server:latest`（[`sync-server/`](sync-server)）或 Cloudflare Workers 一键部署（[`sync-server-cf/`](sync-server-cf)）。
+
+### 与旧版 AgentMe 并行双开
+
+- **独立应用标识**：multi-muse v1.0.0 使用 `productName` `multi-muse` 与 identifier `com.zzzzes.multimuse`，可与运行中的 `AgentMe.app` 安全共存，互不覆盖安装、数据与单实例锁。
+- **独立数据目录**：macOS `~/Library/Application Support/com.zzzzes.multimuse/`；Windows `%APPDATA%\com.zzzzes.multimuse\`；Linux `~/.local/share/com.zzzzes.multimuse/`。旧版 AgentMe 数据目录保持不动；如手动迁移旧版 `accounts.json`，迁移后请将其中 `browserBridge.port` 从 `17865` 改为 `17895`（或留空以采用默认端口），避免与运行中的旧版端口冲突。
+- **本地桥接端口隔离**：默认 Browser Bridge 端口为 `17895`（旧版 AgentMe 为 `17865`）。Chrome MV3 扩展默认连接 `17895`，仍兼容在扩展设置中自定义任意 `>= 1024` 端口。
+- **双开注意事项**：
+  - 两版默认全局快捷键均为 `Alt+Space`，双开时建议在其中一版的设置里改用不同快捷键。
+  - 双开期间避免在两版同时发起 `cuedev://` / `hark-desktop://` OAuth 协议回调登录（系统仅保留一个默认协议处理器）。
+  - Windows 平台执行安装或升级 multi-muse 前请先退出旧版 AgentMe，避免安装器按可执行文件名误检运行中进程。
 
 ## 参考与致谢
 
 - **架构借鉴与演进**：multi-muse 的核心设计与架构借鉴并演进自开源项目 **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)**（Apache-2.0 License），特此致谢。上游开源致谢链同时保留：[ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager)、[qybaihe/botark](https://github.com/qybaihe/botark)、[Resinat/Resin](https://github.com/Resinat/Resin)。
-- **Y2K 主题设计理念**：Y2K 千禧桌面主题的设计理念参考 **[y2k-agent-themes](https://github.com/hellokaton/y2k-agent-themes)**（MIT License）。multi-muse 的全部样式、色板与矢量徽标均为原创实现，不含任何受版权保护的第三方位图素材。
+- **Y2K 主题设计理念**：Y2K 千禧桌面主题的设计理念参考 **[y2k-agent-themes](https://github.com/hellokaton/y2k-agent-themes)**（MIT License）。multi-muse 的全部 Y2K 样式表与 8 套色板均为原创纯 CSS 实现，零外部字体与网络依赖。
 - **开源协议**：本项目遵循 **[Apache-2.0](LICENSE)** 协议开源，第三方组件声明见 [`src-tauri/notices/`](src-tauri/notices)。

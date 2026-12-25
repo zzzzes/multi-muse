@@ -1,7 +1,7 @@
 Mihomo v1.19.35
 MetaCubeX and the Mihomo contributors
 
-AgentMe bundles Mihomo as a standalone executable under the GNU General
+multi-muse bundles Mihomo as a standalone executable under the GNU General
 Public License, version 3. The following links provide the upstream release,
 corresponding source code and build instructions for this version.
 

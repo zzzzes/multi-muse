@@ -1,7 +1,7 @@
 importScripts("cdp_engine.js");
 
 const DEFAULT_CONFIG = {
-  port: 17865,
+  port: 17895,
   token: "",
 };
 
@@ -112,7 +112,7 @@ async function loadConfig() {
     const saved = res?.[STORAGE_CONFIG_KEY];
     if (saved && typeof saved === "object") {
       currentConfig = {
-        port: Number(saved.port) >= 1024 && Number(saved.port) <= 65535 ? Number(saved.port) : 17865,
+        port: Number(saved.port) >= 1024 && Number(saved.port) <= 65535 ? Number(saved.port) : 17895,
         token: typeof saved.token === "string" ? saved.token.trim() : "",
       };
     }
@@ -145,7 +145,7 @@ async function loadConfig() {
 async function saveConfig(next) {
   const port = Number(next?.port);
   currentConfig = {
-    port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : 17865,
+    port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : 17895,
     token: typeof next?.token === "string" ? next.token.trim() : "",
   };
   await chrome.storage.local.set({ [STORAGE_CONFIG_KEY]: currentConfig });
@@ -524,7 +524,7 @@ function syncManagedTabNetworkGuard() {
   if (!chrome.declarativeNetRequest?.updateSessionRules) return Promise.resolve();
   const tabIds = Array.from(controlledTabIds).filter((id) => Number.isInteger(id) && id > 0);
   dnrSyncQueue = dnrSyncQueue.then(async () => {
-    const port = Number(currentConfig.port) || 17865;
+    const port = Number(currentConfig.port) || 17895;
     const addRules =
       tabIds.length === 0
         ? []

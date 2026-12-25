@@ -13,7 +13,7 @@ const CLI_STDOUT_MAX_BYTES: usize = 2 * 1024 * 1024;
 const OPENAI_RESPONSE_MAX_BYTES: usize = 8 * 1024 * 1024;
 const OPENAI_SSE_LINE_MAX_BYTES: usize = 1024 * 1024;
 const OPENAI_ERROR_BODY_MAX_BYTES: usize = 64 * 1024;
-const LOCAL_BROWSER_BRIDGE_PORT: u16 = 17865;
+const LEGACY_AGENTME_BROWSER_BRIDGE_PORT: u16 = 17865;
 
 fn is_loopback_host(host: &str) -> bool {
   let clean = host.trim_matches(['[', ']']).to_ascii_lowercase();
@@ -62,7 +62,13 @@ fn validate_openai_endpoint_url(raw: &str) -> Result<Url, String> {
   if is_blocked_metadata {
     return Err("API Base URL 不允许指向云元数据或链路本地地址".to_string());
   }
-  if is_local_host && parsed.port().unwrap_or_else(|| parsed.port_or_known_default().unwrap_or(0)) == LOCAL_BROWSER_BRIDGE_PORT {
+  let bridge_port = parsed
+    .port()
+    .unwrap_or_else(|| parsed.port_or_known_default().unwrap_or(0));
+  if is_local_host
+    && (bridge_port == LEGACY_AGENTME_BROWSER_BRIDGE_PORT
+      || bridge_port == crate::storage::DEFAULT_BROWSER_BRIDGE_PORT)
+  {
     return Err("API Base URL 不允许指向本地 Browser Bridge 端口".to_string());
   }
   Ok(parsed)
@@ -1062,6 +1068,9 @@ mod tests {
     assert!(validate_openai_endpoint_url("http://127.0.0.1:17865/v1").is_err());
     assert!(validate_openai_endpoint_url("http://localhost:17865/v1").is_err());
     assert!(validate_openai_endpoint_url("http://[::1]:17865/v1").is_err());
+    assert!(validate_openai_endpoint_url("http://127.0.0.1:17895/v1").is_err());
+    assert!(validate_openai_endpoint_url("http://localhost:17895/v1").is_err());
+    assert!(validate_openai_endpoint_url("http://[::1]:17895/v1").is_err());
     assert!(validate_openai_endpoint_url("http://127.0.0.1:11434/v1").is_ok());
     assert!(validate_openai_endpoint_url("http://localhost:8000/v1").is_ok());
     assert!(validate_openai_endpoint_url("https://api.deepseek.com/v1").is_ok());

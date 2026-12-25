@@ -305,7 +305,7 @@ fn default_reply_sound_volume() -> u8 {
   85
 }
 
-pub const DEFAULT_BROWSER_BRIDGE_PORT: u16 = 17865;
+pub const DEFAULT_BROWSER_BRIDGE_PORT: u16 = 17895;
 pub const DEFAULT_BROWSER_BRIDGE_MAX_STEPS: u8 = 12;
 
 fn default_browser_bridge_port() -> u16 {

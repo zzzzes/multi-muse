@@ -7284,7 +7284,7 @@ impl SessionManager {
           && crate::protocol_xiaodou::extract_xiaodou_session(&cookie_header).is_none())
     };
     if missing_auth {
-      return Err("该账号登录态缺失或已过期，请先在 AgentMe 中重新登录".to_string());
+      return Err("该账号登录态缺失或已过期，请先在 multi-muse 中重新登录".to_string());
     }
 
     let outcome = tokio::select! {

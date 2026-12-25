@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="website/assets/app-logo.svg" width="112" height="112" alt="multi-muse original Y2K prism emblem">
+  <img src="website/assets/app-logo.png" width="112" height="112" alt="multi-muse app icon">
 </p>
 
 <h1 align="center">multi-muse</h1>
@@ -7,7 +7,7 @@
 <p align="center"><a href="README.md">简体中文</a> | <strong>English</strong></p>
 
 <p align="center">A cross-platform workbench for isolated multi-account AI, a millennium Y2K multi-theme desktop experience, and security-first multi-agent collaboration.<br>
-Built with Tauri 2 · native TypeScript / Vite · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+Built with Tauri 2 · native TypeScript / Vite · v1.0.0 · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## Why multi-muse
 
@@ -16,7 +16,7 @@ A multi-account AI workbench should not settle for a flat blue-and-white templat
 ### Original Y2K Millennium Multi-Theme Desktop
 
 - Combines `data-theme` (light / dark) with `data-skin` (4 original skins) into **8 high-contrast palettes**: **Sky 2008**, **Classic 2006**, **Neon Space**, and **Pixel Garden**.
-- Glossy 3D title bars, window frames and layered paper surfaces, beveled 3D buttons, signature selection highlights (mostly warm gold, electric cyan in Neon Space), and LED status lights are built entirely from pure CSS and vector SVG, with zero external fonts, images, or network dependencies.
+- Glossy 3D title bars, window frames and layered paper surfaces, beveled 3D buttons, signature selection highlights (mostly warm gold, electric cyan in Neon Space), and LED status lights are built entirely from pure CSS theme layers, with zero external fonts or network dependencies.
 - Information density and readability come first: clear hierarchy, focus emphasis, and keyboard accessibility remain intact across every skin.
 
 | Skin | Mode | Title bar | Frame | Paper / Sidebar | Accent | Selection | Text |
@@ -102,11 +102,21 @@ Get platform builds from **[GitHub Releases](https://github.com/zzzzes/multi-mus
 
 - **macOS**: download `.dmg` or `.app.tar.gz`. Builds are not Apple-notarized; if Gatekeeper blocks the app, allow it in System Settings or run `xattr -rd com.apple.quarantine <app-path>` on the installed bundle.
 - **Windows**: run the `-setup.exe` installer with bundled Mihomo, Xray, and isolated WebView2 profiles.
-- **Android / iOS**: ARM64 `.apk` and unsigned `.ipa` for self-signing.
+- **Android / iOS**: ARM64 `.apk` and unsigned `.ipa` for self-signing; can be installed alongside AgentMe.
 - **Self-hosted zero-knowledge sync**: Docker image `ghcr.io/zzzzes/multi-muse-sync-server:latest` ([`sync-server/`](sync-server)) or Cloudflare Workers one-click deployment ([`sync-server-cf/`](sync-server-cf)).
+
+### Running Alongside AgentMe
+
+- **Independent app identity**: multi-muse v1.0.0 uses `productName` `multi-muse` and identifier `com.zzzzes.multimuse`, so it can safely coexist with a running `AgentMe.app` without overwriting its installation, data, or single-instance lock.
+- **Independent data directory**: macOS `~/Library/Application Support/com.zzzzes.multimuse/`; Windows `%APPDATA%\com.zzzzes.multimuse\`; Linux `~/.local/share/com.zzzzes.multimuse/`. The old AgentMe data directory stays untouched; if you manually migrate an old `accounts.json`, change `browserBridge.port` from `17865` to `17895` (or leave it empty) so it does not collide with a running AgentMe instance.
+- **Isolated local bridge port**: the default Browser Bridge port is `17895` (the previous AgentMe default was `17865`). The Chrome MV3 extension connects to `17895` by default and still supports custom ports `>= 1024` in its settings.
+- **Coexistence caveats**:
+  - Both apps default to the `Alt+Space` global shortcut; configure a distinct shortcut on one of them when running side by side.
+  - Avoid triggering `cuedev://` / `hark-desktop://` OAuth callbacks simultaneously in both apps, since the OS keeps a single default URL scheme handler.
+  - On Windows, quit the legacy AgentMe app before running the multi-muse installer/updater because both share the underlying executable name `multi-agent-account-manager.exe`.
 
 ## References & License
 
 - **Architecture inspiration and evolution**: multi-muse's core design and architecture are inspired by and evolved from the open-source project **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)** (Apache-2.0 License). The upstream acknowledgement chain is preserved: [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager), [qybaihe/botark](https://github.com/qybaihe/botark), and [Resinat/Resin](https://github.com/Resinat/Resin).
-- **Y2K theme design philosophy**: the millennium Y2K desktop theme philosophy references **[y2k-agent-themes](https://github.com/hellokaton/y2k-agent-themes)** (MIT License). All multi-muse styles, palettes, and vector emblems are original implementations and contain no copyrighted third-party bitmap assets.
+- **Y2K theme design philosophy**: the millennium Y2K desktop theme philosophy references **[y2k-agent-themes](https://github.com/hellokaton/y2k-agent-themes)** (MIT License). All multi-muse Y2K stylesheets and 8 palettes are original pure-CSS implementations with zero external font or network dependencies.
 - **License**: released under **[Apache-2.0](LICENSE)**. Third-party notices live in [`src-tauri/notices/`](src-tauri/notices).

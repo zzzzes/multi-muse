@@ -272,11 +272,11 @@ fn default_filename_for_platform(version: &str, url: &str) -> String {
   }
   let ver = clean_version(version);
   match crate::platform::current_platform_name() {
-    "macos" => format!("agent-me-{ver}-macos.app.tar.gz"),
-    "windows" => format!("agent-me-{ver}-windows-setup.exe"),
-    "android" => format!("agent-me-{ver}-android.apk"),
-    "ios" => "agent-me-ios-unsigned.ipa".to_string(),
-    _ => format!("agent-me-{ver}.bin"),
+    "macos" => format!("multi-muse-{ver}-macos.app.tar.gz"),
+    "windows" => format!("multi-muse-{ver}-windows-setup.exe"),
+    "android" => format!("multi-muse-{ver}-android.apk"),
+    "ios" => "multi-muse-ios-unsigned.ipa".to_string(),
+    _ => format!("multi-muse-{ver}.bin"),
   }
 }
 
@@ -399,7 +399,7 @@ async fn fetch_text_with_status(
 pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, String> {
   let current_version = app.package_info().version.to_string();
   let platform_key = crate::platform::current_platform_name();
-  let user_agent = format!("agent-me/{current_version}");
+  let user_agent = format!("multi-muse/{current_version}");
   let mut manifest_candidates = Vec::new();
 
   for manifest_url in [LATEST_MANIFEST_URL, RAW_MANIFEST_URL, JSDELIVR_MANIFEST_URL] {
@@ -1351,7 +1351,7 @@ mod tests {
   fn macos_swap_script_keeps_backup_until_launch_verified_and_rolls_back_on_failure() {
     let dir = std::env::temp_dir().join(format!("maam-updater-test-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
-    let dst = dir.join("AgentMe.app");
+    let dst = dir.join("multi-muse.app");
     let src_fail = dir.join("NewFail.app");
     let extract_fail = dir.join("extract_fail");
     std::fs::create_dir_all(dst.join("Contents/MacOS")).unwrap();

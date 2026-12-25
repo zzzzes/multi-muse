@@ -2038,7 +2038,7 @@ pub async fn upload_cloud_sync_bundle_checked(
           "POST",
           "https://api.github.com/gists".to_string(),
           serde_json::json!({
-            "description": "AgentMe Encrypted Cloud Sync Vault (AES-256-GCM)",
+            "description": "multi-muse Encrypted Cloud Sync Vault (AES-256-GCM)",
             "public": false,
             "files": files_obj
           })

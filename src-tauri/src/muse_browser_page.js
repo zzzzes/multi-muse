@@ -160,13 +160,13 @@
   const hitX = (Math.max(0, rect.left) + Math.min(innerWidth, rect.right)) / 2;
   const hitY = (Math.max(0, rect.top) + Math.min(innerHeight, rect.bottom)) / 2;
   if (!el.contains(document.elementFromPoint(hitX, hitY))) return fail("Another element covers the target. Read the tab again.");
-  if (sensitive(el)) return fail("This control needs manual input in AgentMe.");
+  if (sensitive(el)) return fail("This control needs manual input in multi-muse.");
   if (command.action === "click") {
     const link = el.closest("a[href]");
     if (link && (!webURL(link) || link.hasAttribute("download"))) return fail("This link needs manual confirmation.");
     const submit = el.form && (el.type === "submit" || el.type === "image");
     if (submit && (!searchForm(el.form) || el.hasAttribute("formaction") || el.hasAttribute("formtarget"))) {
-      return fail("Confirm this form manually in AgentMe.");
+      return fail("Confirm this form manually in multi-muse.");
     }
     inThisTab(link || (submit && el.form), () => el.click());
   } else if (command.action === "type") {

@@ -1,4 +1,4 @@
-// Clean-room DOM inspection & interaction driver injected on-demand into AgentMe WebViews
+// Clean-room DOM inspection & interaction driver injected on-demand into multi-muse WebViews
 // for Muse's native browser channel (macOS WKWebView & Windows WebView2).
 (function () {
   "use strict";

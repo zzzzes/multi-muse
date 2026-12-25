@@ -2,7 +2,7 @@ import type { AppDiagnostics } from "../types";
 
 export function formatDiagnosticsReport(info: AppDiagnostics): string {
   return [
-    "AgentMe diagnostics",
+    "multi-muse diagnostics",
     `appVersion: ${info.appVersion}`,
     `os: ${info.os}`,
     `arch: ${info.arch}`,

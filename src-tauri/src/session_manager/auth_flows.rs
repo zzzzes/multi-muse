@@ -815,7 +815,7 @@ impl SessionManager {
         .trigger_hark_browser_login_from_webview(app, &key.uuid, &oauth_url)
         .await;
     } else if key.provider_id.is_momo() && oauth_url == crate::providers::MOMO_BROWSER_SIGNIN {
-      // Open only the clean, built-in web entry. Momo has no verified AgentMe callback.
+      // Open only the clean, built-in web entry. Momo has no verified multi-muse callback.
       let Some(spec) = resolve_provider(&key.provider_id) else { return };
       self.open_external_signin(app, key, view_instance_id, spec.info.entry_url).await;
     } else if key.provider_id.is_muse() {
@@ -959,7 +959,7 @@ impl SessionManager {
       return match tokio::time::timeout(std::time::Duration::from_secs(600), rx).await {
         Ok(Ok(res)) => res,
         Ok(Err(_)) => Err("Cue 登录回调等待被中断".to_string()),
-        Err(_) => Err("等待浏览器授权超过 10 分钟；若稍后在浏览器点击「打开 AgentMe」，仍会自动完成写入".to_string()),
+        Err(_) => Err("等待浏览器授权超过 10 分钟；若稍后在浏览器点击「打开 multi-muse」，仍会自动完成写入".to_string()),
       };
     }
 
@@ -999,7 +999,7 @@ impl SessionManager {
       return match tokio::time::timeout(std::time::Duration::from_secs(600), rx).await {
         Ok(Ok(res)) => res,
         Ok(Err(_)) => Err("Cue 登录回调等待被中断".to_string()),
-        Err(_) => Err("等待浏览器授权超过 10 分钟，请在完成登录后回到「AgentMe」或粘贴 Token".to_string()),
+        Err(_) => Err("等待浏览器授权超过 10 分钟，请在完成登录后回到「multi-muse」或粘贴 Token".to_string()),
       };
     }
 
@@ -2898,7 +2898,7 @@ impl SessionManager {
           let html = Self::format_dot_oauth_callback_html(
             false,
             "授权校验失败",
-            "回调缺少 state 或 state 不匹配，请返回「AgentMe」重新发起登录。",
+            "回调缺少 state 或 state 不匹配，请返回「multi-muse」重新发起登录。",
           );
           let resp = format!(
             "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -2945,7 +2945,7 @@ impl SessionManager {
           let html = Self::format_dot_oauth_callback_html(
             false,
             "授权校验失败",
-            "回调缺少授权码，请返回「AgentMe」重新发起登录。",
+            "回调缺少授权码，请返回「multi-muse」重新发起登录。",
           );
           let resp = format!(
             "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -2969,7 +2969,7 @@ impl SessionManager {
             let html = Self::format_dot_oauth_callback_html(
               true,
               "授权成功，可关闭此标签页",
-              "已完成 ChatGPT Dot 凭据同步，请返回「AgentMe」继续对话。",
+              "已完成 ChatGPT Dot 凭据同步，请返回「multi-muse」继续对话。",
             );
             let resp = format!(
               "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",

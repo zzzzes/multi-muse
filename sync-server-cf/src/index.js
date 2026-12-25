@@ -1343,7 +1343,7 @@ export class SyncHubDO {
 
   closeBrowserShareSlot(slot) {
     if (!slot) return;
-    const msg = "AgentMe desktop disconnected or stopped sharing.";
+    const msg = "multi-muse desktop disconnected or stopped sharing.";
     if (slot.inFlight) {
       for (const call of slot.inFlight.values()) {
         if (typeof call.resolve === "function") {
@@ -1460,7 +1460,7 @@ export class SyncHubDO {
     if (!m) {
       return new Response(JSON.stringify({ error: "unauthorized" }), {
         status: 401,
-        headers: { ...BASE_HEADERS, "WWW-Authenticate": 'Bearer realm="AgentMe browser"' },
+        headers: { ...BASE_HEADERS, "WWW-Authenticate": 'Bearer realm="multi-muse browser"' },
       });
     }
     const hash = await sha256HexText(m[1]);
@@ -1500,7 +1500,7 @@ export class SyncHubDO {
     if (!pairing) {
       return new Response(JSON.stringify({ error: "unauthorized" }), {
         status: 401,
-        headers: { ...BASE_HEADERS, "WWW-Authenticate": 'Bearer realm="AgentMe browser"' },
+        headers: { ...BASE_HEADERS, "WWW-Authenticate": 'Bearer realm="multi-muse browser"' },
       });
     }
     if (parsed.err) return parsed.err;
@@ -1679,12 +1679,12 @@ export class SyncHubDO {
     });
     const tools = effReadOnly
       ? [
-          makeTool("read", "Read the active AgentMe browser tab text and links.", {}, [], true),
-          makeTool("search", "Search the web in AgentMe built-in browser.", { query: strRule(500), engine: { type: "string", enum: ["bing", "google", "baidu", "duckduckgo"] } }, ["query"], true),
+          makeTool("read", "Read the active multi-muse browser tab text and links.", {}, [], true),
+          makeTool("search", "Search the web in multi-muse built-in browser.", { query: strRule(500), engine: { type: "string", enum: ["bing", "google", "baidu", "duckduckgo"] } }, ["query"], true),
           makeTool("list_tabs", "List shared tabs.", {}, [], true),
         ]
       : [
-          makeTool("read", "Read the currently shared AgentMe tab.", {}, [], true),
+          makeTool("read", "Read the currently shared multi-muse tab.", {}, [], true),
           makeTool("navigate", "Open a URL.", { observation: strRule(36), url: strRule(2048) }, ["observation", "url"], false),
           makeTool("back", "Go back.", { observation: strRule(36) }, ["observation"], false),
           makeTool("click", "Click an element.", { observation: strRule(36), element: strRule(5) }, ["observation", "element"], false),
@@ -1708,7 +1708,7 @@ export class SyncHubDO {
           protocolVersion: protocols.includes(params.protocolVersion) ? params.protocolVersion : protocols[0],
           capabilities: { tools: {} },
           serverInfo: { name: "agentme-sync-browser", version: "1.0.0" },
-          instructions: "Use these tools to read and search the user's AgentMe built-in browser. Each connected Muse account receives its own dedicated browser tab and runs concurrently in parallel.",
+          instructions: "Use these tools to read and search the user's multi-muse built-in browser. Each connected Muse account receives its own dedicated browser tab and runs concurrently in parallel.",
         },
         { "Mcp-Session-Id": sid }
       );
@@ -1741,7 +1741,7 @@ export class SyncHubDO {
       if (!argsValid) return rpcErr(-32602, "Unknown tool or invalid arguments.");
       if (!liveSlot) {
         return reply({
-          content: [{ type: "text", text: "AgentMe desktop is not connected or browser sharing is turned off." }],
+          content: [{ type: "text", text: "multi-muse desktop is not connected or browser sharing is turned off." }],
           isError: true,
         });
       }

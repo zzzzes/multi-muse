@@ -237,15 +237,14 @@ test("y2k-theme.css defines all 8 palettes with required tokens and >=4.5:1 cont
 test("visual system is CSP-safe and has no external CDN/font/asset references", () => {
   const css = read("src/styles/y2k-theme.css");
   const html = read("index.html");
-  const svg = read("public/logos/multi-muse-logo.svg");
+  const logoBytes = fs.readFileSync(path.join(ROOT, "public/logos/multi-muse-logo.png"));
   assert.ok(!/@import\s+(?:url\()?["']?https?:/i.test(css), "no remote CSS import");
   assert.ok(!/@font-face/i.test(css), "no web font declarations");
   assert.ok(!/url\(\s*["']?(?:https?:)?\/\//i.test(css), "no remote url() in CSS");
-  assert.ok(!/fonts\.googleapis|fonts\.gstatic|cdn\.jsdelivr|unpkg\.com|cdnjs/i.test(css + html + svg));
+  assert.ok(!/fonts\.googleapis|fonts\.gstatic|cdn\.jsdelivr|unpkg\.com|cdnjs/i.test(css + html));
   assert.ok(!/https?:\/\//i.test(css), "no external URLs in Y2K stylesheet");
   assert.ok(!/https?:\/\//i.test(html), "no external URLs in index.html");
-  assert.ok(!/(?:href|xlink:href)=["']https?:\/\//i.test(svg), "no external references in logo SVG");
-  assert.ok(!/<image\b/i.test(svg), "logo must be pure vector");
+  assert.ok(logoBytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), "logo must be a valid local PNG");
   assert.ok(!css.includes("#07c160"), "WeChat green must not appear in Y2K palette");
 });
 
@@ -342,13 +341,12 @@ test("Y2K collapsed columns, neon borders, reduced motion and legacy cleanup sta
 test("brand refresh removes old AgentMe display names from user-facing files", () => {
   const html = read("index.html");
   assert.ok(html.includes("<title>multi-muse</title>"));
-  assert.ok(html.includes("/logos/multi-muse-logo.svg"));
-  const logo = read("public/logos/multi-muse-logo.svg");
-  assert.ok(logo.includes('viewBox="0 0 64 64"'));
-  assert.ok(logo.includes("multi-muse"));
+  assert.ok(html.includes("/logos/multi-muse-logo.png"));
+  assert.ok(fs.existsSync(path.join(ROOT, "public/logos/multi-muse-logo.png")));
+  assert.ok(fs.existsSync(path.join(ROOT, "website/assets/app-logo.png")));
 
   const ui = read("src/constants/ui.ts");
-  assert.ok(ui.includes('src="/logos/multi-muse-logo.svg"'));
+  assert.ok(ui.includes('src="/logos/multi-muse-logo.png"'));
   assert.ok(ui.includes('alt="multi-muse"'));
   const i18n = read("src/i18n.ts");
   assert.ok(!i18n.includes("AgentMe"));
@@ -381,5 +379,31 @@ test("brand refresh removes old AgentMe display names from user-facing files", (
     "Y2K 主题皮肤", "切换 Y2K 主题皮肤", "当前皮肤：{0}",
   ]) {
     assert.ok(en.includes(`"${phrase}"`), `missing English translation for ${phrase}`);
+  }
+});
+
+test("v1.0.0 standalone identity, port isolation and icons are in place", () => {
+  const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+  assert.equal(conf.productName, "multi-muse");
+  assert.equal(conf.identifier, "com.zzzzes.multimuse");
+
+  const storage = read("src-tauri/src/storage.rs");
+  assert.ok(
+    storage.includes("pub const DEFAULT_BROWSER_BRIDGE_PORT: u16 = 17895;"),
+    "storage.rs must default to the isolated browser bridge port 17895",
+  );
+
+  for (const rel of [
+    "src-tauri/icons/icon.icns",
+    "src-tauri/icons/icon.ico",
+    "src-tauri/icons/icon.png",
+    "src-tauri/icons/app-icon-source.png",
+    "browser-extension/icons/32.png",
+    "browser-extension/icons/64.png",
+    "browser-extension/icons/128.png",
+  ]) {
+    const file = path.join(ROOT, rel);
+    assert.ok(fs.existsSync(file), `${rel} must exist`);
+    assert.ok(fs.statSync(file).size > 0, `${rel} must be non-empty`);
   }
 });
