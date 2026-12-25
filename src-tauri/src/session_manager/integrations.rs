@@ -1,5 +1,11 @@
 use super::*;
 
+/// 内置浏览器没有持久化 rect 时的回退位置：x 对齐统一侧栏宽度（`LEFT_PANE_WIDTH`），
+/// y 对齐极简顶栏高度（`DESKTOP_WEBVIEW_TOP_OFFSET`），保证与子 WebView 的布局基准一致。
+#[cfg(desktop)]
+const DEFAULT_BUILTIN_BROWSER_FALLBACK_RECT: (f64, f64, f64, f64) =
+  (LEFT_PANE_WIDTH, DESKTOP_WEBVIEW_TOP_OFFSET, 760.0, 680.0);
+
 #[cfg(windows)]
 #[allow(dead_code)]
 enum WindowsBuiltinRebuildOutcome {
@@ -261,7 +267,7 @@ impl SessionManager {
         self.ui_zoom_factor(),
       )
     };
-    let (px, py, pw, ph) = rect.unwrap_or((420.0, 52.0, 760.0, 680.0));
+    let (px, py, pw, ph) = rect.unwrap_or(DEFAULT_BUILTIN_BROWSER_FALLBACK_RECT);
     let mut restored_urls: HashSet<String> = HashSet::new();
     let mut failed_items: Vec<crate::builtin_browser::BuiltinBrowserRecoverableTab> = Vec::new();
     let mut first_err: Option<String> = None;
@@ -733,7 +739,7 @@ impl SessionManager {
         let _ = wv.close();
       }
     }
-    let (px, py, pw, ph) = rect.unwrap_or((420.0, 52.0, 760.0, 680.0));
+    let (px, py, pw, ph) = rect.unwrap_or(DEFAULT_BUILTIN_BROWSER_FALLBACK_RECT);
     let mut rebuilt: Vec<BuiltinBrowserTabEntry> = Vec::with_capacity(old_tabs.len());
     let mut recoverable: Vec<(String, crate::builtin_browser::BuiltinBrowserRecoverableTab)> = Vec::new();
     let mut next_active = None;
@@ -1295,7 +1301,7 @@ impl SessionManager {
       let locked = self.inner.lock().await;
       locked.builtin_browser_rect
     };
-    let (px, py, pw, ph) = rect.unwrap_or((420.0, 52.0, 760.0, 680.0));
+    let (px, py, pw, ph) = rect.unwrap_or(DEFAULT_BUILTIN_BROWSER_FALLBACK_RECT);
     self
       .set_builtin_browser_layout(app, true, px, py, pw, ph, Some(normalized), None, None, false)
       .await?
@@ -1412,7 +1418,7 @@ impl SessionManager {
             Self::select_builtin_browser_tab_locked(&mut locked, &new_id, muse.map(|(lease, _)| lease));
             locked.builtin_browser_applied_proxy = proxy.as_ref().map(|u| u.to_string());
             let r = locked.builtin_browser_rect;
-            let (px, py, pw, ph) = r.unwrap_or((420.0, 52.0, 760.0, 680.0));
+            let (px, py, pw, ph) = r.unwrap_or(DEFAULT_BUILTIN_BROWSER_FALLBACK_RECT);
             let dir = locked.app_data_dir.clone();
             let zoom = self.ui_zoom_factor();
             drop(locked);
@@ -1520,7 +1526,7 @@ impl SessionManager {
           let nlbl = format!("builtin_browser_tab_{seq}");
           let (px, py, pw, ph) = locked
             .builtin_browser_rect
-            .unwrap_or((420.0, 52.0, 760.0, 680.0));
+            .unwrap_or(DEFAULT_BUILTIN_BROWSER_FALLBACK_RECT);
           (
             rec,
             nid,
@@ -1860,7 +1866,7 @@ impl SessionManager {
       locked.builtin_browser_next_tab_seq = seq + 1;
       let (px, py, pw, ph) = locked
         .builtin_browser_rect
-        .unwrap_or((420.0, 52.0, 760.0, 680.0));
+        .unwrap_or(DEFAULT_BUILTIN_BROWSER_FALLBACK_RECT);
       (
         tab,
         format!("builtin_browser_tab_{seq}"),
@@ -1983,7 +1989,7 @@ impl SessionManager {
         locked.builtin_browser_applied_proxy = proxy.as_ref().map(|u| u.to_string());
         let (px, py, pw, ph) = locked
           .builtin_browser_rect
-          .unwrap_or((420.0, 52.0, 760.0, 680.0));
+          .unwrap_or(DEFAULT_BUILTIN_BROWSER_FALLBACK_RECT);
         let dir = locked.app_data_dir.clone();
         let zoom = self.ui_zoom_factor();
         (new_id, new_label, px, py, pw, ph, dir, zoom, previous, update_user_active)
@@ -2093,7 +2099,7 @@ impl SessionManager {
       locked.builtin_browser_applied_proxy = proxy.as_ref().map(|u| u.to_string());
       let (px, py, pw, ph) = locked
         .builtin_browser_rect
-        .unwrap_or((420.0, 52.0, 760.0, 680.0));
+        .unwrap_or(DEFAULT_BUILTIN_BROWSER_FALLBACK_RECT);
       let dir = locked.app_data_dir.clone();
       let zoom = self.ui_zoom_factor();
       (new_id, new_label, px, py, pw, ph, dir, zoom)

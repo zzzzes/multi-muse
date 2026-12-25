@@ -84,9 +84,11 @@ fn debounced_store_save_delay(since_last_write: Option<std::time::Duration>) -> 
 const AUTO_ROUTE_STICKY_MAX_USED_PCT: u8 = 85;
 #[cfg_attr(not(desktop), allow(dead_code))]
 const AUTO_ROUTE_COOLDOWN_MS: u64 = 120_000;
-const LEFT_PANE_WIDTH: f64 = 340.0;
+/// 统一侧栏默认宽度（Alma 风格单侧栏，取代旧 QQ 双栏 72 + 264 + 18 布局）。
+const LEFT_PANE_WIDTH: f64 = 256.0;
+/// 极简顶栏高度，子 WebView 与内置浏览器默认 rect 的 y 偏移均以此为准。
 #[cfg_attr(not(desktop), allow(dead_code))]
-const DESKTOP_WEBVIEW_TOP_OFFSET: f64 = 52.0;
+const DESKTOP_WEBVIEW_TOP_OFFSET: f64 = 42.0;
 #[cfg(desktop)]
 const DESKTOP_RIGHT_DRAWER_WIDTH: f64 = 258.0;
 #[cfg(desktop)]

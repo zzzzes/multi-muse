@@ -4,7 +4,8 @@ use std::fs;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
-pub const BUILTIN_THEME_IDS: &[&str] = &["default", "retro-platinum", "retro-instrument"];
+pub const BUILTIN_THEME_IDS: &[&str] =
+  &["default", "retro-platinum", "retro-instrument", "alma-soft-dark"];
 
 const SCHEMA_VERSION: u32 = 1;
 const MAX_PLUGIN_ID_LEN: usize = 48;
@@ -45,8 +46,12 @@ multi-muse 主题插件目录 / Theme plugin directory
     Closing style tags, @import, remote urls, CSS expression(), behavior and -moz-binding are blocked.
   - Token 键必须以 --mm- 开头，且值不能包含危险字符或换行。
     Token keys must start with --mm- and values must not contain dangerous syntax or line breaks.
-  - 内置 ID（default / retro-platinum / retro-instrument）不可覆盖或删除。
-    Built-in IDs cannot be overwritten or deleted.
+  - 内置 ID（default / retro-platinum / retro-instrument / alma-soft-dark）不可覆盖或删除。
+    Built-in IDs (default / retro-platinum / retro-instrument / alma-soft-dark) cannot be overwritten or deleted.
+  - 受保护的布局变量（--wx-rail-w、--wx-list-w、--mm-sidebar-w、--mm-topbar-h 等）只能在 var() 中读取，
+    重新赋值会被安全审计拒绝；也禁止声明 @layer mm-guard。
+    Protected layout variables (--wx-rail-w, --wx-list-w, --mm-sidebar-w, --mm-topbar-h, ...) are read-only:
+    reassigning them or declaring @layer mm-guard is rejected by the CSS audit.
 ";
 
 const SAMPLE_THEME_CSS: &str = r#"/*
@@ -58,6 +63,14 @@ const SAMPLE_THEME_CSS: &str = r#"/*
  * 1. 直接修改下方变量与边框细节。Edit the variables and border details below.
  * 2. 在设置中重新加载主题插件即可生效，无需重启应用。
  *    Reload theme plugins in Settings; no app restart is required.
+ *
+ * 布局红线 / Layout guardrails:
+ * - 受保护的布局变量（--mm-sidebar-w、--mm-topbar-h、--wx-rail-w、--wx-list-w 等）由宿主维护并与原生
+ *   WebView 几何对齐，只能在 var() 中读取；任何重新赋值都会被安全审计拒绝。
+ *   Protected layout variables (--mm-sidebar-w, --mm-topbar-h, --wx-rail-w, --wx-list-w, ...) are owned
+ *   by the host and only readable via var(); reassigning them is rejected by the CSS audit.
+ * - 不要声明 @layer mm-guard：该层由宿主 theme-host.css 独占，用于锁定侧栏 / 顶栏 / 抽屉 / 分隔条几何。
+ *   Never declare @layer mm-guard: the host owns that layer to pin sidebar / top bar / drawer / resizer geometry.
  */
 
 :root {
@@ -66,15 +79,20 @@ const SAMPLE_THEME_CSS: &str = r#"/*
   --mm-retro-radius: var(--mm-radius-sm, 8px);
 }
 
-/* 精细边框与分隔线 / Fine border and divider tuning */
-.wx-rail,
-.wx-middle-col {
+/* 统一侧栏与极简顶栏：精细边框 / Fine border tuning for the unified sidebar & slim top bar */
+.alma-sidebar,
+.wx-stage-header {
   border-color: var(--mm-border-subtle, rgba(122, 98, 76, 0.24));
 }
 
-.wx-stage-header,
+/* 右侧详情抽屉 / Detail drawer */
 .wx-detail-drawer {
   border-color: var(--mm-border-subtle, rgba(122, 98, 76, 0.2));
+}
+
+/* 当前选中的会话行 / Active chat row */
+.wx-chat-row.active {
+  border-radius: var(--mm-retro-radius);
 }
 
 button,
@@ -550,6 +568,66 @@ fn forbidden_url_reason(arg: &str) -> Option<&'static str> {
   None
 }
 
+/// 受保护的布局自定义属性：由宿主 theme-host.css 定义并与原生 WebView 几何对齐。
+/// 主题插件只能在 `var()` 中只读引用，禁止在任何选择器（含 `:root`）下重新赋值，
+/// 也不能作为 manifest Token 键声明（其余 `--wx-*` 已被 `--mm-` 前缀规则拦住）。
+const PROTECTED_LAYOUT_CUSTOM_PROPERTIES: &[&str] = &[
+  "--wx-rail-w",
+  "--wx-list-w",
+  "--wx-list-search-pl",
+  "--wx-stage-header-pl",
+  "--mm-sidebar-w",
+  "--mm-topbar-h",
+];
+
+/// 返回规范化文本中被重新赋值的第一个受保护布局属性（属性名后跟可选空白与 `:`）。
+/// `var(--mm-sidebar-w)` 这类只读引用不会命中，调用方应传入去注释、解码转义后的小写文本。
+fn protected_layout_property_assignment(normalized: &str) -> Option<&'static str> {
+  PROTECTED_LAYOUT_CUSTOM_PROPERTIES
+    .iter()
+    .copied()
+    .find(|name| contains_css_property(normalized, name))
+}
+
+/// 检测 `@property` 注册规则是否指向受保护的布局自定义属性：
+/// 匹配 `@property` + 至少一个空白（含换行）+ 受保护变量名 + 非标识符字符边界。
+/// 规范化文本已完成去注释、转义解码与小写化，因此注释拆分（`@pro/**/perty`）、
+/// 转义（`\@property` / `\70 roperty` / `\2d\2d mm-sidebar-w`）与大写写法都会在此命中。
+fn guarded_property_at_rule(normalized: &str) -> Option<&'static str> {
+  let bytes = normalized.as_bytes();
+  let needle = b"@property";
+  if bytes.len() < needle.len() {
+    return None;
+  }
+  let mut i = 0usize;
+  while i + needle.len() <= bytes.len() {
+    if &bytes[i..i + needle.len()] == needle {
+      let mut j = i + needle.len();
+      let ws_start = j;
+      while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+        j += 1;
+      }
+      if j > ws_start {
+        for name in PROTECTED_LAYOUT_CUSTOM_PROPERTIES.iter().copied() {
+          let name_bytes = name.as_bytes();
+          if j + name_bytes.len() <= bytes.len()
+            && &bytes[j..j + name_bytes.len()] == name_bytes
+          {
+            let k = j + name_bytes.len();
+            let boundary_ok = k == bytes.len()
+              || !matches!(bytes[k], b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-');
+            if boundary_ok {
+              return Some(name);
+            }
+          }
+        }
+      }
+    }
+    i += 1;
+  }
+  None
+}
+
 const CSS_BANNED_SUBSTRINGS: &[&str] = &[
   "</style",
   "@import",
@@ -577,6 +655,16 @@ fn audit_css(css: &str) -> Result<(), String> {
   }
   if contains_css_property(&normalized, "behavior") {
     return Err("CSS 安全校验失败：禁止使用 behavior".to_string());
+  }
+  if let Some(name) = protected_layout_property_assignment(&normalized) {
+    return Err(format!(
+      "CSS 安全校验失败：禁止覆盖受保护的布局变量（{name}），只能在 var() 中读取"
+    ));
+  }
+  if let Some(name) = guarded_property_at_rule(&normalized) {
+    return Err(format!(
+      "CSS 安全校验失败：禁止通过 @property 注册受保护的布局变量（{name}）"
+    ));
   }
   if contains_guarded_layer(&normalized) {
     return Err("CSS 安全校验失败：禁止向受保护的几何层 @layer mm-guard 注入规则".to_string());
@@ -620,6 +708,13 @@ fn contains_dangerous_css_syntax(lower: &str, normalized: &str) -> bool {
   if contains_guarded_layer(lower) || contains_guarded_layer(normalized) {
     return true;
   }
+  // 只检查规范化文本：注释与转义已被还原，纯注释内的提及不算赋值，避免误杀。
+  if protected_layout_property_assignment(normalized).is_some() {
+    return true;
+  }
+  if guarded_property_at_rule(normalized).is_some() {
+    return true;
+  }
   false
 }
 
@@ -629,6 +724,9 @@ fn is_valid_token_key(key: &str) -> bool {
   }
   let rest = &key["--mm-".len()..];
   if rest.is_empty() {
+    return false;
+  }
+  if PROTECTED_LAYOUT_CUSTOM_PROPERTIES.contains(&key) {
     return false;
   }
   rest
@@ -1359,7 +1457,7 @@ pub fn open_themes_dir(app_data_dir: &Path) -> Result<String, String> {
 fn sample_manifest(id: &str) -> serde_json::Value {
   serde_json::json!({
     "_comment": "可直接编辑本文件与 theme.css，保存后在设置中重新加载主题插件即可热更新。",
-    "_commentTokens": "tokens 中的键必须以 --mm- 开头，值不能包含分号、花括号、url() 或换行等危险语法。",
+    "_commentTokens": "tokens 中的键必须以 --mm- 开头，值不能包含分号、花括号、url() 或换行等危险语法；--mm-sidebar-w / --mm-topbar-h 等布局变量为宿主保留，不能作为 Token 声明。",
     "schemaVersion": SCHEMA_VERSION,
     "id": id,
     "name": "My Retro Custom",
@@ -2305,5 +2403,450 @@ mod tests {
     let err = delete_theme_plugin(tmp.path(), "stray-dir").expect_err("missing manifest must block delete");
     assert!(err.contains("manifest.json"), "unexpected error: {err}");
     assert!(stray.join("notes.txt").exists());
+  }
+
+  #[test]
+  fn protects_alma_soft_dark_builtin_id() {
+    assert!(BUILTIN_THEME_IDS.contains(&"alma-soft-dark"));
+    assert!(validate_plugin_id("alma-soft-dark").is_err());
+
+    // Import must refuse the reserved id and leave nothing behind.
+    let tmp = TempDir::new();
+    let manifest = serde_json::json!({
+      "schemaVersion": 1,
+      "id": "alma-soft-dark",
+      "name": "Alma Soft Dark",
+      "css": ".alma-sidebar { --mm-accent: #45474e; }"
+    })
+    .to_string();
+    let err = import_theme_plugin(tmp.path(), &manifest, None)
+      .expect_err("reserved builtin id must not be importable");
+    assert!(err.contains("内置"), "unexpected error: {err}");
+    assert!(!tmp.themes().join("alma-soft-dark").exists());
+    assert!(!tmp.themes().join("alma-soft-dark.theme.json").exists());
+
+    // Hand-placed plugins using the reserved id are reported, never loaded, and never deleted.
+    let themes = tmp.themes();
+    write_dir_plugin(
+      &themes,
+      "alma-soft-dark",
+      serde_json::json!({
+        "schemaVersion": 1,
+        "id": "alma-soft-dark",
+        "name": "Alma Soft Dark"
+      }),
+      Some(".alma-sidebar { color: red; }"),
+    );
+    write_file(
+      &themes.join("alma-soft-dark.theme.json"),
+      &serde_json::json!({
+        "schemaVersion": 1,
+        "id": "alma-soft-dark",
+        "name": "Alma Soft Dark",
+        "css": ".alma-sidebar { color: red; }"
+      })
+      .to_string(),
+    );
+    let result = list_theme_plugins(tmp.path());
+    assert!(result.plugins.is_empty(), "plugins: {:?}", result.plugins);
+    assert!(result
+      .errors
+      .iter()
+      .any(|err| err.id == "alma-soft-dark" && err.error.contains("内置")));
+    let err = delete_theme_plugin(tmp.path(), "alma-soft-dark")
+      .expect_err("reserved builtin id must not be deletable");
+    assert!(err.contains("内置"), "unexpected error: {err}");
+    assert!(themes.join("alma-soft-dark").join("manifest.json").is_file());
+    assert!(themes.join("alma-soft-dark.theme.json").is_file());
+  }
+
+  #[test]
+  fn rejects_protected_layout_token_keys() {
+    // Reserved layout variables cannot be declared as manifest tokens.
+    for reserved in ["--mm-sidebar-w", "--mm-topbar-h", "--wx-rail-w", "--wx-list-w"] {
+      assert!(
+        !is_valid_token_key(reserved),
+        "expected reserved token key rejected: {reserved}"
+      );
+    }
+    // Near-miss names that merely share a prefix stay valid.
+    for allowed in [
+      "--mm-sidebar",
+      "--mm-sidebar-width",
+      "--mm-sidebar-w-custom",
+      "--mm-topbar",
+      "--mm-topbar-height",
+      "--mm-accent",
+    ] {
+      assert!(is_valid_token_key(allowed), "expected valid token key: {allowed}");
+    }
+
+    let tmp = TempDir::new();
+    write_dir_plugin(
+      &tmp.themes(),
+      "layout-tokens",
+      serde_json::json!({
+        "schemaVersion": 1,
+        "id": "layout-tokens",
+        "name": "Layout Tokens",
+        "tokens": {
+          "light": {
+            "--mm-sidebar-w": "256px",
+            "--mm-topbar-h": "42px",
+            "--mm-accent": "#45474e"
+          }
+        }
+      }),
+      Some(".ok { color: var(--mm-accent); }"),
+    );
+    let result = list_theme_plugins(tmp.path());
+    assert!(result.errors.is_empty(), "errors: {:?}", result.errors);
+    assert_eq!(result.plugins.len(), 1);
+    let pkg = &result.plugins[0];
+    assert_eq!(pkg.tokens.light.len(), 1);
+    assert_eq!(
+      pkg.tokens.light.get("--mm-accent").map(String::as_str),
+      Some("#45474e")
+    );
+    assert!(
+      pkg.warnings.iter().any(|w| w.contains("--mm-sidebar-w")),
+      "warnings: {:?}",
+      pkg.warnings
+    );
+    assert!(
+      pkg.warnings.iter().any(|w| w.contains("--mm-topbar-h")),
+      "warnings: {:?}",
+      pkg.warnings
+    );
+  }
+
+  #[test]
+  fn blocks_protected_layout_variable_assignments_in_css() {
+    // Every protected layout variable must be rejected when assigned, in any selector,
+    // with or without whitespace, semicolon or !important.
+    for name in [
+      "--wx-rail-w",
+      "--wx-list-w",
+      "--wx-list-search-pl",
+      "--wx-stage-header-pl",
+      "--mm-sidebar-w",
+      "--mm-topbar-h",
+    ] {
+      assert!(
+        audit_css(&format!(":root {{ {name}: 120px; }}")).is_err(),
+        "expected assignment rejected: {name}"
+      );
+      assert!(
+        audit_css(&format!(".alma-sidebar{{{name}   : 0px !important}}")).is_err(),
+        "expected assignment rejected: {name}"
+      );
+      let raw = format!(".x {{ {name}: 1px; }}");
+      let lower = raw.to_ascii_lowercase();
+      let normalized = normalize_css_for_audit(&lower);
+      assert!(
+        contains_dangerous_css_syntax(&lower, &normalized),
+        "expected dangerous syntax flag: {name}"
+      );
+    }
+
+    let blocked = [
+      (":root rail", ":root { --wx-rail-w: 120px; }"),
+      (":root list", ":root { --wx-list-w: 100px; }"),
+      ("sidebar", ".alma-sidebar { --mm-sidebar-w: 80px; }"),
+      ("stage header padding", ".wx-stage-header { --wx-stage-header-pl: 0px; }"),
+      ("list search padding", ".wx-middle-col { --wx-list-search-pl:0 }"),
+      ("topbar", ":root{--mm-topbar-h:42px}"),
+      ("mixed case", ".a { --MM-Sidebar-W: 80px; }"),
+      ("comment split name", ".a { --mm-/**/sidebar-w: 80px; }"),
+      ("comment before colon", ".a { --mm-topbar-h/**/: 42px; }"),
+      ("escaped letter", r".a { --mm-\73 idebar-w: 80px; }"),
+      ("escaped colon (conservative)", r".a { --mm-sidebar-w\3a 80px; }"),
+      ("escaped dashes", r".a { \2d\2d mm-sidebar-w: 80px; }"),
+      ("no semicolon", ".alma-sidebar { --mm-sidebar-w: 80px }"),
+      ("inside media", "@media (min-width: 0) { .x { --wx-list-w: 1px; } }"),
+      ("after comment", "/* note */ :root { --wx-rail-w: 120px; }"),
+    ];
+    for (label, css) in blocked {
+      let err = audit_css(css).err().unwrap_or_default();
+      assert!(!err.is_empty(), "expected blocked: {label}: {css}");
+      assert!(err.contains("布局变量"), "unexpected error for {label}: {err}");
+    }
+
+    let allowed = [
+      ("read sidebar width", ".alma-sidebar { width: var(--mm-sidebar-w); }"),
+      ("read with fallback", ".wx-stage-header { padding-left: var(--wx-stage-header-pl, 0px); }"),
+      ("read topbar height", ".wx-stage-header { height: var(--mm-topbar-h); }"),
+      ("spaced var", ".a { width: var( --mm-sidebar-w ); }"),
+      ("legacy read", ".a { margin-right: var(--wx-list-w, 264px); }"),
+      ("normal token", ":root { --mm-accent: #45474e; }"),
+      (
+        "near miss names",
+        ".a { --mm-sidebar: 1px; --mm-sidebar-width: 2px; --mm-topbar-height: 3px; }",
+      ),
+      ("suffixed name", ".a { --mm-sidebar-w-custom: 1px; }"),
+      ("prefixed name", ".a { --x--mm-sidebar-w: 1px; }"),
+      (
+        "assignment only inside comment",
+        "/* --mm-sidebar-w: 80px; :root { --wx-rail-w: 120px } */ .a { color: red; }",
+      ),
+    ];
+    for (label, css) in allowed {
+      assert!(audit_css(css).is_ok(), "expected allowed: {label}: {css}");
+      let lower = css.to_ascii_lowercase();
+      let normalized = normalize_css_for_audit(&lower);
+      assert!(
+        !contains_dangerous_css_syntax(&lower, &normalized),
+        "expected safe flag: {label}: {css}"
+      );
+    }
+
+    // Token values may read layout variables but never declare them.
+    assert!(sanitize_token_value("var(--mm-sidebar-w)").is_some());
+    assert!(sanitize_token_value("var(--mm-sidebar-w, 256px)").is_some());
+    assert!(sanitize_token_value("--mm-sidebar-w: 80px").is_none());
+
+    // Loading and importing plugins that override layout variables must fail.
+    let tmp = TempDir::new();
+    write_dir_plugin(
+      &tmp.themes(),
+      "layout-override",
+      serde_json::json!({
+        "schemaVersion": 1,
+        "id": "layout-override",
+        "name": "Layout Override"
+      }),
+      Some(":root { --mm-accent: #45474e; } .alma-sidebar { --mm-sidebar-w: 80px; }"),
+    );
+    let result = list_theme_plugins(tmp.path());
+    assert!(result.plugins.is_empty(), "plugins: {:?}", result.plugins);
+    assert!(result
+      .errors
+      .iter()
+      .any(|err| err.id == "layout-override" && err.error.contains("布局变量")));
+
+    let manifest = serde_json::json!({
+      "schemaVersion": 1,
+      "id": "layout-import",
+      "name": "Layout Import",
+      "css": ":root { --wx-rail-w: 120px; }"
+    })
+    .to_string();
+    let err =
+      import_theme_plugin(tmp.path(), &manifest, None).expect_err("layout override must be rejected");
+    assert!(err.contains("布局变量"), "unexpected error: {err}");
+    assert!(!tmp.themes().join("layout-import").exists());
+  }
+
+  #[test]
+  fn blocks_guarded_property_at_rule_targeting_layout_variables() {
+    // Every protected layout variable must be rejected when registered via @property.
+    for name in [
+      "--wx-rail-w",
+      "--wx-list-w",
+      "--wx-list-search-pl",
+      "--wx-stage-header-pl",
+      "--mm-sidebar-w",
+      "--mm-topbar-h",
+    ] {
+      let css = format!(
+        "@property {name} {{ syntax: \"<length>\"; inherits: false; initial-value: 0px; }}"
+      );
+      let err = audit_css(&css).err().unwrap_or_default();
+      assert!(!err.is_empty(), "expected blocked: {css}");
+      assert!(err.contains("@property"), "unexpected error for {name}: {err}");
+      assert!(err.contains("布局变量"), "unexpected error for {name}: {err}");
+      let raw = css.to_ascii_lowercase();
+      let normalized = normalize_css_for_audit(&raw);
+      assert!(
+        contains_dangerous_css_syntax(&raw, &normalized),
+        "expected dangerous syntax flag: {name}"
+      );
+      assert!(
+        sanitize_token_value(&css).is_none(),
+        "expected token value rejected: {name}"
+      );
+      assert!(
+        sanitize_token_value(&format!("@property {name}")).is_none(),
+        "expected @property token value rejected: {name}"
+      );
+    }
+
+    let blocked = [
+      (
+        "canonical sidebar",
+        "@property --mm-sidebar-w { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "canonical topbar",
+        "@property --mm-topbar-h { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "canonical rail",
+        "@property --wx-rail-w { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "canonical list",
+        "@property --wx-list-w { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "canonical search padding",
+        "@property --wx-list-search-pl { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "canonical stage header padding",
+        "@property --wx-stage-header-pl { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "comment split @property",
+        "@pro/**/perty --mm-sidebar-w { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "comment before variable name",
+        "@property /* note */ --mm-topbar-h { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "escaped @property",
+        r#"\@property --mm-sidebar-w { syntax: "<length>"; inherits: false; initial-value: 0px; }"#,
+      ),
+      (
+        "escaped letter in @property",
+        r#"@\70 roperty --mm-sidebar-w { syntax: "<length>"; inherits: false; initial-value: 0px; }"#,
+      ),
+      (
+        "escaped dashes in variable name",
+        r#"@property \2d\2d mm-sidebar-w { syntax: "<length>"; inherits: false; initial-value: 0px; }"#,
+      ),
+      (
+        "escaped letter in variable name",
+        r#"@property --mm-sidebar-\77  { syntax: "<length>"; inherits: false; initial-value: 0px; }"#,
+      ),
+      (
+        "uppercase",
+        "@PROPERTY --MM-SIDEBAR-W { SYNTAX: \"<length>\"; INHERITS: FALSE; INITIAL-VALUE: 0PX; }",
+      ),
+      (
+        "mixed case",
+        "@Property --Mm-Topbar-H { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "multiple whitespace and newlines",
+        "@property\n\n   --wx-list-w\n{\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}",
+      ),
+      (
+        "tab separated",
+        "@property\t--wx-rail-w\t{ syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "after other rules",
+        ".alma-sidebar { --mm-accent: #45474e; } @property --mm-sidebar-w { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+    ];
+    for (label, css) in blocked {
+      let err = audit_css(css).err().unwrap_or_default();
+      assert!(!err.is_empty(), "expected blocked: {label}: {css}");
+      assert!(
+        err.contains("@property") && err.contains("布局变量"),
+        "unexpected error for {label}: {err}"
+      );
+      let raw = css.to_ascii_lowercase();
+      let normalized = normalize_css_for_audit(&raw);
+      assert!(
+        contains_dangerous_css_syntax(&raw, &normalized),
+        "expected dangerous syntax flag: {label}: {css}"
+      );
+    }
+
+    let allowed = [
+      (
+        "custom property registration",
+        "@property --mm-custom-angle { syntax: \"<angle>\"; inherits: false; initial-value: 0deg; }",
+      ),
+      (
+        "near miss suffix",
+        "@property --mm-sidebar-width { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "near miss prefix",
+        "@property --x--mm-sidebar-w { syntax: \"<length>\"; inherits: false; initial-value: 0px; }",
+      ),
+      (
+        "read-only reference in syntax",
+        "@property --mm-custom-w { syntax: \"<length>\"; inherits: false; initial-value: var(--mm-sidebar-w); }",
+      ),
+      (
+        "mention only inside comment",
+        "/* @property --mm-sidebar-w { syntax: \"<length>\"; } */ .alma-sidebar { color: var(--mm-text); }",
+      ),
+      (
+        "normal token next to custom registration",
+        ":root { --mm-accent: #45474e; } @property --mm-custom-ease { syntax: \"*\"; inherits: false; }",
+      ),
+    ];
+    for (label, css) in allowed {
+      assert!(audit_css(css).is_ok(), "expected allowed: {label}: {css}");
+      let raw = css.to_ascii_lowercase();
+      let normalized = normalize_css_for_audit(&raw);
+      assert!(
+        !contains_dangerous_css_syntax(&raw, &normalized),
+        "expected safe flag: {label}: {css}"
+      );
+    }
+
+    // Loading and importing plugins that register a guarded property must fail.
+    let tmp = TempDir::new();
+    write_dir_plugin(
+      &tmp.themes(),
+      "property-override",
+      serde_json::json!({
+        "schemaVersion": 1,
+        "id": "property-override",
+        "name": "Property Override"
+      }),
+      Some("@property --mm-sidebar-w { syntax: \"<length>\"; inherits: false; initial-value: 0px; }"),
+    );
+    let result = list_theme_plugins(tmp.path());
+    assert!(result.plugins.is_empty(), "plugins: {:?}", result.plugins);
+    assert!(result
+      .errors
+      .iter()
+      .any(|err| err.id == "property-override" && err.error.contains("@property")));
+
+    let manifest = serde_json::json!({
+      "schemaVersion": 1,
+      "id": "property-import",
+      "name": "Property Import",
+      "css": "@property --wx-rail-w { syntax: \"<length>\"; inherits: false; initial-value: 0px; }"
+    })
+    .to_string();
+    let err = import_theme_plugin(tmp.path(), &manifest, None)
+      .expect_err("@property override must be rejected");
+    assert!(err.contains("@property"), "unexpected error: {err}");
+    assert!(!tmp.themes().join("property-import").exists());
+  }
+
+  #[test]
+  fn sample_theme_targets_alma_skeleton_without_layout_overrides() {
+    assert!(audit_css(SAMPLE_THEME_CSS).is_ok());
+    for selector in [
+      ".alma-sidebar",
+      ".wx-stage-header",
+      ".wx-detail-drawer",
+      ".wx-chat-row.active",
+    ] {
+      assert!(SAMPLE_THEME_CSS.contains(selector), "missing selector: {selector}");
+    }
+    assert!(!SAMPLE_THEME_CSS.contains(".wx-rail"), "legacy rail selector must be gone");
+    assert!(!SAMPLE_THEME_CSS.contains(".wx-middle-col"), "legacy list selector must be gone");
+    assert!(SAMPLE_THEME_CSS.contains("mm-guard"), "header must mention the guarded layer");
+    assert!(SAMPLE_THEME_CSS.contains("--mm-sidebar-w"), "header must mention layout variables");
+
+    // Sample manifest tokens never touch reserved layout keys.
+    let manifest = sample_manifest(SAMPLE_THEME_BASE_ID);
+    let tokens = manifest["tokens"].as_object().expect("tokens object");
+    for (mode, set) in tokens {
+      for key in set.as_object().expect("token set object").keys() {
+        assert!(is_valid_token_key(key), "invalid sample token key ({mode}): {key}");
+      }
+    }
   }
 }
