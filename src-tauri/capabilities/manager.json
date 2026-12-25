@@ -171,6 +171,11 @@
     "allow-delete-scheduled-task",
     "allow-run-scheduled-task-now",
     "allow-get-account-usage-metrics",
-    "allow-get-custom-reply-sound-data-url"
+    "allow-get-custom-reply-sound-data-url",
+    "allow-list-theme-plugins",
+    "allow-import-theme-plugin",
+    "allow-delete-theme-plugin",
+    "allow-open-themes-dir",
+    "allow-create-sample-theme-plugin"
   ]
 }

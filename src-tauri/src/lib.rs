@@ -27,6 +27,7 @@ mod singbox_sidecar;
 mod site_adapters;
 mod storage;
 mod sync_bundle;
+mod theme_plugins;
 mod updater;
 
 use platform::ProxyTestResult;
@@ -1212,6 +1213,84 @@ async fn get_app_diagnostics(
     prompt_templates_count: snapshot.prompt_templates.len(),
     active_provider_id: snapshot.selected_provider_id.as_str().to_string(),
   })
+}
+
+#[tauri::command]
+async fn list_theme_plugins(
+  app: AppHandle,
+  webview: tauri::Webview,
+) -> Result<theme_plugins::ThemePluginListResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以读取主题插件列表".to_string());
+  }
+  let data_dir = app
+    .path()
+    .app_data_dir()
+    .map_err(|err| format!("无法读取应用数据目录：{err}"))?;
+  Ok(theme_plugins::list_theme_plugins(&data_dir))
+}
+
+#[tauri::command]
+async fn import_theme_plugin(
+  app: AppHandle,
+  webview: tauri::Webview,
+  manifest_json: String,
+  custom_css: Option<String>,
+) -> Result<theme_plugins::ThemePluginPackage, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导入主题插件".to_string());
+  }
+  let data_dir = app
+    .path()
+    .app_data_dir()
+    .map_err(|err| format!("无法读取应用数据目录：{err}"))?;
+  theme_plugins::import_theme_plugin(&data_dir, &manifest_json, custom_css.as_deref())
+}
+
+#[tauri::command]
+async fn delete_theme_plugin(
+  app: AppHandle,
+  webview: tauri::Webview,
+  plugin_id: String,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以删除主题插件".to_string());
+  }
+  let data_dir = app
+    .path()
+    .app_data_dir()
+    .map_err(|err| format!("无法读取应用数据目录：{err}"))?;
+  theme_plugins::delete_theme_plugin(&data_dir, &plugin_id)
+}
+
+#[tauri::command]
+async fn open_themes_dir(
+  app: AppHandle,
+  webview: tauri::Webview,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以打开主题插件目录".to_string());
+  }
+  let data_dir = app
+    .path()
+    .app_data_dir()
+    .map_err(|err| format!("无法读取应用数据目录：{err}"))?;
+  theme_plugins::open_themes_dir(&data_dir)
+}
+
+#[tauri::command]
+async fn create_sample_theme_plugin(
+  app: AppHandle,
+  webview: tauri::Webview,
+) -> Result<theme_plugins::ThemePluginPackage, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以创建示例主题插件".to_string());
+  }
+  let data_dir = app
+    .path()
+    .app_data_dir()
+    .map_err(|err| format!("无法读取应用数据目录：{err}"))?;
+  theme_plugins::create_sample_theme_plugin(&data_dir)
 }
 
 #[tauri::command]
@@ -3868,6 +3947,11 @@ pub fn run() {
       set_protocol_capture_enabled,
       export_protocol_capture,
       get_app_diagnostics,
+      list_theme_plugins,
+      import_theme_plugin,
+      delete_theme_plugin,
+      open_themes_dir,
+      create_sample_theme_plugin,
       remove_account,
       reorder_accounts,
       reload_account,

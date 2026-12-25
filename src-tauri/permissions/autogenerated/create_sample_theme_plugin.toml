@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-create-sample-theme-plugin"
+description = "Enables the create_sample_theme_plugin command without any pre-configured scope."
+commands.allow = ["create_sample_theme_plugin"]
+
+[[permission]]
+identifier = "deny-create-sample-theme-plugin"
+description = "Denies the create_sample_theme_plugin command without any pre-configured scope."
+commands.deny = ["create_sample_theme_plugin"]

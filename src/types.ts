@@ -920,3 +920,50 @@ export interface ChatStreamDeltaEvent {
   content: string;
   historyVersion?: string;
 }
+
+export interface ThemePluginPreviewPalette {
+  bg: string;
+  surface: string;
+  accent: string;
+  text: string;
+}
+
+export interface ThemePluginPreview {
+  light?: ThemePluginPreviewPalette | null;
+  dark?: ThemePluginPreviewPalette | null;
+}
+
+export interface ThemePluginTokenSets {
+  light: Record<string, string>;
+  dark: Record<string, string>;
+}
+
+export interface ThemePluginPackage {
+  schemaVersion: number;
+  id: string;
+  name: string;
+  nameZh?: string | null;
+  description: string;
+  descriptionZh?: string | null;
+  version: string;
+  author: string;
+  source: string;
+  modes: Array<"light" | "dark">;
+  preview?: ThemePluginPreview | null;
+  tokens: ThemePluginTokenSets;
+  css: string;
+  warnings: string[];
+  dirPath?: string | null;
+}
+
+export interface ThemePluginLoadError {
+  id: string;
+  path: string;
+  error: string;
+}
+
+export interface ThemePluginListResult {
+  themesDir: string;
+  plugins: ThemePluginPackage[];
+  errors: ThemePluginLoadError[];
+}

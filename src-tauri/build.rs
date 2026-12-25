@@ -164,6 +164,11 @@ const APP_COMMANDS: &[&str] = &[
   "get_account_usage_metrics",
   "get_custom_reply_sound_data_url",
   "get_app_diagnostics",
+  "list_theme_plugins",
+  "import_theme_plugin",
+  "delete_theme_plugin",
+  "open_themes_dir",
+  "create_sample_theme_plugin",
 ];
 
 fn main() {
