@@ -6,14 +6,14 @@
 
 multi-muse 是基于 Tauri 2 + 原生 TypeScript/Vite 的跨平台（macOS / Windows / Android / iOS）多 AI 账号隔离工作台：每个账号独立 WebView profile，叠加原生协议直连（Muse / Hark / Cue / 小豆 / Dot）、多智能体群聊、代理池（Mihomo 主 + Xray 辅）、零知识同步、内置浏览器 + Chrome MV3 扩展、IM 渠道、定时任务与插件化主题体系（桌面端为 **Alma 极简工作台 UI**：单统一可折叠侧栏 + `42px` 面包屑顶栏 + 去气泡编辑风对话流 + 居中悬浮圆角输入台 + 双栏可搜索设置页；内置主题 `default`（Alma 极简石墨）/ `alma-soft-dark`（Alma 柔和深灰）、复古示例 `retro-platinum` / `retro-instrument` 与 `<dataDir>/themes/` 本地热重载插件，规范见 [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md)）。
 
-桌面应用 productName 为 **multi-muse**，identifier 为 `com.zzzzes.multimuse`，macOS / Windows / Linux 应用数据目录统一使用 `com.zzzzes.multimuse`，本地 Browser Bridge 默认端口为 `17895`（旧版 AgentMe 为 `17865`），可与运行中的 `/Applications/AgentMe.app` 安全并行双开。Android 原生插件内部 Kotlin 包名仍保留 `com.yangxule1707.accountmanager`（与 App identifier 独立，保障插件注册与共存安装）。面向用户界面与品牌标识统一为 **multi-muse**，版本以 `package.json` 为准（当前 2.0.0，Apache-2.0）。完整架构见 [`docs/architecture.md`](docs/architecture.md)。
+桌面应用 productName 为 **multi-muse**，identifier 为 `com.zzzzes.multimuse`，macOS / Windows / Linux 应用数据目录统一使用 `com.zzzzes.multimuse`，本地 Browser Bridge 默认端口为 `17895`（旧版 AgentMe 为 `17865`），可与运行中的 `/Applications/AgentMe.app` 安全并行双开。Android 原生插件内部 Kotlin 包名仍保留 `com.yangxule1707.accountmanager`（与 App identifier 独立，保障插件注册与共存安装）。面向用户界面与品牌标识统一为 **multi-muse**，版本以 `package.json` 为准（当前 2.0.1，Apache-2.0）。完整架构见 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 目录地图
 
 | 路径 | 说明 |
 | --- | --- |
 | `src/views/`、`src/utils/` | 前端面板与纯逻辑模块（含主题插件加载 / 校验 / 热重载模块 `themePlugins.ts`，以及 4 套内置主题定义与 `THEME_GEOMETRY_GUARD_CSS` 护栏样式）；新功能优先放这里，不要继续膨胀 `main.ts` |
-| `src/views/almaSidebar.ts` | Alma 桌面单统一侧栏渲染：固定 5 段结构（顶部标题带 / 分区模式切换 / 轻量检索与平台筛选 / 主滚动列表 / 极简底栏），输出 `<aside class="alma-sidebar wx-middle-col">` + `#alma-sidebar-resizer` 两个根节点，并与 `<main class="wx-stage">` 组成桌面壳层；折叠态的舞台图标簇 `renderAlmaStageCluster`；所有原有交互 ID / data-* 钩子保留 |
+| `src/views/almaSidebar.ts` | Alma 桌面单统一侧栏渲染：固定 5 段结构（顶部标题带 / 按行竖向主导航 / 轻量检索与平台筛选下拉 / 主滚动列表 / 极简底栏），输出 `<aside class="alma-sidebar wx-middle-col">` + `#alma-sidebar-resizer` 两个根节点，并与 `<main class="wx-stage">` 组成桌面壳层；折叠态的舞台图标簇 `renderAlmaStageCluster`；所有原有交互 ID / data-* 钩子保留 |
 | `src/styles/theme-host.css` | 主题宿主样式层（`data-theme` × `--mm-*` 语义 Token，纯 CSS 零外链，首行声明 `@layer mm-guard` 锁定 5 条 Alma 原生 WebView 几何红线），并承载 `.alma-sidebar` / `.alma-composer-card` / `.alma-settings-*` 的 Token 级润色 |
 | `src/styles/alma-desktop.css` | Alma 桌面视觉系统：所有规则限定在 `.desktop-shell.wx-desktop` / `.alma-shell` / `.alma-settings-modal` 下，不触碰 `.wx-mobile` 依赖的共享原子类；仅消费 `--mm-*` Token，文件内 `--alma-*` 为桌面私有派生量（不属于主题插件契约）；在 `mobile-wx.css` 之后、`theme-host.css` 之前引入，几何与 `main.ts` 的 `DESKTOP_TOPBAR_HEIGHT = 42` / `getDesktopLeftPaneWidth()`（侧栏默认 `256`，范围 `200`–`380`）对齐 |
 | `src/main.ts` | 约 1.99 万行的前端巨石：UI 状态、事件订阅、`callCommand`、`render`、`bootstrap` |

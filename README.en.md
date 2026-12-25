@@ -7,7 +7,7 @@
 <p align="center"><a href="README.md">简体中文</a> | <strong>English</strong></p>
 
 <p align="center">A cross-platform workbench for isolated multi-account AI, the Alma minimal workbench, a pluggable theme system, and security-first multi-agent collaboration.<br>
-Built with Tauri 2 · native TypeScript / Vite · v2.0.0 · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+Built with Tauri 2 · native TypeScript / Vite · v2.0.1 · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## Why multi-muse
 
@@ -15,7 +15,7 @@ A multi-account AI workbench should not settle for a generic flat template, nor 
 
 ### Alma Minimal Workbench UI
 
-- **Single unified collapsible sidebar**: the old multi-column skeleton is replaced by one sidebar — four sections (Workbench / Group chats / Proxy pools / Notes), a global search box, a platform filter strip, and lightweight conversation rows (presence dot / quota micro-indicator / unread badge). Drag to resize, double-click to restore the default width, drag fully left to collapse; once collapsed, the top bar embeds an expand + search + new icon cluster.
+- **Single unified collapsible sidebar**: the old multi-column skeleton is replaced by one sidebar — left-aligned vertical primary navigation rows (`Workbench / Group chats / Proxy pools / Notes`), a global search box, a sidebar-anchored platform filter dropdown, and lightweight conversation rows (presence dot / quota micro-indicator / unread badge). Drag to resize, double-click to restore the default width, drag fully left to collapse; once collapsed, the top bar embeds an expand + search + new icon cluster.
 - **42px breadcrumb top bar**: a `Platform / Account` breadcrumb plus the native / web mode label and quota pill, with the built-in browser, search, Markdown export, topic history, and new-conversation actions on the right.
 - **Bubble-free editor-style conversation flow**: direct and group chats share a bubble-free, editor-like layout — user turns sit on a soft paper block while AI replies land directly on the stage, so long-form reading stays unbroken.
 - **Centered floating rounded composer**: a rounded input card (attachments / multimodal files / `Enter` to send) floating above the bottom of the stage, never scrolling with messages.

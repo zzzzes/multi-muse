@@ -1142,79 +1142,113 @@ code {
   background: var(--mm-accent);
 }
 
+/* 顶部主导航：竖向逐行左对齐（与客户端桌面端一致），下方 1px 发丝线分隔 */
 .alma-sb-modes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px;
-  margin-bottom: 8px;
-  padding: 6px 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 10px 8px;
+  padding: 4px 0 6px;
+  border-bottom: 1px solid var(--mm-border);
 }
 
+/* 与 .alma-sb-row 共享水平几何：10px 外槽 + 4px 内距 + 26px 图标槽（同 .alma-sb-lead），标签与行名同起于 48px */
 .alma-sb-mode {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
   min-width: 0;
-  padding: 6px 2px 5px;
-  color: var(--mm-text-muted);
+  padding: 0 4px;
+  color: var(--mm-text-sub);
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--mm-radius-sm);
+  font-family: inherit;
+  text-align: left;
   cursor: pointer;
   transition:
     background 130ms ease,
-    color 130ms ease;
+    color 130ms ease,
+    box-shadow 130ms ease;
 }
 
-.alma-sb-mode:hover {
+.alma-sb-mode:hover:not(.active) {
   color: var(--mm-text);
   background: var(--mm-list-hover);
 }
 
+/* Alma 签名：安静的轻浮卡选中态（内嵌 1px 描边 + 极淡投影，无彩色强调条） */
 .alma-sb-mode.active {
   color: var(--mm-text);
   background: var(--mm-list-active);
-  border-color: var(--mm-border);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow:
+    inset 0 0 0 1px var(--mm-border),
+    0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+html[data-theme="dark"] .alma-sb-mode.active {
+  box-shadow:
+    inset 0 0 0 1px var(--mm-border-strong),
+    0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
 .alma-sb-mode-ico {
   display: grid;
   place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  color: var(--mm-text-muted);
+}
+
+.alma-sb-mode-ico svg {
+  width: 14px;
+  height: 14px;
+}
+
+.alma-sb-mode.active .alma-sb-mode-ico {
+  color: var(--mm-text);
 }
 
 .alma-sb-mode-label {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  max-width: 100%;
-  font-size: 0.6rem;
+  font-size: 0.72rem;
   font-weight: 600;
+  letter-spacing: -0.005em;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* 右侧轻数量徽标：随行内排布于行尾，不遮挡标签 */
 .alma-sb-mode-dot {
-  position: absolute;
-  top: 3px;
-  right: 4px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  color: var(--mm-accent-fg);
-  background: var(--mm-accent);
-  border-radius: 7px;
+  flex-shrink: 0;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  color: var(--mm-text-muted);
+  background: color-mix(in srgb, var(--mm-text) 7%, transparent);
+  border-radius: 8px;
   font-family: var(--font-mono);
-  font-size: 0.5rem;
+  font-size: 0.56rem;
   font-weight: 700;
-  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
   text-align: center;
 }
 
+.alma-sb-mode.active .alma-sb-mode-dot {
+  color: var(--mm-text-sub);
+}
+
 .alma-sb-mode-dot.alert {
-  background: var(--led-danger);
   color: #ffffff;
+  background: var(--led-danger);
 }
 
 .alma-sb-search {
@@ -1259,60 +1293,206 @@ code {
   color: var(--mm-text-muted);
 }
 
-.alma-provider-strip {
-  display: flex;
-  gap: 4px;
+/* 平台筛选：简洁全宽下拉（与客户端 .alma-platform-filter 一致）。菜单锚定在侧栏内部，永不越过侧栏宽度，无横向溢出遮挡 */
+.alma-platform-filter {
+  position: relative;
   padding: 0 10px;
   margin-bottom: 8px;
-  overflow: hidden;
 }
 
-.alma-sb-chip {
-  position: relative;
-  display: inline-flex;
+.alma-platform-select-btn {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 9px;
+  gap: 7px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px 0 9px;
   color: var(--mm-text-sub);
-  background: transparent;
+  background: var(--mm-input-bg);
   border: 1px solid var(--mm-border);
-  border-radius: 12px;
-  font-size: 0.62rem;
+  border-radius: var(--mm-radius-sm);
+  font-family: inherit;
+  font-size: 0.7rem;
   font-weight: 600;
-  white-space: nowrap;
+  text-align: left;
   cursor: pointer;
   transition:
     background 130ms ease,
+    border-color 130ms ease,
     color 130ms ease,
-    border-color 130ms ease;
+    box-shadow 130ms ease;
 }
 
-.alma-sb-chip:hover {
-  background: var(--mm-list-hover);
+.alma-platform-select-btn:hover {
   color: var(--mm-text);
-}
-
-.alma-sb-chip.active {
-  color: var(--mm-list-active-text);
-  background: var(--mm-list-active);
   border-color: var(--mm-border-strong);
 }
 
-.alma-sb-picker-btn {
-  width: 24px;
-  padding: 0;
-  justify-content: center;
+.alma-platform-select-btn.open,
+.alma-platform-select-btn[aria-expanded="true"] {
+  color: var(--mm-text);
+  background: var(--mm-list-active);
+  border-color: var(--mm-border-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
-.alma-sb-chip-dot {
+.alma-platform-select-btn:focus-visible,
+.alma-platform-opt:focus-visible,
+.alma-sb-mode:focus-visible {
+  outline: 2px solid var(--mm-accent);
+  outline-offset: 1px;
+}
+
+/* 14px 单色图标槽（“全部平台”为 4 格图标，具体平台镜像当前选中项） */
+.alma-platform-ico {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--mm-text-muted);
+}
+
+/* 演示用平台字母微章（真实客户端此处为 14px 平台 logo） */
+.alma-platform-glyph {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--mm-text-sub);
+  background: var(--mm-input-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.alma-platform-select-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 克制数字微标：等宽、弱化，不与未读徽标争抢注意力 */
+.alma-platform-count {
+  flex-shrink: 0;
+  color: var(--mm-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.alma-platform-select-btn.open .alma-platform-count,
+.alma-platform-select-btn[aria-expanded="true"] .alma-platform-count {
+  color: var(--mm-text-sub);
+}
+
+.alma-platform-chevron {
+  flex-shrink: 0;
+  color: var(--mm-text-muted);
+  transition: transform 160ms ease;
+}
+
+.alma-platform-select-btn.open .alma-platform-chevron,
+.alma-platform-select-btn[aria-expanded="true"] .alma-platform-chevron {
+  transform: rotate(180deg);
+}
+
+.alma-platform-menu {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  z-index: 6;
+  top: calc(100% + 4px);
+  left: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: var(--mm-radius);
+  box-shadow:
+    0 2px 6px -2px rgba(0, 0, 0, 0.08),
+    0 10px 28px -10px rgba(0, 0, 0, 0.22);
+  animation: mm-drop 140ms ease-out;
+}
+
+.alma-platform-menu[hidden] {
+  display: none;
+}
+
+html[data-theme="dark"] .alma-platform-menu {
+  border-color: var(--mm-border-strong);
+  box-shadow:
+    0 2px 6px -2px rgba(0, 0, 0, 0.4),
+    0 12px 30px -10px rgba(0, 0, 0, 0.6);
+}
+
+.alma-platform-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 9px;
+  color: var(--mm-text-sub);
+  background: transparent;
+  border: 0;
+  border-radius: var(--mm-radius-sm);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.alma-platform-opt:hover {
+  color: var(--mm-text);
+  background: var(--mm-list-hover);
+}
+
+.alma-platform-opt.active {
+  color: var(--mm-text);
+  font-weight: 600;
+}
+
+.alma-platform-opt-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 未读 / 告警微点：仅在非选中项上显示 */
+.alma-platform-opt-dot {
+  flex-shrink: 0;
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--mm-accent);
+}
+
+.alma-platform-opt-dot.alert {
+  background: var(--led-danger);
+}
+
+.alma-platform-check {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--mm-text);
 }
 
 .alma-sb-scroll {
@@ -1342,6 +1522,11 @@ code {
 
 .alma-sb-row:hover {
   background: var(--mm-list-hover);
+}
+
+/* 平台筛选：被过滤掉的会话行直接移除排版（作者样式 display:flex 会压过 UA 的 [hidden]） */
+.alma-sb-row[hidden] {
+  display: none;
 }
 
 /* Alma 签名：安静的纯白浮卡选中态（无彩色强调条） */
@@ -1878,13 +2063,15 @@ html[data-theme="dark"] .alma-sb-row.active {
 /* ---------- 内置复古插件效果移植（仅作用于演示壳层，与 PLATINUM_CSS / INSTRUMENT_CSS 对齐） ---------- */
 
 html[data-theme-id="retro-platinum"] .alma-topbar,
-html[data-theme-id="retro-platinum"] .wx-search-box {
+html[data-theme-id="retro-platinum"] .wx-search-box,
+html[data-theme-id="retro-platinum"] .alma-platform-select-btn {
   background-color: var(--mm-header-bg);
   background-image: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3px);
 }
 
 html[data-theme-id="retro-platinum"][data-theme="dark"] .alma-topbar,
-html[data-theme-id="retro-platinum"][data-theme="dark"] .wx-search-box {
+html[data-theme-id="retro-platinum"][data-theme="dark"] .wx-search-box,
+html[data-theme-id="retro-platinum"][data-theme="dark"] .alma-platform-select-btn {
   background-image: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 3px);
 }
 
@@ -1898,6 +2085,7 @@ html[data-theme-id="retro-platinum"] .alma-hdr-btn:not(.icon-only) {
 
 html[data-theme-id="retro-platinum"] .alma-composer-input,
 html[data-theme-id="retro-platinum"] .wx-search-box,
+html[data-theme-id="retro-platinum"] .alma-platform-select-btn,
 html[data-theme-id="retro-platinum"] .alma-mode-seg {
   border-radius: var(--mm-radius-sm);
   box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.06);
@@ -1936,6 +2124,7 @@ html[data-theme-id="retro-instrument"] .alma-topbar {
 }
 
 html[data-theme-id="retro-instrument"] .wx-search-box,
+html[data-theme-id="retro-instrument"] .alma-platform-select-btn,
 html[data-theme-id="retro-instrument"] .alma-mode-seg,
 html[data-theme-id="retro-instrument"] .alma-composer-card {
   border-radius: var(--mm-radius-sm);
@@ -3036,6 +3225,18 @@ html[data-theme-id="retro-instrument"] .alma-sb-mode-dot {
   }
 }
 
+/* 平台筛选下拉：自触发器下方轻落 */
+@keyframes mm-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1240px) {
@@ -3102,7 +3303,7 @@ html[data-theme-id="retro-instrument"] .alma-sb-mode-dot {
   }
 
   .alma-sb-mode-label {
-    font-size: 0.56rem;
+    font-size: 0.68rem;
   }
 
   .alma-chat-flow {
@@ -3149,14 +3350,6 @@ html[data-theme-id="retro-instrument"] .alma-sb-mode-dot {
   .demo-shell {
     --demo-sidebar-w: 196px;
     height: 500px;
-  }
-
-  .alma-provider-strip {
-    display: none;
-  }
-
-  .alma-sb-mode-dot {
-    display: none;
   }
 
   .alma-chat-flow {

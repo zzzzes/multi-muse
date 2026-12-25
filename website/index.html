@@ -220,26 +220,27 @@
                 </div>
               </div>
 
-              <div class="alma-sb-modes" role="tablist" aria-label="工作台分区">
-                <button class="alma-sb-mode active" role="tab" aria-selected="true" type="button">
-                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9" y1="4" x2="9" y2="20"/></svg></span>
+              <!-- 顶部主导航：按行竖向左对齐（与客户端 .alma-sb-nav 一致），选中态为 Alma 轻浮卡 -->
+              <nav class="alma-sb-modes alma-sb-nav" id="demo-sb-modes" role="tablist" aria-label="工作台分区" aria-orientation="vertical">
+                <button class="alma-sb-mode active" role="tab" aria-selected="true" type="button" title="消息与对话">
+                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
                   <span class="alma-sb-mode-label">工作台</span>
-                  <span class="alma-sb-mode-dot unread" data-count="3">3</span>
+                  <span class="alma-sb-mode-dot unread" data-count="3" aria-label="3">3</span>
                 </button>
-                <button class="alma-sb-mode" role="tab" aria-selected="false" type="button">
-                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+                <button class="alma-sb-mode" role="tab" aria-selected="false" tabindex="-1" type="button" title="群聊（已创建的多 AI 协同群组）">
+                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
                   <span class="alma-sb-mode-label">群聊</span>
-                  <span class="alma-sb-mode-dot unread" data-count="1">1</span>
+                  <span class="alma-sb-mode-dot unread" data-count="1" aria-label="1">1</span>
                 </button>
-                <button class="alma-sb-mode" role="tab" aria-selected="false" type="button">
-                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+                <button class="alma-sb-mode" role="tab" aria-selected="false" tabindex="-1" type="button" title="代理池路由">
+                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a15 15 0 0 0 0 18"/><path d="M12.5 3a15 15 0 0 1 0 18"/></svg></span>
                   <span class="alma-sb-mode-label">代理池</span>
                 </button>
-                <button class="alma-sb-mode" role="tab" aria-selected="false" type="button">
-                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
+                <button class="alma-sb-mode" role="tab" aria-selected="false" tabindex="-1" type="button" title="全局笔记本（跨端同步 Markdown 备忘与 AI 摘录）">
+                  <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="16" y2="11"/></svg></span>
                   <span class="alma-sb-mode-label">笔记</span>
                 </button>
-              </div>
+              </nav>
 
               <div class="alma-sb-search">
                 <div class="wx-search-box alma-sb-search-box">
@@ -248,18 +249,66 @@
                 </div>
               </div>
 
-              <div class="wx-chat-filter-bar alma-provider-strip" role="tablist" aria-label="平台筛选">
-                <button class="wx-chat-filter-pill alma-sb-chip active" role="tab" aria-selected="true" type="button"><span class="alma-sb-chip-label">全部</span></button>
-                <button class="wx-chat-filter-pill alma-sb-chip" role="tab" aria-selected="false" type="button"><span class="alma-sb-chip-label">Muse</span></button>
-                <button class="wx-chat-filter-pill alma-sb-chip" role="tab" aria-selected="false" type="button"><span class="alma-sb-chip-label">Hark</span><i class="wx-filter-dot unread alma-sb-chip-dot" aria-hidden="true"></i></button>
-                <button class="wx-chat-filter-pill alma-sb-chip" role="tab" aria-selected="false" type="button"><span class="alma-sb-chip-label">Cue</span></button>
-                <button class="wx-chat-filter-pill alma-sb-chip alma-sb-picker-btn" type="button" title="平台收纳" aria-label="平台收纳">
-                  <span class="alma-sb-chip-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+              <!-- 平台筛选：简洁全宽下拉（与客户端 .alma-platform-filter 一致），菜单锚定在侧栏内部、永不越过侧栏宽度 -->
+              <div class="alma-platform-filter" id="demo-platform-filter">
+                <button
+                  id="demo-platform-filter-btn"
+                  class="alma-platform-select-btn"
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="demo-platform-menu"
+                  aria-label="按平台筛选"
+                  title="按平台筛选"
+                >
+                  <span class="alma-platform-ico" id="demo-platform-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+                  <span class="alma-platform-select-label" id="demo-platform-label">全部平台</span>
+                  <span class="alma-platform-count" id="demo-platform-count">6</span>
+                  <svg class="alma-platform-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </button>
+                <div id="demo-platform-menu" class="alma-platform-menu" role="listbox" aria-label="平台筛选" hidden>
+                  <button class="alma-platform-opt active" type="button" role="option" aria-selected="true" data-chat-filter="all" title="全部平台">
+                    <span class="alma-platform-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+                    <span class="alma-platform-opt-label">全部平台</span>
+                    <span class="alma-platform-count">6</span>
+                    <span class="alma-platform-check" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
+                  </button>
+                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="muse" title="Muse">
+                    <span class="alma-platform-ico"><span class="alma-platform-glyph">M</span></span>
+                    <span class="alma-platform-opt-label">Muse</span>
+                    <span class="alma-platform-count">2</span>
+                    <span class="alma-platform-check" aria-hidden="true"></span>
+                  </button>
+                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="claude" title="Claude">
+                    <span class="alma-platform-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
+                    <span class="alma-platform-opt-label">Claude</span>
+                    <span class="alma-platform-count">2</span>
+                    <span class="alma-platform-check" aria-hidden="true"></span>
+                  </button>
+                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="chatgpt" title="ChatGPT">
+                    <span class="alma-platform-ico"><span class="alma-platform-glyph">G</span></span>
+                    <span class="alma-platform-opt-label">ChatGPT</span>
+                    <span class="alma-platform-count">1</span>
+                    <span class="alma-platform-check" aria-hidden="true"></span>
+                  </button>
+                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="hark" title="Hark">
+                    <span class="alma-platform-ico"><span class="alma-platform-glyph">H</span></span>
+                    <span class="alma-platform-opt-label">Hark</span>
+                    <i class="alma-platform-opt-dot unread" aria-hidden="true"></i>
+                    <span class="alma-platform-count">2</span>
+                    <span class="alma-platform-check" aria-hidden="true"></span>
+                  </button>
+                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="cue" title="Cue">
+                    <span class="alma-platform-ico"><span class="alma-platform-glyph">C</span></span>
+                    <span class="alma-platform-opt-label">Cue</span>
+                    <span class="alma-platform-count">2</span>
+                    <span class="alma-platform-check" aria-hidden="true"></span>
+                  </button>
+                </div>
               </div>
 
               <div class="alma-sb-scroll">
-                <div class="alma-sb-row wx-chat-row active" aria-current="true">
+                <div class="alma-sb-row wx-chat-row active" aria-current="true" data-platform="muse">
                   <span class="alma-sb-lead">
                     <span class="alma-sb-ico is-muse">M</span>
                     <span class="alma-sb-dot online" title="在线"></span>
@@ -271,7 +320,7 @@
                   <span class="alma-sb-tail"><span class="alma-sb-quota" style="--pct: 72">72%</span></span>
                 </div>
 
-                <div class="alma-sb-row wx-chat-row">
+                <div class="alma-sb-row wx-chat-row" data-platform="group">
                   <span class="alma-sb-lead">
                     <span class="alma-sb-ico is-group"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
                     <span class="alma-sb-dot online" title="在线"></span>
@@ -283,7 +332,7 @@
                   <span class="alma-sb-tail"><span class="alma-sb-unread">1</span></span>
                 </div>
 
-                <div class="alma-sb-row wx-chat-row">
+                <div class="alma-sb-row wx-chat-row" data-platform="hark">
                   <span class="alma-sb-lead">
                     <span class="alma-sb-ico is-hark">H</span>
                     <span class="alma-sb-dot online" title="在线"></span>
@@ -295,7 +344,7 @@
                   <span class="alma-sb-tail"><span class="alma-sb-unread">2</span></span>
                 </div>
 
-                <div class="alma-sb-row wx-chat-row">
+                <div class="alma-sb-row wx-chat-row" data-platform="cue">
                   <span class="alma-sb-lead">
                     <span class="alma-sb-ico is-cue">C</span>
                     <span class="alma-sb-dot limited" title="已限额"></span>
@@ -307,7 +356,7 @@
                   <span class="alma-sb-tail"><span class="alma-sb-quota low" style="--pct: 63">63%</span></span>
                 </div>
 
-                <div class="alma-sb-row wx-chat-row">
+                <div class="alma-sb-row wx-chat-row" data-platform="dot">
                   <span class="alma-sb-lead">
                     <span class="alma-sb-ico is-dot">D</span>
                     <span class="alma-sb-dot online" title="在线"></span>
@@ -319,7 +368,7 @@
                   <span class="alma-sb-tail"></span>
                 </div>
 
-                <div class="alma-sb-row wx-chat-row">
+                <div class="alma-sb-row wx-chat-row" data-platform="claude">
                   <span class="alma-sb-lead">
                     <span class="alma-sb-ico is-ext"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
                     <span class="alma-sb-dot unknown" title="本地 CLI 直连"></span>
@@ -879,7 +928,7 @@
               <h3>Alma 极简工作台与插件化主题</h3>
             </div>
             <p>
-              桌面端采用单统一可折叠侧栏（工作台 / 群聊 / 代理池 / 笔记四分区 + 平台筛选条）、42px
+              桌面端采用单统一可折叠侧栏（工作台 / 群聊 / 代理池 / 笔记竖向主导航 + 平台筛选下拉）、42px
               面包屑顶栏、去气泡编辑风单聊 / 群聊对话流与居中悬浮圆角输入台；设置为双栏可搜索页面。内置 Alma 极简石墨 / 柔和深灰与经典白金 /
               复古仪器 4 套主题，支持 <code>&lt;dataDir&gt;/themes/</code> 目录插件与单文件插件热重载，并由
               <code>#mm-theme-geometry-guard</code> 守住 5 条原生 WebView 几何红线。
@@ -1289,6 +1338,7 @@
             if (collapsed) demoCluster.removeAttribute("hidden");
             else demoCluster.setAttribute("hidden", "");
           }
+          if (collapsed) setPlatformFilterOpen(false);
         }
         if (demoCollapse) {
           demoCollapse.addEventListener("click", function () {
@@ -1302,6 +1352,121 @@
               setSidebarCollapsed(false);
             });
           });
+
+        /* 演示：顶部主导航（竖向逐行）选中态切换，roving tabindex + 方向键 / Home / End */
+        var modeTabs = Array.prototype.slice.call(
+          document.querySelectorAll("#demo-sb-modes .alma-sb-mode")
+        );
+        function activateModeTab(tab) {
+          modeTabs.forEach(function (other) {
+            var active = other === tab;
+            other.classList.toggle("active", active);
+            other.setAttribute("aria-selected", active ? "true" : "false");
+            other.setAttribute("tabindex", active ? "0" : "-1");
+          });
+        }
+        modeTabs.forEach(function (tab, index) {
+          tab.addEventListener("click", function () {
+            activateModeTab(tab);
+          });
+          tab.addEventListener("keydown", function (event) {
+            var last = modeTabs.length - 1;
+            var next = -1;
+            if (event.key === "ArrowDown" || event.key === "ArrowRight") next = index === last ? 0 : index + 1;
+            else if (event.key === "ArrowUp" || event.key === "ArrowLeft") next = index === 0 ? last : index - 1;
+            else if (event.key === "Home") next = 0;
+            else if (event.key === "End") next = last;
+            if (next < 0) return;
+            event.preventDefault();
+            modeTabs[next].focus();
+            activateModeTab(modeTabs[next]);
+          });
+        });
+
+        /* 演示：平台筛选下拉（展开 / 收起 / 选中，与客户端 .alma-platform-filter 行为一致）。菜单锚定在侧栏内部，永不越过侧栏宽度。 */
+        var platformFilter = document.getElementById("demo-platform-filter");
+        var platformTrigger = document.getElementById("demo-platform-filter-btn");
+        var platformMenu = document.getElementById("demo-platform-menu");
+        var platformIcon = document.getElementById("demo-platform-ico");
+        var platformLabel = document.getElementById("demo-platform-label");
+        var platformCount = document.getElementById("demo-platform-count");
+        var platformOptions = Array.prototype.slice.call(
+          document.querySelectorAll("#demo-platform-menu .alma-platform-opt")
+        );
+        var platformRows = Array.prototype.slice.call(
+          document.querySelectorAll("#demo-sidebar .alma-sb-row[data-platform]")
+        );
+        var ICON_PLATFORM_CHECK =
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+        /* 群聊跨平台常驻，其余按所选平台过滤 */
+        function rowMatchesPlatform(row, value) {
+          var platform = row.getAttribute("data-platform");
+          return value === "all" || platform === value || platform === "group";
+        }
+        function setPlatformFilterOpen(open) {
+          if (!platformMenu || !platformTrigger) return;
+          platformMenu.hidden = !open;
+          platformTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+          platformTrigger.classList.toggle("open", open);
+        }
+        function selectPlatform(option) {
+          var value = option.getAttribute("data-chat-filter");
+          platformOptions.forEach(function (other) {
+            var selected = other === option;
+            other.classList.toggle("active", selected);
+            other.setAttribute("aria-selected", selected ? "true" : "false");
+            var check = other.querySelector(".alma-platform-check");
+            if (check) check.innerHTML = selected ? ICON_PLATFORM_CHECK : "";
+          });
+          /* 触发器镜像当前筛选项：图标 + 名称 + 条目数 */
+          var icon = option.querySelector(".alma-platform-ico");
+          var caption = option.querySelector(".alma-platform-opt-label");
+          var count = option.querySelector(".alma-platform-count");
+          if (platformIcon && icon) platformIcon.innerHTML = icon.innerHTML;
+          if (platformLabel && caption) platformLabel.textContent = caption.textContent;
+          if (platformCount && count) platformCount.textContent = count.textContent;
+          platformRows.forEach(function (row) {
+            row.hidden = !rowMatchesPlatform(row, value);
+          });
+        }
+        if (platformTrigger && platformMenu && platformFilter) {
+          /* 初始化：按实际会话行同步各选项与触发器的条目数 */
+          platformOptions.forEach(function (option) {
+            var value = option.getAttribute("data-chat-filter");
+            var total = platformRows.filter(function (row) {
+              return rowMatchesPlatform(row, value);
+            }).length;
+            var count = option.querySelector(".alma-platform-count");
+            if (count) count.textContent = String(total);
+          });
+          var initial = platformOptions.filter(function (option) {
+            return option.classList.contains("active");
+          })[0];
+          if (initial) selectPlatform(initial);
+
+          platformTrigger.addEventListener("click", function () {
+            setPlatformFilterOpen(platformMenu.hidden);
+          });
+          platformOptions.forEach(function (option) {
+            option.addEventListener("click", function () {
+              selectPlatform(option);
+              setPlatformFilterOpen(false);
+              platformTrigger.focus();
+            });
+          });
+          document.addEventListener("click", function (event) {
+            if (!platformMenu.hidden && !platformFilter.contains(event.target)) {
+              setPlatformFilterOpen(false);
+            }
+          });
+          document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && !platformMenu.hidden) {
+              setPlatformFilterOpen(false);
+              platformTrigger.focus();
+            }
+          });
+        }
 
         var codeTabs = Array.prototype.slice.call(
           document.querySelectorAll("[data-code-tab]")
