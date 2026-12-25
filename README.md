@@ -1,168 +1,112 @@
 <p align="center">
-  <img src="website/assets/agentme-app.png" width="96" height="96" alt="multi-muse 应用图标">
+  <img src="website/assets/app-logo.svg" width="112" height="112" alt="multi-muse 原创 Y2K 立体棱镜徽标">
 </p>
 
 <h1 align="center">multi-muse</h1>
 
 <p align="center"><strong>简体中文</strong> | <a href="README.en.md">English</a></p>
 
-基于 Tauri 2 构建的跨平台（macOS / Windows / Android / iOS）多 AI 账号隔离工作台、实时无感保活与多智能体协同平台（仓库：**[zzzzes/multi-muse](https://github.com/zzzzes/multi-muse)**）。
+<p align="center">面向多 AI 账号隔离、千禧 Y2K 多主题桌面体验与安全优先多智能体协同的跨平台工作台。<br>
+基于 Tauri 2 · 原生 TypeScript / Vite · Apache-2.0 · 仓库 <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
-> 本项目借鉴并基于开源项目 **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)**（Apache-2.0 License）演进重构，在保留多账号隔离与多智能体协同核心能力的基础上，完成了全链路安全边界加固（跨站命令 MAC 防重放、全链路 SSRF 防护、更新链强制 SHA-256 与防降级、凭据权限收紧、AI 笔记审批闭环、CLI 环境隔离、前端 XSS 防护及同步服务端限流/吊销联动）与高并发稳定性修补。
+## 为什么做 multi-muse
 
-## 界面预览
+多账号 AI 工作台不该只有千篇一律的扁平蓝白界面，也不该在账号隔离、协同编排与安全边界之间做取舍。`multi-muse` 把独立隔离的多平台账号、千禧 Y2K 桌面美学、多智能体协同和端到端加密同步收进同一扇窗里，并把安全默认值写进每一条关键链路。
 
-[![macOS 上的 Muse 工作台，左侧显示账号和剩余额度，中间为对话，右侧为定时任务](docs/screenshots/agentme-macos-workspace.png)](docs/screenshots/agentme-macos-workspace.png)
+### 原创 Y2K 千禧多主题桌面体验
 
-## 核心特性
+- 以 `data-theme`（浅 / 深）× `data-skin`（4 套原创皮肤）组合出 **8 套高对比配色**：**晴空 2008**、**经典 2006**、**午夜空间**、**像素牧场**。
+- 立体光泽标题栏、窗框与纸面分层、斜面立体按钮、标志性选中高亮（暖金为主，午夜空间为电光青）与 LED 状态灯，全部由纯 CSS 与矢量 SVG 构建，零外部字体、图片与网络依赖。
+- 界面信息密度与可读性优先：保留清晰的层级、焦点强调和键盘可达性，换肤不牺牲正文对比度。
 
-### 1. 现代桌面工作台与左侧平台收纳
-- **轻量简洁双主题 UI** 支持亮色和暗色主题。可在顶部独立折叠 **「导航」** 和 **「列表」** 边栏，也可拖拽调整宽度。
-- **左侧平台收纳器**：支持在左侧导航栏点击 **「平台」** 弹出勾选面板，自由决定哪些 AI 平台（Muse、Hark、Hey Momo、Cue、小豆、ChatGPT Dot 及自定义站点）固定在左侧栏，未固定的平台也可在面板中点击直达。
-- **球形剩余额度进度条**：账号卡片、顶部标题栏与右侧详情抽屉均采用 SVG 环形进度条直观展示剩余额度与重置倒计时；悬浮弹出完整额度、额外额度与 Credits 详情卡。
-- **支持全平台接入**：
-  - **Muse · Meta**：独立会话隔离、Noise/Protobuf 加密通道（含富媒体回传）、自动读取账号昵称、额度明细同步。
-  - **Hark**：独立会话隔离、PKCE 系统浏览器免粘贴授权、每日/每月双上限额度同步。
-  - **Hey Momo** 在「平台」中选择 Momo 并新增账号，即可在隔离的内置网页中登录和聊天。桌面版点 Google 登录会打开系统浏览器中的 Momo 官网，浏览器登录状态不会自动传回内置页。要在内置页使用同一账号，请选已绑定的邮箱或手机号接收验证码。桌面群聊仅支持 Momo 本人的对话页和纯文本。已存在草稿时会停止，无法确认发送结果时不会自动重发。
-  - **Cue（`cue.im`）**：原生 RPC + Socket.IO 流式协议、Google OAuth 免粘贴登录、多角色（官方 Agent + 自定义角色）。
-  - **小豆（豆包原生通道）**：手机验证码、手机扫码、Cookie 三种方式免网页接入。
-  - **ChatGPT · Dot**：OpenAI 官方 OAuth PKCE（`localhost:1455` 自动回调）、原生 `aeon` 协议直连与限额实时同步。
-  - **外部 API / CLI / 自定义网页站点**：支持 OpenAI 兼容 API、本地 CLI（Claude Code / Codex 等）及任意隔离网页站点。
+| 皮肤 | 模式 | 标题栏 | 窗框 | 纸面 / 侧栏 | 主强调 | 选中高亮 | 文字 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 晴空 2008 | 浅 | `#1E6FD0` | `#B8CDF0` | `#F8FBFF` / `#D8E9FC` | `#0D5FC9` | `#FFD166` | `#0C1A31` |
+| 晴空 2008 | 深 | `#19558F` | `#1E2F4D` | `#0F1B30` / `#152744` | `#72C0FF` | `#FFD166` | `#EDF5FF` |
+| 经典 2006 | 浅 | `#1E5BE6` | `#9DB8E8` | `#FFFFFF` / `#DCE6F8` | `#1546D0` | `#FFE066` | `#101A30` |
+| 经典 2006 | 深 | `#163A80` | `#223564` | `#0C1220` / `#111A30` | `#76B0FF` | `#FFD44D` | `#F2F6FF` |
+| 午夜空间 | 浅 | `#B233D6` | `#C9A6F0` | `#FBF5FF` / `#EFE2FF` | `#7A1FB5` | `#59ECFF` | `#241036` |
+| 午夜空间 | 深 | `#7A1FA8` | `#2A154D` | `#10091F` / `#180D30` | `#5FF5FF` | `#5FF5FF` | `#F8EFFF` |
+| 像素牧场 | 浅 | `#3A7F33` | `#C9B385` | `#FFFDF0` / `#F1E5C8` | `#286324` | `#FFD166` | `#2B2313` |
+| 像素牧场 | 深 | `#325D28` | `#3A2F1F` | `#17140D` / `#201B11` | `#B7E07A` | `#FFCF6B` | `#F8F2DF` |
 
-### 2. Z-Order 实时叠层 + 页面常驻保活（切过去直接打字）
-- **Live Deck 实时叠层架构**：后台已预热网页不再 `hide()` 销毁帧缓存，而是保持在右侧真实视口尺寸下于底层待命；切号仅执行微秒级层级置顶与焦距唤醒，免去重复布局重排与等待。
-- **Page Visibility 常驻钩子**：自动保持后台网页 `document.visibilityState === "visible"`，防止网页因切走而断开 WebSocket / SSE 连接或停止生成。
-- **账号预热与内存管理**。桌面端默认最多保留 `6` 个账号网页，优先加载当前账号、设置为“保持就绪”的账号和常用账号。前台加载期间会暂缓后台预热，内存紧张时会收紧上限。
-- **AES-256-GCM 加密 Cookie 保险库**：在系统休眠唤醒、定时巡检及退出软件时自动加密备份与续期会话，并在 **「设置 → 性能与保活」** 顶部提供 **「立即全量保活」** 入口。
+### 多平台强隔离账号工作台
 
-### 3. 代理池路由与 Clash 一键节点绑定
-- **桌面端节点与测速** 支持导入订阅和本机 Clash 配置。Mac 与 Windows 只打包 [Mihomo](src-tauri/notices/mihomo.txt) 和 Xray，无需另装 Clash。
-- **Mihomo 为主，Xray 为辅**。订阅测速、账号连接和前置中转共用选核规则。Mihomo 优先处理兼容线路，包括可转换的 VLESS + XHTTP。仅在遇到需要兼容的 XHTTP 配置时启动 Xray，例如 VMess、Trojan 或部分 VLESS。两者都无法处理的节点会显示「不支持」，不参与自动选择。固定节点不可用时会报错，不会改走直连。
-- 代理池逐条显示测速结果和完成进度，优先显示 Mihomo 统一延迟。测速目标为 Google 或 Cloudflare 的 HTTPS 204 页面，账号线路验证单独访问对应服务。对比其他客户端时，请核对测试地址、统一延迟开关和是否绕过 TUN。
-- 如果 Clash 开启 TUN 后，域名节点在本软件中超时，请检查是否启用「绕过 TUN」及物理网卡是否可用。Mihomo 只有在实际绑定物理网卡时才用 `223.5.5.5` 和 `119.29.29.29` 解析相应节点域名，以免物理线路连接到 TUN 返回的虚拟地址。测速和账号连接共用 `singbox_sidecar/mihomo_delay.rs` 中的配置。普通代理池与绕过 TUN 的代理池由 `mihomo_runtime.rs` 分开运行。
+- **独立 WebView Profile 隔离**：每个账号拥有独立会话存储、Cookie 与缓存，互不串号。
+- **Live Deck 低延迟切换**：后台页面保持真实视口尺寸与存活连接，切号只做层级置顶与焦点唤醒，草稿不丢、生成不断。
+- **覆盖主流平台与扩展形态**：Muse、Hark、Momo、Cue、小豆、ChatGPT Dot，以及 OpenAI 兼容 API、本地 CLI 与自定义 HTTPS 站点。
+- **省心细节**：草稿跨重启持久化；额度与重置倒计时直观呈现；一键复制白名单脱敏诊断信息，排障不泄露密钥。
 
-### 4. 多 AI 协同群聊、全局笔记本与外部消息通道
-- **4 种群聊编排模式**：**并行广播**、**串行交叉评审**、**接力协同 (A2A)**、**指挥官派活**，支持 `@` 点名、多模态文件互传与防循环保护。
-- **全局 Markdown 笔记本**：AI 生成内容可一键摘录、保存或追加写入全局笔记本，支持跨端加密同步。
-- **Chrome 浏览器伴侣扩展（`browser-extension/`）**：支持 **一键启动本机 Chrome 并自动配对加载**、**Chrome Cookie 一键导入 AgentMe**、侧边栏跨账号问答及带高危审批的网页自动化操作。
-- **在 Muse 对话中操作右栏**。桌面端内置 AgentMe 的浏览器工具。已配对的多个 Muse 可以从各自的对话轮流读取、点击和输入，也可以在同一个右栏中新开或切换已共享的标签页。[连接与使用](browser-connector/README.md)
-- **微信 iLink / QQ 机器人**：绑定后可直接通过微信或 QQ 远程操控 Agent Me 群聊与单聊账号。
+### 多智能体协同与内置控页工作流
 
-### 5. 自动化调度、故障转移与软件内 7 天排行
-- **低额告警与自动故障转移**：可自定义剩余额度告警阈值（默认 `10%`），当主号限额或失效时自动平滑切换同平台最佳可用备用号（覆盖单聊、群聊与定时任务）。
-- **单号定时巡检 / 每日任务**：复用后台 60 秒调度器（零额外定时消耗），支持每天定点或固定间隔触发指令、限额自动切备用号与系统完成通知。
-- **软件内「7天统计排行」**：实时统计最近 7 天各账号调用次数、成功率与平均/峰值响应耗时排行（纯软件内看板展示）。
+- **单聊原生 / 网页双模**：按平台选择原生协议直连或隔离网页交互，支持流式回复、审批、取消与重试。
+- **群聊 4 种编排**：并行广播、串行交叉评审、A2A 接力、指挥官派活，支持 `@` 点名、多模态文件互传与防循环保护。
+- **全局 Markdown 笔记本**：AI 生成内容可一键摘录、保存或追写，所有 AI 笔记动作纳入审批与撤销闭环，并支持跨端加密同步。
+- **内置浏览器与外部通道**：多标签内置浏览器、Chrome MV3 扩展桥与微信 / QQ IM 通道，让网页操作和远程协同在同一处完成。
 
-### 6. 多源可验证应用内更新
-- 桌面端与移动端均内置更新检查器，自动按顺序从以下更新源拉取 `latest.json` 并校验 SHA-256：
-  1. GitHub Releases (`zzzzes/multi-muse`)
-  2. GitHub Raw (`raw.githubusercontent.com/zzzzes/multi-muse/main/updates/latest.json`)
-  3. jsDelivr CDN (`cdn.jsdelivr.net/gh/zzzzes/multi-muse@main/updates/latest.json`)
-  4. GitHub Releases Latest API 兜底
+### 双内核代理路由与端到端加密同步
 
----
+- **双内核代理**：内置 Mihomo（主）与 Xray（XHTTP 兼容辅），按账号隔离路由、统一测速，固定节点不可用时明确报错而不静默直连。
+- **多源零知识同步**：支持本地加密包、局域网高熵扫码、WebDAV、Cloudflare Workers 与自建 Rust 同步服务端，PBKDF2 + AES-GCM 端到端保护。
 
-## 下载与安装
+### 内建安全边界
 
-前往 **[GitHub Releases](https://github.com/zzzzes/multi-muse/releases)** 下载对应平台安装包：
+- **浏览器命令闭包密钥 + 同步 SHA-256 MAC 防重放**：内置浏览器命令由闭包私有密钥与单调序号保护，配合 SHA-256 MAC 拦截重放、参数篡改与合成事件。
+- **全链路 SSRF 与重定向拦截**：协议客户端、内置浏览器、定时监控、订阅拉取与外部模型请求统一阻断回环、内网、云元数据主机及危险重定向。
+- **桌面 / Android 更新强制 SHA-256 与防降级**：更新包强制校验完整摘要、限定可信资产域，并在安装前强制严格升级版本。
+- **`0o600` 本地凭据与防覆盖 Cookie 保险库**：敏感配置落盘即收紧权限；Cookie 保险库密文损坏时绝不静默覆盖历史数据。
+- **AI 笔记级联审批**：笔记创建、追加与读取默认纳入审批，支持同批依赖级联激活、拒绝联动取消与撤销。
+- **Local CLI 环境变量白名单隔离**：外部 CLI 以净空环境启动，仅放行安全白名单变量，屏蔽密钥 / 令牌类变量并限制输出体积。
+- **前端 `tHtml` 默认转义防 XSS**：模板动态参数默认自动转义，受信任片段需显式包装；媒体外链补全协议白名单。
+- **同步服务端限流与吊销联动清理**：Rust 服务端、Cloudflare Workers 与 Relay 三端具备限流保护，设备吊销后联动清理全部浏览器配对与活跃会话。
 
-- **macOS**：下载 `.dmg` 或 `.app.tar.gz`，将 `AgentMe.app` 拖入 `/Applications` 后启动。由于应用未购买 Apple 开发者公证，如系统提示“已损坏”或“无法验证开发者”，可执行：
-  ```bash
-  xattr -rd com.apple.quarantine /Applications/AgentMe.app
-  ```
-- **Windows**：下载 `-setup.exe` 安装运行。内置 Mihomo 和 Xray，使用 WebView2 隔离多个账号。
-- **Android / iOS** 支持 ARM64 `.apk` 与未签名 `.ipa` 自签安装。手机可选手动代理、包含手动节点的代理池或直连。订阅节点和前置中转需要桌面端，手机会保留同步来的配置并提示重新选择线路。
-- **自建零知识同步服务端**：提供 Docker 镜像 `ghcr.io/zzzzes/multi-muse-sync-server:latest`（[`sync-server/`](sync-server)）与 Cloudflare Workers 一键部署（[`sync-server-cf/`](sync-server-cf)）。
+## 项目架构概览
 
----
+详细模块坐标、数据流与扩展指南见 [`docs/architecture.md`](docs/architecture.md)。
 
-## 本地开发
+| 路径 | 职责 |
+| --- | --- |
+| `src/` | 原生 TypeScript + Vite 前端、Y2K 8 套主题样式与各功能面板 |
+| `src-tauri/src/` | Tauri 2 命令、平台协议适配、会话 / 群聊 / 代理 / 同步 / 安全模块 |
+| `browser-extension/`、`browser-connector/` | Chrome MV3 扩展与本地中继 |
+| `sync-server/`、`sync-server-cf/`、`relay-worker/` | 自建 Rust 同步服务端、Cloudflare Workers 同步与中继 |
+| `website/` | 原创 Y2K 展示官网与矢量资源 |
+| `scripts/`、`docs/`、`updates/` | 构建与验证脚本、架构与发布文档、更新清单 |
 
-环境要求：Node.js 22+、Rust 1.85+（macOS 构建需 Xcode；Android 构建需 Android SDK & NDK）。
+## 本地开发、验证与构建
+
+环境要求：Node.js 22+、Rust 1.85+（macOS 需 Xcode；Android 构建需 Android SDK 与 NDK）。
 
 ```bash
 npm ci
 node scripts/fetch-mihomo.mjs
 node scripts/fetch-xray.mjs
 npm run tauri -- dev
-npm run tauri -- build --config src-tauri/tauri.desktop.conf.json
 ```
 
 统一验证与打包入口（零额外依赖）：
 
 ```bash
-npm test                 # 版本校验 + 前端构建 + 全部 Node/脚本测试（不含 Rust）
-npm run test:all         # 以上 + 桌面 Rust 库测试 + 自建同步服务 Rust 测试（首次冷编译较慢）
-npm run build:desktop    # 预检并按需抓取 mihomo/xray，再执行桌面打包
-npm run build:desktop -- --check   # 只做前置检查并打印将执行的命令
-npm run check:version    # 校验 package.json / Cargo.toml / Cargo.lock / tauri.conf.json 版本一致
+npm test                          # 版本校验 + 前端构建 + 全部 Node/脚本测试
+npm run test:all                  # 以上 + 桌面 Rust 库测试 + 同步服务 Rust 测试
+npm run build:desktop             # 预检并按需抓取 sidecar 后执行桌面打包
+npm run build:desktop -- --check  # 只做前置检查并打印将执行的命令
+npm run check:version             # 校验四处构建版本一致
 ```
 
-`npm test` 会明确列出每个测试套件；默认跳过需要真实浏览器的 `browser-page` 测试，设置 `AGENTME_TEST_BROWSER=1` 后运行（需本机已安装 Chrome）。发版前可用 `node scripts/version.mjs --check --release` 额外核对 `updates/latest.json` 的 fork 仓库归属与 tag。首次 Rust 编译需要联网解析依赖；新 shell 未加载 Cargo 环境时，脚本会自动尝试 `~/.cargo/bin/cargo`。
+说明：首次 Rust 编译需要联网解析依赖；新 shell 未加载 Cargo 环境时，脚本会自动尝试 `~/.cargo/bin/cargo`。如需单独执行 Rust 子集，可使用 `cargo test --manifest-path src-tauri/Cargo.toml --locked --lib <filter>`。
 
-### 本地性能回归
+### 下载与安装
 
-用模拟账号和消息检查搜索顺序、额度与名称更新、切号快照和缩放预览的返回大小，无需登录。请在同一台机器、相同构建模式下对比多次运行的中位数。单项耗时不代表整次交互耗时。
+前往 **[GitHub Releases](https://github.com/zzzzes/multi-muse/releases)** 获取各平台构建：
 
-```bash
-node scripts/benchmark-search.mjs
-node scripts/test-account-switch.mjs
-node scripts/test-account-probes.mjs
-node scripts/test-page-translation.mjs
-node scripts/test-momo-chat.mjs
-npm run build
-cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --lib --quiet
-cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --lib --release --features tauri/custom-protocol benchmark_account -- --ignored --nocapture --test-threads=1
-```
-
-切号时，`storage.rs` 的 `ChatHistory` 在快照与保存任务间共享记录，写入时复制。存盘与同步仍使用原有 JSON 数组。若切号时消息回退，检查 `session_manager/mod.rs` 的 `for_account_switch` 与 `src/utils/accountSwitch.ts` 的 `restoreSwitchHistory`、`reconcileHistory`。群聊和私聊分别校验版本，省略的列表仅在版本一致时复用，否则重新读取完整状态。切号回复和补读结果都保留较新的消息列表，并按消息重放更新的流式内容。新版本的空数组表示清空。
-
-若 Muse 额度不一致，检查 `session_manager/webview_scripts.rs` 的 `visibleMuseQuota`。对照设置页的周额度、额外额度和重置日期。周额度用完后，额外额度是否耗尽会影响账号可用性。运行 `cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --lib visible_muse_weekly` 可用中英文模拟页面验证。
-
-额度详情的 `observedAtMs` 来自实际采集。重复读取缓存不会重置时间。`src/utils/quota.ts` 把没有时间或超过 15 分钟的样本标成缓存。后台到达的旧数据不能覆盖更新的样本。验证时对照侧栏、悬浮提示、账号详情及手机联系人页，确认周额度已用 3% 时剩余 97%。
-
-排查账号首次显示慢时，分别测量启动到对话内容出现、点击账号到网页可交互的时间。前端在 `src/main.ts` 的 `bootstrap` 并行注册事件。桌面端在 `session_manager/webview_lifecycle.rs` 检查前台账号、容器绑定、导航代次、网址和输入控件，符合条件时可在图片加载完成前显示网页。Windows 代理窗口仍等待原生导航结果。移动端在需要校验已有资料时才枚举资料列表。
-
-桌面端的 `WarmHistory` 参考近 7 天内最多 32 条成功使用记录和本次运行的前台切换。闲置回收默认 30 分钟，最近使用的少量网页可多保留一个周期。设为 0 可关闭按时间回收。检查 `has_active_work` 时覆盖群聊、单聊回复、浏览器操作和任务结束后超出上限的情形。Android 的 `RecentAccountPages` 根据可用内存保留 0 至 2 个最近页面。iOS 的 `AccountWebViewController` 在收到内存警告时降低已确认页面的例行检查频率。
-
-Momo 的入口由 `providers.rs` 维护。登录页和聊天页共用地址，三端身份探针依据登录表单与对话输入框判断状态。桌面群聊由 `session_manager/momo_chat.js` 核对页面、收件人和回显。网页改版时用 `scripts/test-account-probes.mjs` 和 `scripts/test-momo-chat.mjs` 回归，再在测试账号中验证。
-
-桌面代理排查顺序为 `singbox_sidecar/mihomo_config.rs` 的协议转换、`mihomo_runtime.rs` 的节点和中转端口、`mihomo_delay.rs` 的 URL 测速与状态校验，最后检查 `src/views/routePicker.ts` 的显示缓存。`singbox_sidecar` 是沿用的模块名，旧版 JSON 订阅仍可导入。准备好 Mihomo 和 Xray 后，可运行以下命令检查本地模拟线路、统一延迟和兼容配置。该命令跳过真实代理口测速。
-
-```sh
-cargo test --manifest-path src-tauri/Cargo.toml --offline --locked --lib packaged_core_ -- --ignored --test-threads=1 --skip packaged_core_checks_selected_loopback_proxy
-```
-
-切换节点后若仍提示旧节点失效，检查 `src/utils/routeChecks.ts` 和 `proxy_bridge.rs` 的 `route_revision`。单账号保存后只复测该账号。代理池面板与账号详情都通过 `src/main.ts` 的 `testSavedAccountRoute` 手动测速。验证时让后台检测与手动测速交错返回，确认侧栏和详情采用手动结果。更换节点、原地编辑代理池或切换前置线路后，旧测速结果应失效。
-
-节点在其他软件可用、账号页面却反复打不开时，区分节点测速、账号本地转发和网页导航。检查 `proxy_bridge.rs` 的 `accept_bridge_client`，确认连接在进入队列后被重置，原端口仍可接收下一个连接。Windows 还要检查 `platform.rs` 的 `WindowsNavigation`，旧导航的失败回调不能关闭新页面。运行 Rust 测试 `bridge_listener_survives` 和 `windows_navigation_ignores`，再用原绑定线路实机复测。
-
-`verifyRouteSwitch` 单独验证所选线路到服务入口的连通性。登录状态和桌面 Muse 插件状态来自该账号已有的观测结果。原线路仍可选时，3 分钟内可切回。若实际线路在保存后才确定，最多再核验一次。验证时在首个请求返回前切回，确认较晚到达的旧结果不会改变当前线路状态。
-
-Muse 插件在线数是所有账号的汇总。若当前账号报错，查看右栏对应行，代理隧道故障时先核对该账号的节点或系统代理。可单独重连失败账号。批量修改代理池后，`session_manager/mod.rs` 的 `pool_route_changed` 判断固定节点是否受影响，`session_manager/muse_browser_share.rs` 的 `prepare_muse_restarts` 只替换已登录账号的现有通道。运行 `node scripts/test-account-switch.mjs` 验证多账号提示和过期检测结果。
-
-桌面侧栏昵称不更新时，检查 `webview_scripts.rs` 的 `extractAgentName`、`webview_lifecycle.rs` 的 `apply_detected_agent_name_locked` 和 `sidebarAccountName`。左栏优先显示已识别的 Muse 昵称，手动备注仍可搜索。用 `node scripts/test-account-probes.mjs` 验证聊天顶部头像下的昵称、右侧大头像与「空闲中」或「已连接」之间的昵称，以及两次检查之间短暂打开资料卡的情况。仅在有聊天输入框且未能识别昵称时，才用「聊天 — 昵称」格式的页面标题兜底。运行 `cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --lib agent_name` 和 `node scripts/test-account-switch.mjs` 验证连续改名、未读数字、页面加载失败和切换账号后的显示。仍需在 Windows 实机确认两种布局。
-
-若左栏可切号但个别 Muse 网页无法输入或关闭资料页，先区分整页无响应和图片加载慢。检查 `webview_scripts.rs` 的 `appendRawEmails` 和 `webview_lifecycle.rs` 的 `identity_probe_channel`。长段内嵌图片数据曾导致网页主线程长时间忙于文本匹配。原生端等待超时后，脚本可能还在执行，同一页面需等回调完成或释放后再检测。运行 `cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --lib identity_probe` 覆盖长文本、超时、切页和迟到的回调。手动重载网页前先保留未发送的草稿。
-
-Android 的 `AccountWebActivity.kt` 和 iOS 的 `AccountWebViewController.swift` 各自内嵌检测脚本。主页面和弹窗分别限制在途检测，切换文档时忽略旧回调。运行 `node scripts/test-account-probes.mjs` 用模拟页面检查桌面和两个移动端的脚本，真机另测切号、前后台切换和重载后的输入响应。
-
-桌面右栏的 `renderMuseTabActivities` 在任务栏按标签显示最近一次本机操作，点击对应状态可切换标签。后台任务不切换当前页。新建标签与网页加载分开确认，30 秒未收到结果时显示“结果未确认”。复测两个账号交错操作、重建标签、断线和关闭标签，确认旧回执不会覆盖新页面。单步操作完成仅代表本机收到回执，整项任务以 Muse 对话为准。
-
-在桌面内置浏览器点刷新旁的翻译图标，当前页的普通正文和滚动加载的新文字会分批发送给 Google 翻译为简体中文。跳过表单、密码框和编辑区，敏感信息也可能出现在普通正文中，请勿在敏感页面开启。再次点击恢复原文，切走暂停新批次，换网址后需重新开启。仅处理主文档文字，不处理图片和嵌入网页。遇到限流可稍后重试。排查入口为 `src/utils/pageTranslation.ts` 和 `src-tauri/src/session_manager/page_translation.{js,rs}`，默认测试只用模拟内容。
-
-下载入口没有更新红点时，先确认 `updater.rs` 返回的 `hasUpdate`，再检查 `runCheckForUpdates`、`railPanel.ts` 和 `desktop-wx.css`。收起侧栏会隐藏按钮的文字，红点独立显示。复测有新版、版本追平及检查暂时失败时上次有效结果的保留。
-
-Windows 检查更新时若白块只覆盖账号网页区域，检查 `webview_lifecycle.rs` 的 `initial_account_child_position` 和 `attach_desktop_account_webview_once`。WebView2 子窗口先在可视区外创建，加入窗口后再按当前账号和弹窗状态布局。冷启动时打开更新弹窗，连续重新检查并等待后台账号预热，确认弹窗始终可见，关闭后仍能切换账号。
-
-单独执行 `benchmark_account_switch` 可测量切号快照生成和 JSON 编码。设置环境变量 `AGENTME_BENCH_FULL_REPLY=1` 可在同一版本下对照完整返回。该开关仅用于测试。
-
-`manager-state-changed` 的首次事件携带完整聊天列表。后续由 `session_manager/mod.rs` 的 `prepare_snapshot_event` 分别判断群聊、私聊是否变化，前端沿用切号时的版本校验与补读逻辑。`benchmark_account_events` 用 32 个账号和 2 万条消息对比首次事件与仅更新额度时的 JSON 大小，并记录后续事件准备和编码的耗时中位数。
-
----
+- **macOS**：下载 `.dmg` 或 `.app.tar.gz`。构建未经过 Apple 公证，若被 Gatekeeper 拦截，可在系统设置中放行，或对已安装的应用包执行 `xattr -rd com.apple.quarantine <应用包路径>`。
+- **Windows**：下载 `-setup.exe` 安装运行，内置 Mihomo、Xray 与隔离 WebView2 Profile。
+- **Android / iOS**：支持 ARM64 `.apk` 与未签名 `.ipa` 自签安装。
+- **自建零知识同步服务端**：Docker 镜像 `ghcr.io/zzzzes/multi-muse-sync-server:latest`（[`sync-server/`](sync-server)）或 Cloudflare Workers 一键部署（[`sync-server-cf/`](sync-server-cf)）。
 
 ## 参考与致谢
 
-- 本项目核心设计与架构借鉴并基于开源项目 **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)**（Apache-2.0 License）演进重构，特此致谢。
-- 上游项目同样基于 [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager) 演进，原生协议直连思路参考 [qybaihe/botark](https://github.com/qybaihe/botark)，代理池粘性会话分流参考 [Resinat/Resin](https://github.com/Resinat/Resin)。
-- 本项目遵循 [Apache-2.0](LICENSE) 协议开源，第三方组件声明见 [`src-tauri/notices/`](src-tauri/notices)。
+- **架构借鉴与演进**：multi-muse 的核心设计与架构借鉴并演进自开源项目 **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)**（Apache-2.0 License），特此致谢。上游开源致谢链同时保留：[ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager)、[qybaihe/botark](https://github.com/qybaihe/botark)、[Resinat/Resin](https://github.com/Resinat/Resin)。
+- **Y2K 主题设计理念**：Y2K 千禧桌面主题的设计理念参考 **[y2k-agent-themes](https://github.com/hellokaton/y2k-agent-themes)**（MIT License）。multi-muse 的全部样式、色板与矢量徽标均为原创实现，不含任何受版权保护的第三方位图素材。
+- **开源协议**：本项目遵循 **[Apache-2.0](LICENSE)** 协议开源，第三方组件声明见 [`src-tauri/notices/`](src-tauri/notices)。

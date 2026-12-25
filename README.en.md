@@ -1,78 +1,112 @@
 <p align="center">
-  <img src="website/assets/agentme-app.png" width="96" height="96" alt="multi-muse app icon">
+  <img src="website/assets/app-logo.svg" width="112" height="112" alt="multi-muse original Y2K prism emblem">
 </p>
 
 <h1 align="center">multi-muse</h1>
 
 <p align="center"><a href="README.md">简体中文</a> | <strong>English</strong></p>
 
-Cross-platform (macOS / Windows / Android / iOS) multi-account AI isolation cockpit, always-live session workbench, and multi-agent collaboration suite built with Tauri 2 ([zzzzes/multi-muse](https://github.com/zzzzes/multi-muse)).
+<p align="center">A cross-platform workbench for isolated multi-account AI, a millennium Y2K multi-theme desktop experience, and security-first multi-agent collaboration.<br>
+Built with Tauri 2 · native TypeScript / Vite · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
-> Built as a standalone project inspired by and evolved from **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)** (Apache-2.0 License), with comprehensive end-to-end security hardening (HMAC browser command authentication, SSRF/redirect guards, mandatory SHA-256 & anti-downgrade updater checks, credential permissions, AI note approval workflows, CLI env isolation, frontend XSS defenses, sync server rate limiting & revocation cleanup) and concurrency stability fixes.
+## Why multi-muse
 
-## Screenshots
+A multi-account AI workbench should not settle for a flat blue-and-white template, nor should it trade away account isolation, agent orchestration, or security boundaries. `multi-muse` gathers isolated multi-platform accounts, a millennium Y2K desktop aesthetic, multi-agent collaboration, and end-to-end encrypted sync into one window, with secure defaults wired into every critical path.
 
-[![Muse on macOS with account quotas on the left, chat in the center, and scheduled tasks on the right](docs/screenshots/agentme-macos-workspace.png)](docs/screenshots/agentme-macos-workspace.png)
+### Original Y2K Millennium Multi-Theme Desktop
 
-## Key Features
+- Combines `data-theme` (light / dark) with `data-skin` (4 original skins) into **8 high-contrast palettes**: **Sky 2008**, **Classic 2006**, **Neon Space**, and **Pixel Garden**.
+- Glossy 3D title bars, window frames and layered paper surfaces, beveled 3D buttons, signature selection highlights (mostly warm gold, electric cyan in Neon Space), and LED status lights are built entirely from pure CSS and vector SVG, with zero external fonts, images, or network dependencies.
+- Information density and readability come first: clear hierarchy, focus emphasis, and keyboard accessibility remain intact across every skin.
 
-- **Modern Cockpit UI & Left-Rail Collector** supports light and dark themes, collapsible sidebar and list columns, and SVG rings showing remaining quota. The **Platform Collector** lets you choose which AI platforms stay pinned on the left rail.
-- **Native Account Isolation & Multi-Provider Support**: Dedicated `WKWebsiteDataStore` / WebView2 `UserDataFolder` / Android `MULTI_PROFILE` isolation for **Muse**, **Hark**, **Hey Momo**, **Cue**, **Xiaodou**, **ChatGPT Dot**, plus OpenAI-compatible APIs, local CLI agents, and custom websites.
-- **Zero-Wait Live Deck Keep-Alive**:
-  - Background warm WebViews stay rendered at real viewport dimensions behind the active layer (`Live Deck`) instead of calling `.hide()` or tearing down GPU frames.
-  - Injects an always-visible `document.visibilityState` hook so background AI chats stay WebSocket-connected and keep working, then brings your target account to front in `<5ms` with automatic composer focus.
-  - Backed by an AES-256-GCM **Encrypted Cookie Vault** for persistent keep-alive across sleep/wake and restarts.
-- **Momo sign-in on desktop** opens the official Momo site in your system browser when you choose Google. Browser sign-in does not transfer to the embedded page. Use a verification code sent to your linked email or phone to sign in there.
-- **Clash Discovery, Proxy Pools & Per-Account Nodes**: Auto-detect local Clash Verge / Mihomo / ClashX setups or import subscription URLs, test node latency, and bind independent proxy nodes and timezones per account. Desktop builds use [Mihomo](src-tauri/notices/mihomo.txt) first for supported routes and latency checks, including compatible VLESS over XHTTP. Xray starts only for XHTTP configurations that require it. Unsupported nodes are excluded from automatic selection. A pinned node that cannot run returns an error without switching to a direct connection. Results appear as nodes finish. When bypassing an active TUN via a physical interface, Mihomo uses 223.5.5.5 and 119.29.29.29 for the affected node hostnames to avoid dialing virtual addresses.
-- **Multi-AI Group Chat, Notebook & IM Channels**: Parallel, Review, A2A Relay, and Commander orchestration modes; shared Global Markdown Notebook; WeChat iLink (QR) & QQ Bot bridges.
-- **Chrome Browser Companion**: One-click launch local Chrome with auto-paired extension (`browser-extension/`) and **One-Click Chrome Cookie Import** right inside AgentMe.
-- **Automation, Failover & In-App 7-Day Metrics**: Customizable low-quota alerts (`10%` default) with automatic standby failover, per-account **Scheduled Tasks** (daily or interval), and an in-app **7-Day Call & Latency Ranking** tab.
-- **Multi-Source In-App Updater**: Checks `GitHub Releases`, `GitHub Raw` (`updates/latest.json`), `jsDelivr CDN`, and `GitHub Latest API` with HTTPS host validation and SHA-256 verification.
+| Skin | Mode | Title bar | Frame | Paper / Sidebar | Accent | Selection | Text |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Sky 2008 | Light | `#1E6FD0` | `#B8CDF0` | `#F8FBFF` / `#D8E9FC` | `#0D5FC9` | `#FFD166` | `#0C1A31` |
+| Sky 2008 | Dark | `#19558F` | `#1E2F4D` | `#0F1B30` / `#152744` | `#72C0FF` | `#FFD166` | `#EDF5FF` |
+| Classic 2006 | Light | `#1E5BE6` | `#9DB8E8` | `#FFFFFF` / `#DCE6F8` | `#1546D0` | `#FFE066` | `#101A30` |
+| Classic 2006 | Dark | `#163A80` | `#223564` | `#0C1220` / `#111A30` | `#76B0FF` | `#FFD44D` | `#F2F6FF` |
+| Neon Space | Light | `#B233D6` | `#C9A6F0` | `#FBF5FF` / `#EFE2FF` | `#7A1FB5` | `#59ECFF` | `#241036` |
+| Neon Space | Dark | `#7A1FA8` | `#2A154D` | `#10091F` / `#180D30` | `#5FF5FF` | `#5FF5FF` | `#F8EFFF` |
+| Pixel Garden | Light | `#3A7F33` | `#C9B385` | `#FFFDF0` / `#F1E5C8` | `#286324` | `#FFD166` | `#2B2313` |
+| Pixel Garden | Dark | `#325D28` | `#3A2F1F` | `#17140D` / `#201B11` | `#B7E07A` | `#FFCF6B` | `#F8F2DF` |
 
----
+### Strongly Isolated Multi-Platform Account Workbench
 
-## Downloads & Installation
+- **Dedicated WebView Profile isolation**: every account keeps its own session storage, cookies, and cache.
+- **Low-latency Live Deck switching**: background pages stay at real viewport dimensions with live connections, so switching accounts only raises the layer and restores focus — drafts survive and generation keeps running.
+- **Broad platform coverage**: Muse, Hark, Momo, Cue, Xiaodou, ChatGPT Dot, plus OpenAI-compatible APIs, local CLI agents, and custom HTTPS sites.
+- **Thoughtful details**: drafts persist across restarts, quotas and reset countdowns stay visible, and one-click diagnostics copy is redacted through a strict allowlist so secrets stay out of reports.
 
-Grab builds from **[GitHub Releases](https://github.com/zzzzes/multi-muse/releases)**:
+### Multi-Agent Collaboration and Built-In Page Control
 
-- **macOS**: Drag `AgentMe.app` into `/Applications`. Because builds are not Apple-notarized, if Gatekeeper warns the app cannot be opened, run:
-  ```bash
-  xattr -rd com.apple.quarantine /Applications/AgentMe.app
-  ```
-- **Windows**: Run the `-setup.exe` installer (bundles Mihomo, Xray and isolated WebView2 profiles).
-- **Android / iOS**: ARM64 `.apk` and unsigned `.ipa` builds.
-- **Self-Hosted Sync**: Docker image `ghcr.io/zzzzes/multi-muse-sync-server:latest` ([`sync-server/`](sync-server)) or Cloudflare Workers ([`sync-server-cf/`](sync-server-cf)).
+- **Native / web dual-mode direct chat**: each platform uses native protocol or isolated web interaction, with streaming replies, approvals, cancellation, and retries.
+- **Four group-chat orchestrations**: parallel broadcast, serial cross-review, A2A relay, and commander dispatch, with `@` mentions, multimodal attachments, and loop protection.
+- **Global Markdown notebook**: capture, save, or append AI output from anywhere. Every AI notebook action enters an approval and undo loop, and syncs across devices with encryption.
+- **Built-in browser and external channels**: multi-tab embedded browser, Chrome MV3 extension bridge, and WeChat / QQ IM channels bring web automation and remote collaboration together.
 
----
+### Dual-Kernel Proxy Routing and End-to-End Encrypted Sync
 
-## Development
+- **Dual-kernel proxy**: bundled Mihomo (primary) and Xray (XHTTP compatibility), per-account isolated routing, unified latency tests, and explicit errors when a pinned node is unavailable instead of silently falling back to direct.
+- **Zero-knowledge sync everywhere**: local encrypted bundles, high-entropy LAN QR pairing, WebDAV, Cloudflare Workers, and a self-hosted Rust sync server, protected end to end with PBKDF2 + AES-GCM.
 
-Requires Node.js 22+ and Rust 1.85+.
+### Built-In Security Boundaries
+
+- **Browser command closure secret + SHA-256 MAC anti-replay**: built-in browser commands are guarded by a closure-private secret and monotonic sequence, with a SHA-256 MAC blocking replay, parameter tampering, and synthetic events.
+- **End-to-end SSRF and redirect blocking**: protocol clients, embedded browser, scheduled monitors, subscription fetches, and external model requests reject loopback, private networks, cloud metadata hosts, and unsafe redirects.
+- **Mandatory SHA-256 and anti-downgrade updates on desktop / Android**: update packages verify the full digest, restrict trusted asset domains, and require a strictly newer version before installation.
+- **`0o600` local credentials and non-overwriting Cookie vault**: sensitive files tighten permissions on write; a corrupted vault ciphertext never silently overwrites historical cookies.
+- **Cascading AI notebook approvals**: create, append, and read actions default to approval, with dependency activation, rejection propagation, and undo support.
+- **Local CLI environment allowlist isolation**: external CLIs launch with a clean environment, keeping only a safe allowlist, blocking key / token variables, and capping output size.
+- **Default escaping via `tHtml` against XSS**: dynamic template parameters escape automatically, trusted fragments require explicit wrapping, and media URLs enforce protocol allowlists.
+- **Sync server rate limiting and revocation cleanup**: the Rust server, Cloudflare Workers, and Relay all implement rate limiting; device revocation cascades to all browser pairings and active sessions.
+
+## Architecture Overview
+
+See [`docs/architecture.md`](docs/architecture.md) for detailed module coordinates, data flows, and extension guides.
+
+| Path | Responsibility |
+| --- | --- |
+| `src/` | Native TypeScript + Vite frontend, Y2K 8-theme styles, and feature panels |
+| `src-tauri/src/` | Tauri 2 commands, provider protocols, session / group chat / proxy / sync / security modules |
+| `browser-extension/`, `browser-connector/` | Chrome MV3 extension and local relay |
+| `sync-server/`, `sync-server-cf/`, `relay-worker/` | Self-hosted Rust sync server, Cloudflare Workers sync, and relay |
+| `website/` | Original Y2K showcase site and vector assets |
+| `scripts/`, `docs/`, `updates/` | Build and verification scripts, architecture and release docs, update manifest |
+
+## Local Development, Verification, and Build
+
+Requirements: Node.js 22+, Rust 1.85+ (Xcode for macOS; Android SDK and NDK for Android).
 
 ```bash
 npm ci
 node scripts/fetch-mihomo.mjs
 node scripts/fetch-xray.mjs
 npm run tauri -- dev
-npm run tauri -- build --config src-tauri/tauri.desktop.conf.json
 ```
 
-Unified verification and desktop build entries (no extra dependencies):
+Unified verification and desktop packaging entry points (no extra dependencies):
 
 ```bash
-npm test                 # version check + frontend build + all Node/script suites (no Rust)
-npm run test:all         # above + desktop Rust library tests + sync-server Rust tests (first cold build is slow)
-npm run build:desktop    # preflight, fetch mihomo/xray if missing, then build the desktop app
-npm run build:desktop -- --check   # preflight only, prints the command that would run
-npm run check:version    # check package.json / Cargo.toml / Cargo.lock / tauri.conf.json versions
+npm test                          # version check + frontend build + all Node/script suites
+npm run test:all                  # above + desktop Rust library tests + sync server Rust tests
+npm run build:desktop             # preflight, fetch sidecars if needed, then build desktop app
+npm run build:desktop -- --check  # preflight only and print the command that would run
+npm run check:version             # verify version consistency across all four build manifests
 ```
 
-`npm test` prints a summary row for every suite. The live `browser-page` test is skipped unless `AGENTME_TEST_BROWSER=1` is set (requires Chrome installed). Before releasing, `node scripts/version.mjs --check --release` also verifies the fork owner and tag in `updates/latest.json`. The first Rust build resolves dependencies over the network; scripts fall back to `~/.cargo/bin/cargo` when a fresh shell has not loaded the Cargo environment.
+Notes: the first Rust build resolves dependencies over the network; scripts fall back to `~/.cargo/bin/cargo` when a fresh shell has not loaded Cargo. For a focused Rust subset, run `cargo test --manifest-path src-tauri/Cargo.toml --locked --lib <filter>`.
 
----
+### Downloads and Installation
 
-## Acknowledgements & License
+Get platform builds from **[GitHub Releases](https://github.com/zzzzes/multi-muse/releases)**:
 
-- **multi-muse** is inspired by and evolved from **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)** (Apache-2.0 License).
-- Upstream acknowledgements: builds on [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager); native protocol integration draws on [qybaihe/botark](https://github.com/qybaihe/botark), and proxy pool routing draws on [Resinat/Resin](https://github.com/Resinat/Resin).
-- Licensed under [Apache-2.0](LICENSE). Third-party notices are included in [`src-tauri/notices/`](src-tauri/notices).
+- **macOS**: download `.dmg` or `.app.tar.gz`. Builds are not Apple-notarized; if Gatekeeper blocks the app, allow it in System Settings or run `xattr -rd com.apple.quarantine <app-path>` on the installed bundle.
+- **Windows**: run the `-setup.exe` installer with bundled Mihomo, Xray, and isolated WebView2 profiles.
+- **Android / iOS**: ARM64 `.apk` and unsigned `.ipa` for self-signing.
+- **Self-hosted zero-knowledge sync**: Docker image `ghcr.io/zzzzes/multi-muse-sync-server:latest` ([`sync-server/`](sync-server)) or Cloudflare Workers one-click deployment ([`sync-server-cf/`](sync-server-cf)).
+
+## References & License
+
+- **Architecture inspiration and evolution**: multi-muse's core design and architecture are inspired by and evolved from the open-source project **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)** (Apache-2.0 License). The upstream acknowledgement chain is preserved: [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager), [qybaihe/botark](https://github.com/qybaihe/botark), and [Resinat/Resin](https://github.com/Resinat/Resin).
+- **Y2K theme design philosophy**: the millennium Y2K desktop theme philosophy references **[y2k-agent-themes](https://github.com/hellokaton/y2k-agent-themes)** (MIT License). All multi-muse styles, palettes, and vector emblems are original implementations and contain no copyrighted third-party bitmap assets.
+- **License**: released under **[Apache-2.0](LICENSE)**. Third-party notices live in [`src-tauri/notices/`](src-tauri/notices).
