@@ -7,14 +7,20 @@ import { ensureLanguageLoaded, escapeHtml, getLanguage, rawHtml, setLanguage, t,
 import { createDraftStore, discardChatDrafts } from "./utils/chatDrafts";
 import { formatDiagnosticsReport } from "./utils/diagnostics";
 import {
-  applyY2kSkin,
-  getY2kSkin,
-  isY2kSkinId,
-  loadY2kSkin,
-  nextY2kSkin,
-  saveY2kSkin,
-  type Y2kSkinId,
-} from "./utils/y2kSkin";
+  DEFAULT_THEME_PLUGIN_ID,
+  applyThemePlugin,
+  getBuiltinThemePlugin,
+  isBuiltinThemePluginId,
+  listBuiltinThemePlugins,
+  mergeThemePlugins,
+  nextThemePlugin,
+  reconcileThemePluginSelection,
+  resolveInitialThemePlugin,
+  resolveThemePlugin,
+  saveActiveThemePluginId,
+  saveThemePluginCache,
+  themePluginDisplayName,
+} from "./utils/themePlugins";
 
 import "./styles.css";
 import {
@@ -256,6 +262,9 @@ import type {
   SiteAdaptersSnapshot,
   SubscriptionNode,
   ThemeMode,
+  ThemePluginListResult,
+  ThemePluginLoadError,
+  ThemePluginPackage,
   UpdateCheckResult,
   UpdateProgressEvent,
 } from "./types";
@@ -866,8 +875,16 @@ const syncingMsgIds = new Set<string>();
 const THEME_STORAGE_KEY = "maam_theme_mode";
 const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 let themeMode: ThemeMode = loadSavedThemeMode();
-applyY2kSkin(loadY2kSkin());
-let y2kSkin: Y2kSkinId = loadY2kSkin();
+const initialThemePlugins = listBuiltinThemePlugins();
+let activeThemePlugin: ThemePluginPackage = resolveInitialThemePlugin();
+let installedThemePlugins: ThemePluginPackage[] =
+  activeThemePlugin.source === "builtin" ||
+  initialThemePlugins.some((plugin) => plugin.id === activeThemePlugin.id)
+    ? initialThemePlugins
+    : [...initialThemePlugins, activeThemePlugin];
+let themePluginsDir = "";
+let themePluginErrors: ThemePluginLoadError[] = [];
+applyThemePlugin(activeThemePlugin);
 let nativeLanguageUpdate = Promise.resolve();
 
 function syncNativeLanguage(): Promise<void> {
@@ -929,30 +946,190 @@ function cycleThemeMode(): void {
   rerenderPreservingScroll();
 }
 
-function y2kSkinLabel(skin: Y2kSkinId = y2kSkin): string {
-  return t(getY2kSkin(skin).nameZh);
+function themePluginLabel(plugin: ThemePluginPackage = activeThemePlugin): string {
+  return themePluginDisplayName(plugin, getLanguage());
 }
 
-function updateY2kSkinDom(): void {
-  const label = y2kSkinLabel();
-  document.querySelectorAll<HTMLElement>("[data-y2k-skin]").forEach((el) => {
-    const active = el.dataset.y2kSkin === y2kSkin;
+function updateThemePluginDom(): void {
+  const label = themePluginLabel();
+  document.querySelectorAll<HTMLElement>("[data-theme-plugin-card]").forEach((el) => {
+    const active = el.dataset.themePluginCard === activeThemePlugin.id;
     el.classList.toggle("active", active);
     el.setAttribute("aria-pressed", active ? "true" : "false");
   });
-  const currentLabel = document.querySelector<HTMLElement>(".y2k-skin-current-label");
+  const currentLabel = document.querySelector<HTMLElement>(".theme-plugin-current-label");
   if (currentLabel) currentLabel.textContent = t("当前：{0}", label);
   const railBtn = document.querySelector<HTMLElement>("#skin-toggle-btn");
   if (railBtn) {
-    railBtn.dataset.y2kCurrent = y2kSkin;
-    railBtn.title = t("切换 Y2K 皮肤（当前：{0}）", label);
+    railBtn.dataset.themePluginCurrent = activeThemePlugin.id;
+    railBtn.title = t("切换主题插件（当前：{0}）", label);
   }
 }
 
-function cycleY2kSkin(): void {
-  y2kSkin = saveY2kSkin(nextY2kSkin(y2kSkin));
-  applyY2kSkin(y2kSkin);
-  updateY2kSkinDom();
+function applyActiveThemePlugin(plugin: ThemePluginPackage): void {
+  activeThemePlugin = plugin;
+  saveActiveThemePluginId(plugin.id);
+  saveThemePluginCache(plugin.source === "builtin" ? null : plugin);
+  applyThemePlugin(plugin);
+}
+
+function cycleThemePlugin(): void {
+  const next = nextThemePlugin(installedThemePlugins, activeThemePlugin.id);
+  applyActiveThemePlugin(next);
+  updateThemePluginDom();
+}
+
+function selectThemePluginById(id: string): boolean {
+  const plugin = installedThemePlugins.find((item) => item.id === id);
+  if (!plugin) return false;
+  applyActiveThemePlugin(plugin);
+  updateThemePluginDom();
+  return true;
+}
+
+async function loadThemePluginsFromBackend(): Promise<void> {
+  const result = await invoke<ThemePluginListResult>("list_theme_plugins");
+  themePluginsDir = typeof result.themesDir === "string" ? result.themesDir : "";
+  themePluginErrors = Array.isArray(result.errors) ? result.errors : [];
+  installedThemePlugins = mergeThemePlugins(Array.isArray(result.plugins) ? result.plugins : []);
+  activeThemePlugin = reconcileThemePluginSelection(installedThemePlugins);
+  applyThemePlugin(activeThemePlugin);
+  updateThemePluginDom();
+}
+
+function rerenderSettingsModalIfOpen(): void {
+  if (snapshot && modal.kind === "settings") rerenderPreservingScroll();
+}
+
+function reportThemePluginError(err: unknown): void {
+  const message = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+  if (modal.kind === "settings") {
+    modal.error = message;
+    if (snapshot) rerenderPreservingScroll();
+  } else {
+    showInlineNotice(t("主题插件操作失败：{0}", message));
+  }
+}
+
+async function reloadThemePluginsAction(): Promise<void> {
+  try {
+    await loadThemePluginsFromBackend();
+    if (modal.kind === "settings") delete modal.error;
+    showInlineNotice(t("已重新加载主题插件"));
+    rerenderSettingsModalIfOpen();
+  } catch (err) {
+    reportThemePluginError(err);
+  }
+}
+
+async function openThemePluginsDirAction(): Promise<void> {
+  try {
+    const dir = await invoke<string>("open_themes_dir");
+    if (typeof dir === "string" && dir.trim()) themePluginsDir = dir.trim();
+    if (modal.kind === "settings") delete modal.error;
+    showInlineNotice(t("已打开主题插件目录"));
+    rerenderSettingsModalIfOpen();
+  } catch (err) {
+    reportThemePluginError(err);
+  }
+}
+
+function resetThemePluginAction(): void {
+  const fallback = getBuiltinThemePlugin(DEFAULT_THEME_PLUGIN_ID) ?? listBuiltinThemePlugins()[0];
+  if (!fallback) return;
+  applyActiveThemePlugin(fallback);
+  updateThemePluginDom();
+  if (modal.kind === "settings") delete modal.error;
+  showInlineNotice(t("已恢复默认主题"));
+  rerenderSettingsModalIfOpen();
+}
+
+function themePluginIdFromFileName(fileName: string): string {
+  const base = fileName.replace(/\.[^.]+$/, "").trim();
+  const slug = base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+  const id = `custom-${slug || "css-theme"}`.slice(0, 48).replace(/-+$/g, "");
+  return id || "custom-css-theme";
+}
+
+const MAX_THEME_PLUGIN_IMPORT_BYTES = 256 * 1024;
+
+async function importThemePluginFile(file: File): Promise<void> {
+  if (typeof file.size === "number" && file.size > MAX_THEME_PLUGIN_IMPORT_BYTES) {
+    reportThemePluginError(t("主题插件文件超过 256 KiB 上限"));
+    return;
+  }
+  try {
+    const text = await file.text();
+    const lowerName = file.name.toLowerCase();
+    let manifestJson = text;
+    let customCss: string | null = null;
+    if (lowerName.endsWith(".css") || (!lowerName.endsWith(".json") && !text.trimStart().startsWith("{"))) {
+      const baseName = file.name.replace(/\.[^.]+$/, "").trim() || "Custom CSS Theme";
+      const manifest = {
+        schemaVersion: 1,
+        id: themePluginIdFromFileName(file.name),
+        name: baseName,
+        nameZh: baseName,
+        description: "Custom theme imported from a CSS file.",
+        descriptionZh: "由 CSS 文件导入的自定义主题。",
+        version: "1.0.0",
+        author: "You",
+        modes: ["light", "dark"],
+        tokens: { light: {}, dark: {} },
+        cssFile: "theme.css",
+      };
+      manifestJson = JSON.stringify(manifest);
+      customCss = text;
+    }
+    const imported = await invoke<ThemePluginPackage>("import_theme_plugin", {
+      manifestJson,
+      customCss,
+    });
+    await loadThemePluginsFromBackend();
+    if (modal.kind === "settings") delete modal.error;
+    showInlineNotice(t("已导入主题插件「{0}」", themePluginDisplayName(imported, getLanguage())));
+    rerenderSettingsModalIfOpen();
+  } catch (err) {
+    reportThemePluginError(err);
+  }
+}
+
+async function createSampleThemePluginAction(): Promise<void> {
+  try {
+    const created = await invoke<ThemePluginPackage>("create_sample_theme_plugin");
+    const userThemes = installedThemePlugins
+      .filter((plugin) => plugin.source === "user" && plugin.id !== created.id)
+      .concat(created);
+    installedThemePlugins = mergeThemePlugins(userThemes);
+    const resolved = resolveThemePlugin(installedThemePlugins, created.id);
+    applyActiveThemePlugin(resolved);
+    await loadThemePluginsFromBackend();
+    if (modal.kind === "settings") delete modal.error;
+    showInlineNotice(t("已创建示例主题插件「{0}」并启用", themePluginLabel()));
+    rerenderSettingsModalIfOpen();
+  } catch (err) {
+    reportThemePluginError(err);
+  }
+}
+
+async function deleteThemePluginAction(pluginId: string): Promise<void> {
+  if (!pluginId || isBuiltinThemePluginId(pluginId)) return;
+  const previous = installedThemePlugins.find((plugin) => plugin.id === pluginId);
+  const previousLabel = previous ? themePluginDisplayName(previous, getLanguage()) : pluginId;
+  try {
+    await invoke("delete_theme_plugin", { pluginId });
+    installedThemePlugins = installedThemePlugins.filter((plugin) => plugin.id !== pluginId);
+    if (activeThemePlugin.id === pluginId) {
+      const fallback = getBuiltinThemePlugin(DEFAULT_THEME_PLUGIN_ID) ?? listBuiltinThemePlugins()[0];
+      if (fallback) applyActiveThemePlugin(fallback);
+    }
+    await loadThemePluginsFromBackend();
+    if (modal.kind === "settings") delete modal.error;
+    showInlineNotice(t("已删除主题插件「{0}」", previousLabel));
+    rerenderSettingsModalIfOpen();
+  } catch (err) {
+    reportThemePluginError(err);
+  }
 }
 
 applyTheme();
@@ -2404,7 +2581,9 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
     pinnedRailProviders: getPinnedRailProviders(state),
     railAppsPickerOpen,
     builtinBrowserOpen,
-    y2kSkin,
+    themePlugins: installedThemePlugins,
+    activeThemePluginId: activeThemePlugin.id,
+    themePluginName: themePluginLabel(),
   });
 }
 
@@ -4966,25 +5145,47 @@ function buildCommandPaletteItems(state: ManagerSnapshot, query: string): Comman
       },
     },
     {
-      id: "act:cycle-theme",
+      id: "act:cycle-appearance",
       group: t("快捷操作"),
       label: t("切换外观主题（浅色 / 深色 / 跟随系统）"),
       sub: t("当前模式：{0}", themeLabel(themeMode)),
-      searchText: "theme dark light 主题 深色 浅色 夜间".toLowerCase(),
+      searchText: "appearance dark light 主题 深色 浅色 夜间".toLowerCase(),
       run: async () => {
         await setModal({ kind: "none" });
         cycleThemeMode();
       },
     },
     {
-      id: "act:cycle-skin",
+      id: "act:cycle-theme",
       group: t("快捷操作"),
-      label: t("切换 Y2K 主题皮肤"),
-      sub: t("当前皮肤：{0}", y2kSkinLabel()),
-      searchText: "skin y2k theme 皮肤 主题 换肤 风格".toLowerCase(),
+      label: t("切换主题插件"),
+      sub: t("当前主题：{0}", themePluginLabel()),
+      searchText: "theme plugin skin 主题插件 换肤 风格 皮肤".toLowerCase(),
       run: async () => {
         await setModal({ kind: "none" });
-        cycleY2kSkin();
+        cycleThemePlugin();
+      },
+    },
+    {
+      id: "act:reload-themes",
+      group: t("快捷操作"),
+      label: t("重新加载主题插件"),
+      sub: t("从主题目录重新读取本地插件"),
+      searchText: "reload theme plugin 重新加载 主题插件 刷新".toLowerCase(),
+      run: async () => {
+        await setModal({ kind: "none" });
+        await reloadThemePluginsAction();
+      },
+    },
+    {
+      id: "act:reset-theme",
+      group: t("快捷操作"),
+      label: t("恢复默认主题"),
+      sub: t("恢复极简默认主题外观"),
+      searchText: "reset default theme 恢复默认 主题 外观".toLowerCase(),
+      run: async () => {
+        await setModal({ kind: "none" });
+        resetThemePluginAction();
       },
     },
     {
@@ -5226,7 +5427,10 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       keepAliveNowBusy,
       keepAliveNowFeedback,
       renderImCard: () => renderImChannelsSettingsCard(settingsSnapshotModal, state),
-      y2kSkin,
+      themePlugins: installedThemePlugins,
+      activeThemePluginId: activeThemePlugin.id,
+      themePluginErrors,
+      themePluginsDir,
     });
   }
   if (modal.kind === "add" || modal.kind === "rename") {
@@ -8602,7 +8806,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
 
 const COLD_SHELL_CACHE_PREFIX = "agentme_cold_shell_v1";
 const COLD_SHELL_CACHE_KEY = `${COLD_SHELL_CACHE_PREFIX}:${APP_VERSION}`;
-const COLD_SHELL_SCHEMA_VERSION = 3;
+const COLD_SHELL_SCHEMA_VERSION = 4;
 const COLD_SHELL_MAX_LENGTH = 40_000;
 let lastColdShellSaveAt = 0;
 
@@ -11415,22 +11619,72 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   });
 
   document.querySelector("#skin-toggle-btn")?.addEventListener("click", () => {
-    cycleY2kSkin();
+    cycleThemePlugin();
   });
 
-  document.querySelectorAll<HTMLElement>("[data-y2k-skin]").forEach((btn) => {
+  document.querySelectorAll<HTMLElement>("[data-theme-select]").forEach((card) => {
+    card.addEventListener("mousedown", (ev) => {
+      if (ev.button === 0) ev.preventDefault();
+    });
+    const activate = () => {
+      if (modal.kind !== "settings" || modal.saving) return;
+      const id = card.dataset.themeSelect;
+      if (!id) return;
+      selectThemePluginById(id);
+    };
+    card.addEventListener("click", (ev) => {
+      if ((ev.target as HTMLElement | null)?.closest("[data-theme-delete]")) return;
+      activate();
+    });
+    card.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      if ((ev.target as HTMLElement | null)?.closest("[data-theme-delete]")) return;
+      ev.preventDefault();
+      activate();
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-theme-delete]").forEach((btn) => {
     btn.addEventListener("mousedown", (ev) => {
       if (ev.button === 0) ev.preventDefault();
     });
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
       if (modal.kind !== "settings" || modal.saving) return;
-      const nextSkin = btn.dataset.y2kSkin;
-      if (!isY2kSkinId(nextSkin)) return;
-      y2kSkin = saveY2kSkin(nextSkin);
-      applyY2kSkin(y2kSkin);
-      updateY2kSkinDom();
+      const id = btn.dataset.themeDelete;
+      if (!id) return;
+      void deleteThemePluginAction(id);
     });
   });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-theme-action]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (modal.kind !== "settings" || modal.saving) return;
+      const action = btn.dataset.themeAction;
+      if (action === "reload") {
+        void reloadThemePluginsAction();
+      } else if (action === "open-dir") {
+        void openThemePluginsDirAction();
+      } else if (action === "import") {
+        document.querySelector<HTMLInputElement>("#theme-plugin-import-input")?.click();
+      } else if (action === "create-sample") {
+        void createSampleThemePluginAction();
+      } else if (action === "reset") {
+        resetThemePluginAction();
+      }
+    });
+  });
+
+  document
+    .querySelector<HTMLInputElement>("#theme-plugin-import-input")
+    ?.addEventListener("change", (ev) => {
+      const input = ev.currentTarget as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = "";
+      if (!file) return;
+      if (modal.kind !== "settings" || modal.saving) return;
+      void importThemePluginFile(file);
+    });
 
   const openSettingsModal = async (initialTab: SettingsTab = "general", force = false) => {
     if (!force && modal.kind !== "none") return;
@@ -18208,7 +18462,7 @@ async function bootstrap(): Promise<void> {
       const cached = readColdShell(rawCold);
       if (cached) {
         document.documentElement.dataset.platform = cached.platform;
-        applyY2kSkin(loadY2kSkin());
+        applyThemePlugin(activeThemePlugin);
         applyTheme();
         const appRoot = document.querySelector<HTMLElement>("#app");
         if (appRoot && !appRoot.innerHTML.trim()) appRoot.replaceChildren(cached.shell);
@@ -18219,6 +18473,12 @@ async function bootstrap(): Promise<void> {
   } catch {
     try { localStorage.removeItem(COLD_SHELL_CACHE_KEY); } catch { /* storage unavailable */ }
   }
+
+  void loadThemePluginsFromBackend()
+    .then(() => {
+      if (snapshot && modal.kind === "settings") rerenderPreservingScroll();
+    })
+    .catch(() => {});
 
   document.addEventListener("compositionstart", () => {
     isImeComposing = true;
@@ -19265,7 +19525,7 @@ async function bootstrap(): Promise<void> {
   }
   document.documentElement.dataset.platform = snapshot.platform;
   syncAndroidDocumentZoom(clampUiZoomPercent(snapshot.settings.uiZoomPercent));
-  applyY2kSkin(loadY2kSkin());
+  applyThemePlugin(activeThemePlugin);
   applyTheme();
   syncViewModeFromSnapshot(snapshot);
   if (isMobilePlatform(snapshot.platform)) {

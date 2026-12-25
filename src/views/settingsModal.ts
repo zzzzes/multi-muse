@@ -1,10 +1,17 @@
 import { escapeHtml, getLanguage, t, tBackend, tHtml } from "../i18n";
 import { REPLY_SOUND_PRESETS } from "../constants/ui";
 import type { ModalMode, SettingsTab } from "../state/uiTypes";
-import type { ManagerSnapshot } from "../types";
+import type { ManagerSnapshot, ThemePluginLoadError, ThemePluginPackage } from "../types";
 import { isMobilePlatform, supportsAccountProxy } from "../utils/accountHelpers";
 import { resolveReplySoundPreset } from "../utils/sound";
-import { loadY2kSkin, Y2K_SKINS, type Y2kSkinId } from "../utils/y2kSkin";
+import {
+  listBuiltinThemePlugins,
+  loadActiveThemePluginId,
+  resolveThemePlugin,
+  themePluginDisplayDescription,
+  themePluginDisplayName,
+  themePluginPreviewFor,
+} from "../utils/themePlugins";
 
 export interface SettingsModalRenderDeps {
   uiZoomMin: number;
@@ -14,7 +21,10 @@ export interface SettingsModalRenderDeps {
   keepAliveNowBusy: boolean;
   keepAliveNowFeedback: string;
   renderImCard: () => string;
-  y2kSkin?: Y2kSkinId;
+  themePlugins?: readonly ThemePluginPackage[];
+  activeThemePluginId?: string;
+  themePluginErrors?: readonly ThemePluginLoadError[];
+  themePluginsDir?: string;
 }
 
 export function renderSettingsModalHtml(
@@ -74,33 +84,92 @@ export function renderSettingsModalHtml(
     ? requestedTab
     : "general";
 
-  const activeY2kSkin = deps.y2kSkin ?? loadY2kSkin();
-  const y2kSkinCardsHtml = Y2K_SKINS.map((skin) => {
-    const active = skin.id === activeY2kSkin;
-    const name = t(skin.nameZh);
-    const tagline = t(skin.taglineZh);
-    const light = skin.preview.light;
-    const dark = skin.preview.dark;
-    return `
-      <button class="y2k-skin-card${active ? " active" : ""}" type="button" data-y2k-skin="${skin.id}" aria-pressed="${active ? "true" : "false"}" title="${escapeHtml(`${name} — ${tagline}`)}">
-        <span class="y2k-skin-card-preview" aria-hidden="true">
-          <span class="y2k-skin-preview-pane is-light" style="background:linear-gradient(180deg,${light.title} 0 36%,${light.frame} 36% 50%,${light.paper} 50% 100%)">
-            <i style="background:${light.side}"></i>
-            <i style="background:${light.sel}"></i>
-            <i style="background:${light.accent}"></i>
+  const language = getLanguage();
+  const themePlugins =
+    deps.themePlugins && deps.themePlugins.length > 0
+      ? [...deps.themePlugins]
+      : listBuiltinThemePlugins();
+  const activeThemePlugin = resolveThemePlugin(
+    themePlugins,
+    deps.activeThemePluginId ?? loadActiveThemePluginId()
+  );
+  const themePluginName = (plugin: ThemePluginPackage): string =>
+    plugin.source === "builtin"
+      ? t(plugin.nameZh || plugin.name)
+      : themePluginDisplayName(plugin, language);
+  const themePluginDescription = (plugin: ThemePluginPackage): string =>
+    plugin.source === "builtin"
+      ? t(plugin.descriptionZh || plugin.description)
+      : themePluginDisplayDescription(plugin, language);
+  const renderPreviewPane = (
+    kind: "is-light" | "is-dark",
+    palette: { bg: string; surface: string; accent: string; text: string }
+  ): string => `
+    <span class="theme-plugin-preview-pane ${kind}" style="background:linear-gradient(180deg, ${escapeHtml(palette.bg)} 0 46%, ${escapeHtml(palette.surface)} 46% 100%)">
+      <span class="theme-plugin-preview-line" style="background:${escapeHtml(palette.text)};opacity:.72"></span>
+      <span class="theme-plugin-preview-swatches">
+        <i style="background:${escapeHtml(palette.surface)}"></i>
+        <i style="background:${escapeHtml(palette.accent)}"></i>
+        <i style="background:${escapeHtml(palette.text)}"></i>
+      </span>
+    </span>
+  `;
+  const themePluginCardsHtml = themePlugins
+    .map((plugin) => {
+      const active = plugin.id === activeThemePlugin.id;
+      const name = themePluginName(plugin);
+      const description = themePluginDescription(plugin);
+      const preview = themePluginPreviewFor(plugin);
+      const badge =
+        plugin.source === "builtin" ? t("内置") : t("插件 v{0}", plugin.version);
+      const deleteBtn =
+        plugin.source === "builtin"
+          ? ""
+          : `<button class="theme-plugin-card-delete" type="button" data-theme-delete="${escapeHtml(plugin.id)}" title="${tHtml("删除主题插件")}" aria-label="${tHtml("删除主题插件 {0}", name)}">×</button>`;
+      const hasDeleteClass = plugin.source === "builtin" ? "" : " has-delete";
+      return `
+        <div class="theme-plugin-card${active ? " active" : ""}${hasDeleteClass}" role="button" tabindex="0" data-theme-plugin-card="${escapeHtml(plugin.id)}" data-theme-select="${escapeHtml(plugin.id)}" aria-pressed="${active ? "true" : "false"}" title="${escapeHtml(`${name} — ${description}`)}">
+          ${deleteBtn}
+          <span class="theme-plugin-preview" aria-hidden="true">
+            ${renderPreviewPane("is-light", preview.light)}
+            ${renderPreviewPane("is-dark", preview.dark)}
           </span>
-          <span class="y2k-skin-preview-pane is-dark" style="background:linear-gradient(180deg,${dark.title} 0 36%,${dark.frame} 36% 50%,${dark.paper} 50% 100%)">
-            <i style="background:${dark.side}"></i>
-            <i style="background:${dark.sel}"></i>
-            <i style="background:${dark.accent}"></i>
+          <span class="theme-plugin-card-head">
+            <span class="theme-plugin-card-name">${escapeHtml(name)}</span>
+            <span class="theme-plugin-card-badge">${escapeHtml(badge)}</span>
           </span>
-        </span>
-        <span class="y2k-skin-card-name">${escapeHtml(name)}</span>
-        <span class="y2k-skin-card-tag">${escapeHtml(tagline)}</span>
-      </button>
-    `;
-  }).join("");
-  const activeY2kSkinName = t(Y2K_SKINS.find((skin) => skin.id === activeY2kSkin)?.nameZh ?? Y2K_SKINS[0].nameZh);
+          <span class="theme-plugin-card-desc">${escapeHtml(description)}</span>
+        </div>
+      `;
+    })
+    .join("");
+  const themePluginErrorsHtml = (deps.themePluginErrors ?? []).length
+    ? `<div class="theme-plugin-errors" role="status">${(deps.themePluginErrors ?? [])
+        .map(
+          (err) =>
+            `<div class="theme-plugin-error-row"><span class="theme-plugin-error-path">${escapeHtml(err.path || err.id || "")}</span><span>${escapeHtml(tBackend(err.error))}</span></div>`
+        )
+        .join("")}</div>`
+    : "";
+  const themePluginDir =
+    typeof deps.themePluginsDir === "string" ? deps.themePluginsDir.trim() : "";
+  const themePluginDirHtml = themePluginDir
+    ? `<div class="theme-plugin-dir">${tHtml("当前主题目录")}：<code>${escapeHtml(themePluginDir)}</code></div>`
+    : "";
+  const themePluginToolbarHtml = `
+    <div class="theme-plugin-toolbar" role="toolbar" aria-label="${tHtml("主题插件操作")}">
+      <button class="theme-plugin-action-btn" type="button" data-theme-action="reload" ${saving ? "disabled" : ""}>${tHtml("重新加载插件")}</button>
+      ${
+        isMobile
+          ? ""
+          : `<button class="theme-plugin-action-btn" type="button" data-theme-action="open-dir" ${saving ? "disabled" : ""}>${tHtml("打开主题目录")}</button>`
+      }
+      <button class="theme-plugin-action-btn" type="button" data-theme-action="import" ${saving ? "disabled" : ""}>${tHtml("导入主题")}</button>
+      <input id="theme-plugin-import-input" type="file" accept=".json,.css" hidden />
+      <button class="theme-plugin-action-btn" type="button" data-theme-action="create-sample" ${saving ? "disabled" : ""}>${tHtml("创建示例插件")}</button>
+      <button class="theme-plugin-action-btn" type="button" data-theme-action="reset" ${saving ? "disabled" : ""}>${tHtml("恢复默认")}</button>
+    </div>
+  `;
 
   const generalTabHtml = `
       <div class="settings-group-card">
@@ -112,14 +181,17 @@ export function renderSettingsModalHtml(
             <option value="en" lang="en" ${getLanguage() === "en" ? "selected" : ""}>English</option>
           </select>
         </label>
-        <div class="setting-field y2k-skin-field">
+        <div class="setting-field theme-plugin-field">
           <div class="setting-field-head">
-            <span class="setting-label">${tHtml("Y2K 主题皮肤")}</span>
-            <span class="modal-hint y2k-skin-current-label">${tHtml("当前：{0}", activeY2kSkinName)}</span>
+            <span class="setting-label">${tHtml("主题插件")}</span>
+            <span class="modal-hint theme-plugin-current-label">${tHtml("当前：{0}", themePluginName(activeThemePlugin))}</span>
           </div>
-          <div class="y2k-skin-grid" role="group" aria-label="${tHtml("Y2K 主题皮肤")}">
-            ${y2kSkinCardsHtml}
+          ${themePluginToolbarHtml}
+          <div class="theme-plugin-grid" role="group" aria-label="${tHtml("主题插件")}">
+            ${themePluginCardsHtml}
           </div>
+          ${themePluginErrorsHtml}
+          ${themePluginDirHtml}
         </div>
         <div class="notify-sound-panel">
           <div class="notify-sound-row">

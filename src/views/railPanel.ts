@@ -18,6 +18,7 @@ import type {
   ManagerSnapshot,
   ProviderInfo,
   ThemeMode,
+  ThemePluginPackage,
 } from "../types";
 import {
   computeAvatarText,
@@ -35,7 +36,11 @@ import {
   resolveQuotaState,
 } from "../utils/quota";
 import { getUnreadCount, totalUnreadCount, unreadKeyForAccount, unreadKeyForGroup } from "../utils/unread";
-import { getY2kSkin, loadY2kSkin, type Y2kSkinId } from "../utils/y2kSkin";
+import {
+  listBuiltinThemePlugins,
+  loadActiveThemePluginId,
+  resolveThemePlugin,
+} from "../utils/themePlugins";
 
 export type RailTabId = "chats" | "groups" | "pools" | "notes";
 
@@ -58,7 +63,9 @@ export interface RailRenderParams {
   pinnedRailProviders: string[];
   railAppsPickerOpen: boolean;
   builtinBrowserOpen?: boolean;
-  y2kSkin?: Y2kSkinId;
+  themePlugins?: readonly ThemePluginPackage[];
+  activeThemePluginId?: string;
+  themePluginName?: string;
 }
 
 const ICON_RAIL_APPS_COLLECTOR = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`;
@@ -89,8 +96,13 @@ export function renderRailPanel(params: RailRenderParams): string {
     railAppsPickerOpen,
     builtinBrowserOpen,
   } = params;
-  const activeSkin = params.y2kSkin ?? loadY2kSkin();
-  const activeSkinName = t(getY2kSkin(activeSkin).nameZh);
+  const installedThemes = params.themePlugins ?? listBuiltinThemePlugins();
+  const activeTheme = resolveThemePlugin(
+    installedThemes,
+    params.activeThemePluginId ?? loadActiveThemePluginId()
+  );
+  const activeThemeName =
+    params.themePluginName ?? t(activeTheme.nameZh || activeTheme.name);
 
   const enabledProvidersList = state.providers.filter((p) => p.enabled);
   const enabledProviders = new Set(enabledProvidersList.map((p) => p.id));
@@ -225,9 +237,9 @@ export function renderRailPanel(params: RailRenderParams): string {
           ${themeIconSvg}
           <span>${escapeHtml(themeLabelText)}</span>
         </button>
-        <button id="skin-toggle-btn" class="wx-rail-util-btn" title="${tHtml("切换 Y2K 皮肤（当前：{0}）", activeSkinName)}" type="button" data-action="cycle-skin" data-y2k-current="${escapeHtml(activeSkin)}">
+        <button id="skin-toggle-btn" class="wx-rail-util-btn" title="${tHtml("切换主题插件（当前：{0}）", activeThemeName)}" type="button" data-action="cycle-theme-plugin" data-theme-plugin-current="${escapeHtml(activeTheme.id)}">
           ${ICON_SKIN}
-          <span>${tHtml("皮肤")}</span>
+          <span>${tHtml("主题")}</span>
         </button>
         <button id="check-update-btn" class="wx-rail-util-btn ${hasUpdate ? "has-update" : ""}" title="${hasUpdate ? tHtml("发现新版本 v{0}（点击更新）", latestVersion || "") : t("检查更新")}" type="button">
           ${ICON_UPDATE}

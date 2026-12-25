@@ -1,0 +1,334 @@
+@layer mm-guard;
+/* ==========================================================================
+   multi-muse · Unified Theme Host (semantic --mm-* tokens)
+   - Clean, restrained default palettes that blend with Muse webviews
+   - Pure CSS, no external URLs/fonts, CSP-safe
+   - Theme plugins inject --mm-* tokens + scoped CSS at runtime
+   ========================================================================== */
+/* 1. Default semantic tokens · Clean Default light */
+:root {
+  --mm-rail-bg: #f3f4f6;
+  --mm-list-bg: #fafafa;
+  --mm-header-bg: #fafafa;
+  --mm-stage-bg: #f4f5f7;
+  --mm-card-bg: #ffffff;
+  --mm-input-bg: #eef0f3;
+  --mm-list-hover: #eceef2;
+  --mm-list-active: #e6ebf5;
+  --mm-list-active-text: #18181b;
+  --mm-border: #e5e7eb;
+  --mm-border-strong: #d1d5db;
+  --mm-text: #18181b;
+  --mm-text-sub: #52525b;
+  --mm-text-muted: #575e6b;
+  --mm-accent: #2563eb;
+  --mm-accent-hover: #1d4ed8;
+  --mm-accent-fg: #ffffff;
+  --mm-bubble-user: #e8f0fe;
+  --mm-bubble-user-text: #172554;
+  --mm-bubble-ai: #ffffff;
+  --mm-drawer-bg: #fafafa;
+  --mm-composer-bg: #fafafa;
+  --mm-online: #10b981;
+  --mm-radius: 8px;
+  --mm-radius-sm: 6px;
+  --mm-font-ui: "PingFang SC", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+  --mm-font-mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+/* 2. Default semantic tokens · Clean Default dark graphite */
+:root[data-theme="dark"] {
+  --mm-rail-bg: #141416;
+  --mm-list-bg: #19191c;
+  --mm-header-bg: #19191c;
+  --mm-stage-bg: #121214;
+  --mm-card-bg: #202024;
+  --mm-input-bg: #232328;
+  --mm-list-hover: #242429;
+  --mm-list-active: #2a2c34;
+  --mm-list-active-text: #ececef;
+  --mm-border: #2b2c32;
+  --mm-border-strong: #3a3c45;
+  --mm-text: #ececef;
+  --mm-text-sub: #a0a3ad;
+  --mm-text-muted: #8f94a3;
+  --mm-accent: #7aa2f7;
+  --mm-accent-hover: #8fb4ff;
+  --mm-accent-fg: #0d1321;
+  --mm-bubble-user: #243045;
+  --mm-bubble-user-text: #eef2ff;
+  --mm-bubble-ai: #1f2026;
+  --mm-drawer-bg: #19191c;
+  --mm-composer-bg: #19191c;
+  --mm-online: #34d399;
+  --mm-radius: 8px;
+  --mm-radius-sm: 6px;
+  --mm-font-ui: "PingFang SC", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+  --mm-font-mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: dark;
+}
+/* 3. Map --mm-* tokens onto legacy app variables (root + shell scopes) */
+:root,
+:root[data-theme="dark"],
+:root .desktop-shell.wx-desktop,
+:root .wx-mobile,
+:root[data-theme="dark"] .desktop-shell.wx-desktop,
+:root[data-theme="dark"] .wx-mobile {
+  --rail-bg: var(--mm-rail-bg, var(--mm-bg));
+  --rail-hover: var(--mm-list-hover);
+  --rail-active: var(--mm-list-active);
+  --list-bg: var(--mm-list-bg, var(--mm-surface));
+  --stage-bg: var(--mm-stage-bg, var(--mm-bg));
+  --card-hover: var(--mm-list-hover);
+  --card-active: var(--mm-list-active);
+  --card-active-border: var(--mm-accent);
+  --border: var(--mm-border, var(--mm-border-subtle));
+  --border-strong: var(--mm-border-strong, var(--mm-border-subtle));
+  --border-subtle: var(--mm-border-subtle, var(--mm-border));
+  --text-main: var(--mm-text);
+  --text: var(--mm-text);
+  --text-sub: var(--mm-text-sub);
+  --text-secondary: var(--mm-text-sub);
+  --text-muted: var(--mm-text-muted);
+  --primary: var(--mm-accent);
+  --primary-hover: var(--mm-accent-hover);
+  --primary-soft: color-mix(in srgb, var(--mm-accent) 14%, transparent);
+  --accent: var(--mm-accent);
+  --accent-soft: color-mix(in srgb, var(--mm-accent) 12%, transparent);
+  --online: var(--mm-online);
+  --bg: var(--mm-stage-bg);
+  --bg-soft: var(--mm-rail-bg);
+  --bg-panel: var(--mm-stage-bg);
+  --bg-surface: var(--mm-card-bg);
+  --bg-card: var(--mm-card-bg);
+  --surface: var(--mm-card-bg);
+  --card-bg: var(--mm-card-bg);
+  --panel-bg: var(--mm-stage-bg);
+  --wx-rail-bg: var(--mm-rail-bg, var(--mm-bg));
+  --wx-rail-icon: var(--mm-text-sub);
+  --wx-rail-hover: var(--mm-list-hover);
+  --wx-rail-hover-text: var(--mm-text);
+  --wx-rail-active: var(--mm-accent);
+  --wx-rail-divider: var(--mm-border);
+  --wx-list-bg: var(--mm-list-bg, var(--mm-surface));
+  --wx-list-hover: var(--mm-list-hover);
+  --wx-list-active: var(--mm-list-active);
+  --wx-stage-bg: var(--mm-stage-bg, var(--mm-bg));
+  --wx-header-bg: var(--mm-header-bg, var(--mm-surface));
+  --wx-drawer-bg: var(--mm-drawer-bg, var(--mm-list-bg, var(--mm-surface)));
+  --wx-composer-bg: var(--mm-composer-bg, var(--mm-list-bg, var(--mm-surface)));
+  --wx-card-bg: var(--mm-card-bg, var(--mm-surface));
+  --wx-input-bg: var(--mm-input-bg);
+  --wx-border: var(--mm-border, var(--mm-border-subtle));
+  --wx-bubble-user: var(--mm-bubble-user);
+  --wx-bubble-user-text: var(--mm-bubble-user-text);
+  --wx-bubble-ai: var(--mm-bubble-ai);
+  --wx-accent: var(--mm-accent);
+  --wx-accent-hover: var(--mm-accent-hover);
+  --wx-text: var(--mm-text);
+  --wx-text-sub: var(--mm-text-sub);
+  --wx-text-muted: var(--mm-text-muted);
+  --wx-hover-bg: var(--mm-list-hover);
+  --wx-subtext: var(--mm-text-sub);
+  --wx-panel-bg: var(--mm-stage-bg, var(--mm-bg));
+  --wx-radius: var(--mm-radius, var(--mm-radius-sm, 8px));
+}
+/* 4. Restrained component polish */
+html, body, #app, .desktop-shell.wx-desktop {
+  background: var(--mm-stage-bg);
+  color: var(--mm-text);
+}
+:root {
+  font-family: var(--mm-font-ui, "PingFang SC", "SF Pro Text", -apple-system, sans-serif);
+}
+code, pre, kbd, .md-inline-code, .md-pre {
+  font-family: var(--mm-font-mono, "SFMono-Regular", Menlo, Consolas, monospace);
+}.wx-rail { background: var(--mm-rail-bg); border-right: 1px solid var(--mm-border); }.wx-middle-col { background: var(--mm-list-bg); border-right: 1px solid var(--mm-border); }.wx-stage-header { background: var(--mm-header-bg); border-bottom: 1px solid var(--mm-border); }.wx-detail-drawer { background: var(--mm-list-bg); border-left: 1px solid var(--mm-border); }.wx-chat-row, .wx-contact-row, .wx-desktop .wx-contact-row.account-row { border-radius: var(--mm-radius); color: var(--mm-text); }.wx-chat-row:hover, .wx-contact-row:hover, .wx-desktop .wx-contact-row.account-row:hover { background: var(--mm-list-hover); }
+.desktop-shell.wx-desktop .wx-chat-row.active,
+.desktop-shell.wx-desktop .wx-contact-row.active,
+.desktop-shell.wx-desktop .wx-contact-row.account-row.active {
+  background: var(--mm-list-active);
+  color: var(--mm-list-active-text, var(--mm-text));
+  border-color: transparent;
+  box-shadow: inset 2px 0 0 var(--mm-accent);
+}
+.wx-chat-row.active :is(.wx-chat-time, .wx-chat-preview, .wx-chat-sub),
+.wx-contact-row.active :is(.wx-contact-sub, .wx-contact-meta) {
+  color: color-mix(in srgb, var(--mm-list-active-text, var(--mm-text)) 85%, transparent);
+}
+.wx-search-box, .modal-input, .settings-modal-card .modal-input {
+  background: var(--mm-input-bg);
+  border-color: var(--mm-border);
+  color: var(--mm-text);
+  border-radius: var(--mm-radius-sm);
+}.btn, .mini-test-btn, .preset-chip, .notify-preset-btn { border-radius: var(--mm-radius-sm); }
+.btn.primary {
+  background: var(--mm-accent);
+  border-color: var(--mm-accent);
+  color: var(--mm-accent-fg);
+}.btn.primary:hover { background: var(--mm-accent-hover); border-color: var(--mm-accent-hover); }.group-bubble.user { background: var(--mm-bubble-user); color: var(--mm-bubble-user-text); }.group-bubble.ai { background: var(--mm-bubble-ai); color: var(--mm-text); }:root ::selection { background: color-mix(in srgb, var(--mm-accent) 28%, transparent); color: var(--mm-text); }
+/* 5. Settings · Theme plugin manager */
+.theme-plugin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.theme-plugin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.theme-plugin-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--mm-text);
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: var(--mm-radius-sm);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}.theme-plugin-action-btn:hover:not(:disabled) { background: var(--mm-list-hover); border-color: var(--mm-border-strong); }.theme-plugin-action-btn:disabled { opacity: 0.55; cursor: default; }
+.theme-plugin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 8px;
+}
+.theme-plugin-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px;
+  text-align: left;
+  color: var(--mm-text);
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: var(--mm-radius);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}.theme-plugin-card:hover { background: var(--mm-list-hover); border-color: var(--mm-border-strong); }
+.theme-plugin-card.active {
+  background: var(--mm-list-active);
+  color: var(--mm-list-active-text, var(--mm-text));
+  border-color: var(--mm-accent);
+  box-shadow: inset 2px 0 0 var(--mm-accent);
+}
+.theme-plugin-preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  height: 42px;
+}
+.theme-plugin-preview-pane {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 4px;
+  border-radius: calc(var(--mm-radius-sm) - 1px);
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  overflow: hidden;
+}.theme-plugin-preview-swatches { display: flex; gap: 2px; }
+.theme-plugin-preview-swatches i {
+  display: block;
+  width: 10px;
+  height: 5px;
+  border-radius: 1px;
+}
+.theme-plugin-preview-line {
+  display: block;
+  width: 72%;
+  height: 4px;
+  border-radius: 1px;
+}
+.theme-plugin-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}.theme-plugin-card.has-delete .theme-plugin-card-head { padding-right: 18px; }
+.theme-plugin-card-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.theme-plugin-card-badge {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--mm-text-sub);
+  background: color-mix(in srgb, var(--mm-border) 46%, transparent);
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+}
+.theme-plugin-card.active .theme-plugin-card-badge {
+  color: inherit;
+  border-color: currentColor;
+  background: transparent;
+}
+.theme-plugin-card-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--mm-text-sub);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}.theme-plugin-card.active .theme-plugin-card-desc { color: inherit; opacity: 0.82; }
+.theme-plugin-card-delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--mm-text-sub);
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: var(--mm-radius-sm);
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}.theme-plugin-card:hover .theme-plugin-card-delete, .theme-plugin-card-delete:focus-visible { opacity: 1; }.theme-plugin-card-delete:hover { color: #dc2626; border-color: #dc2626; }.theme-plugin-current-label { color: var(--mm-text-sub); }
+.theme-plugin-dir {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--mm-text-muted);
+  word-break: break-all;
+}.theme-plugin-dir code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--mm-text-sub); }
+.theme-plugin-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #b45309;
+  background: color-mix(in srgb, #f59e0b 12%, var(--mm-card-bg));
+  border: 1px solid color-mix(in srgb, #f59e0b 42%, var(--mm-border));
+  border-radius: var(--mm-radius-sm);
+}
+.theme-plugin-error-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  word-break: break-all;
+}.theme-plugin-error-path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--mm-text-sub); }:root[data-theme="dark"] .theme-plugin-errors { color: #fcd34d; }
+/* 6. Reduced motion guard */
+@media (prefers-reduced-motion: reduce) {:is(.wx-presence-dot, .wx-hdr-presence, .sync-rail-dot, .update-dot, .warn-dot, .bb-plugin-dot) { animation: none !important; transition: none !important; }:is(.wx-rail-app-tile, .wx-rail-brand-img, .theme-plugin-card, .theme-plugin-action-btn, .btn, .mini-btn, .wx-hdr-btn, .ghost-icon-btn, .icon-btn, .wx-rail-btn, .wx-rail-app-btn, .wx-rail-util-btn, .wx-composer-icon-btn, .mobile-nav-icon) { transition: none !important; }.inline-modal, .wx-desktop > .inline-modal { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
