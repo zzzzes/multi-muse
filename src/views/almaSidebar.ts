@@ -21,7 +21,7 @@ import type {
   ThemePluginPackage,
 } from "../types";
 import { findAccountPageError, groupHasNeedsAuth } from "../utils/accountHelpers";
-import { getUnreadCount, totalUnreadCount, unreadKeyForGroup } from "../utils/unread";
+import { getUnreadCount, unreadKeyForAccount, unreadKeyForGroup } from "../utils/unread";
 import {
   listBuiltinThemePlugins,
   loadActiveThemePluginId,
@@ -31,10 +31,13 @@ import {
 /**
  * Alma 单统一侧栏（桌面端）。
  *
- * 结构固定为 5 段：顶部标题带 / 按行竖向主导航 / 轻量检索 + 平台筛选下拉 / 主滚动列表 / 极简底栏。
+ * 结构固定为：顶部标题带 / 按行竖向主导航 / 列表顶栏（标题 + 计数 | 平台筛选 + 搜索开关）/ 可折叠搜索框
+ * / 主滚动列表 / 极简底栏。搜索与平台筛选并入列表顶栏，顶栏必须使用 `<div class="alma-sb-list-head">`
+ * （`readColdShell` 的标签白名单不含 `<header>`）。
  * 渲染结果为两个根节点：`<aside class="alma-sidebar wx-middle-col">` 与 `<div id="alma-sidebar-resizer">`，
- * 由 main.ts 与 `<main class="wx-stage">` 共同组成桌面壳层的 3 个子节点。
- * 所有原有交互 ID / data-* 钩子全部保留，仅视觉与结构精简。
+ * 由 main.ts 与 `<main class="wx-stage">` 共同组成桌面壳层的 3 个子节点；折叠态 aside 额外携带 `inert`。
+ * 所有原有交互 ID / data-* 钩子全部保留；弹层 / 搜索框的开闭仅在 HTML 中体现为 class / aria-expanded / hidden，
+ * 可由 `utils/almaPopovers.ts` 的 sync* 函数局部同步，`stripVolatileSidebarMarkup` 用于让区域对比忽略这些差异。
  */
 
 export type RailTabId = "chats" | "groups" | "pools" | "notes";
@@ -86,6 +89,14 @@ export interface AlmaSidebarRenderParams {
   themePlugins?: readonly ThemePluginPackage[];
   activeThemePluginId?: string;
   themePluginName?: string;
+  /** 列表顶栏搜索框展开态；未传时按 `searchQuery` 是否非空推断（有查询词即视为已展开）。 */
+  searchExpanded?: boolean;
+  /** 列表顶栏标题；未传时按 desktopTab 映射：chats→会话 / groups→群聊 / pools→代理池 / notes→笔记。 */
+  listTitle?: string;
+  /** 列表条目数（> 0 时在标题旁以克制数字显示；0 或未传则不显示）。 */
+  listCount?: number;
+  /** 可信的「继续上次」入口 HTML（由 main.ts 构造，用户数据需自行 escapeHtml），插在快捷新建 / 冲突条之前、主滚动列表之上。 */
+  resumeBannerHtml?: string;
 }
 
 const ICON_PLUS_SB = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
@@ -103,9 +114,28 @@ const MODE_TABS: ReadonlyArray<{ id: RailTabId; label: string; title: string; ic
   { id: "notes", label: "笔记", title: "全局笔记本（跨端同步 Markdown 备忘与 AI 摘录）", icon: ICON_NOTEBOOK },
 ];
 
-function renderModeDot(badge: number, alert: boolean): string {
+/** 列表顶栏默认标题：按当前分区映射（与导航行文案区分，工作台分区下的列表是「会话」）。 */
+const LIST_TITLES: Record<RailTabId, string> = {
+  chats: "会话",
+  groups: "群聊",
+  pools: "代理池",
+  notes: "笔记",
+};
+
+/**
+ * 导航行右侧的未读 / 告警微标。
+ * - `micro = false`：流内右对齐的克制数字胶囊（分区非当前时展示真实计数）。
+ * - `micro = true`：该行即当前分区，下方列表已逐条呈现未读 / 告警，只留一枚微点，不再用数字胶囊重复抢注意力。
+ * 两种形态都保留 `data-count` 钩子，兼容已有语义。
+ */
+function renderModeDot(badge: number, alert: boolean, micro = false): string {
   if (badge <= 0) return "";
-  return `<span class="alma-sb-mode-dot ${alert ? "alert" : "unread"}" data-count="${badge}" aria-label="${escapeHtml(String(badge))}">${badge > 9 ? "9+" : badge}</span>`;
+  const kind = alert ? "alert" : "unread";
+  const label = alert ? tHtml("需登录") : tHtml("{0} 条未读", badge);
+  if (micro) {
+    return `<span class="alma-sb-mode-dot ${kind} micro" data-count="${badge}" aria-label="${label}"></span>`;
+  }
+  return `<span class="alma-sb-mode-dot ${kind}" data-count="${badge}" aria-label="${label}">${badge > 9 ? "9+" : badge}</span>`;
 }
 
 function renderPlatformIcon(p: AlmaFilterPill): string {
@@ -154,13 +184,20 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
     enabledProviders.has(a.providerId) &&
     (a.authState === "logged_out" || Boolean(findAccountPageError(state, a)))
   ).length;
-  const unreadTotal = totalUnreadCount();
-  const workspaceBadge = unreadTotal > 0 ? unreadTotal : (anyGroupNeedsAuth ? 1 : 0) + needsAuthCount;
-  const workspaceAlert = anyGroupNeedsAuth || needsAuthCount > 0;
+  // 导航计数按层级拆分，避免同一个群同时在「工作台」「群聊」与列表 3 处报红：
+  // 「工作台」只统计账号级未读 / 需登录（acc:* 键），群聊未读与需认证全部归「群聊」行。
+  const accountUnread = state.accounts.reduce(
+    (sum, a) => sum + getUnreadCount(unreadKeyForAccount(a.providerId, a.uuid)),
+    0
+  );
+  const workspaceBadge = accountUnread > 0 ? accountUnread : needsAuthCount;
+  const workspaceAlert = needsAuthCount > 0;
   const groupUnreadCount = state.groupChats.reduce(
     (sum, g) => sum + getUnreadCount(unreadKeyForGroup(g.id)),
     0
   );
+  const groupsBadge = groupUnreadCount > 0 ? groupUnreadCount : anyGroupNeedsAuth ? 1 : 0;
+  const groupsAlert = anyGroupNeedsAuth;
 
   const modeBtn = (tab: (typeof MODE_TABS)[number], badge: number, alert: boolean) => {
     const active = desktopTab === tab.id;
@@ -168,7 +205,7 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
       <button class="alma-sb-mode ${active ? "active" : ""}" data-desktop-tab="${tab.id}" role="tab" aria-selected="${active}" title="${tHtml(tab.title)}" type="button">
         <span class="alma-sb-mode-ico">${tab.icon}</span>
         <span class="alma-sb-mode-label">${tHtml(tab.label)}</span>
-        ${renderModeDot(badge, alert)}
+        ${renderModeDot(badge, alert, active)}
       </button>
     `;
   };
@@ -199,9 +236,18 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
   const settingsTitle = state.globalShortcutError
     ? state.globalShortcutError
     : t("托盘常驻与全局快捷键设置");
+  const searchPlaceholder = params.searchPlaceholder ?? t("搜索会话 / 群聊…");
+
+  // 列表顶栏：标题 / 计数 / 搜索开关三者均可选；搜索框未显式指定展开态时按查询词推断。
+  const listTitle = params.listTitle ?? t(LIST_TITLES[desktopTab]);
+  const listCount =
+    typeof params.listCount === "number" && Number.isFinite(params.listCount) && params.listCount > 0
+      ? Math.floor(params.listCount)
+      : 0;
+  const effectiveSearchExpanded = params.searchExpanded ?? searchQuery !== "";
 
   return `
-    <aside class="alma-sidebar middle-column wx-middle-col ${sidebarVisible ? "" : "is-collapsed"}" aria-label="${tHtml("主导航")}">
+    <aside class="alma-sidebar middle-column wx-middle-col ${sidebarVisible ? "" : "is-collapsed"}"${sidebarVisible ? "" : " inert"} aria-label="${tHtml("主导航")}">
       <div class="alma-sb-head" data-wx-drag="1">
         <div class="alma-sb-brand" data-wx-drag="1">
           ${isMac ? "" : `<span class="alma-sb-brand-img-wrap">${renderAppLogoSvg("alma-sb-brand-img")}</span><span class="alma-sb-brand-name">multi-muse</span>`}
@@ -214,18 +260,27 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
       </div>
       <nav class="alma-sb-modes alma-sb-nav" role="tablist" aria-label="${tHtml("工作台分区")}">
         ${modeBtn(MODE_TABS[0], workspaceBadge, workspaceAlert)}
-        ${modeBtn(MODE_TABS[1], groupUnreadCount, false)}
+        ${modeBtn(MODE_TABS[1], groupsBadge, groupsAlert)}
         ${modeBtn(MODE_TABS[2], 0, false)}
         ${modeBtn(MODE_TABS[3], 0, false)}
       </nav>
-      <div class="alma-sb-search">
+      <div class="alma-sb-list-head">
+        <div class="alma-sb-list-head-left">
+          <span class="alma-sb-list-title">${escapeHtml(listTitle)}</span>${listCount > 0 ? `<span class="alma-sb-list-count">${listCount}</span>` : ""}
+        </div>
+        <div class="alma-sb-list-tools">
+          ${platformFilterHtml}
+          <button id="alma-search-toggle-btn" class="alma-icon-btn alma-sb-search-toggle ${effectiveSearchExpanded ? "active" : ""}" type="button" aria-expanded="${effectiveSearchExpanded}" aria-controls="alma-sb-search-bar" title="${tHtml("搜索当前列表")}" aria-label="${tHtml("搜索当前列表")}">${ICON_SEARCH}</button>
+        </div>
+      </div>
+      <div id="alma-sb-search-bar" class="alma-sb-search"${effectiveSearchExpanded ? "" : " hidden"}>
         <div class="wx-search-box alma-sb-search-box">
           <span class="wx-search-icon">${ICON_SEARCH}</span>
-          <input id="desktop-search-input" class="wx-search-input" type="text" placeholder="${escapeHtml(params.searchPlaceholder ?? t("搜索会话 / 群聊…"))}" value="${escapeHtml(searchQuery)}" autocomplete="off" />
+          <input id="desktop-search-input" class="wx-search-input" type="text" placeholder="${escapeHtml(searchPlaceholder)}" value="${escapeHtml(searchQuery)}" autocomplete="off" aria-label="${tHtml("搜索当前列表")}" />
           ${searchQuery ? `<button id="desktop-search-clear" class="wx-search-clear" title="${tHtml("清除搜索")}" type="button">×</button>` : ""}
         </div>
       </div>
-      ${platformFilterHtml}
+      ${params.resumeBannerHtml ?? ""}
       ${params.quickMenuHtml ?? ""}
       ${params.conflictsHtml ?? ""}
       <div class="wx-list-scroll account-list alma-sb-scroll">
