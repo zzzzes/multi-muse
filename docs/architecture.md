@@ -192,7 +192,7 @@ Muse 另有原生直连通道（muse_native_bridge.rs）
 
 ## 5. 二次开发风险清单
 
-1. **发布/更新链归属**：`updater.rs` 5 个常量、`updates/latest.json`、README、官网、Docker 镜像名必须指向 fork `zzzzes/multi-muse`；发版前用 `node scripts/version.mjs --check --release` 核对。首个 fork Release 前应用内更新检查失败是预期；禁止伪造或沿用上游 sha256。
+1. **发布/更新链归属**：`updater.rs` 5 个常量、`updates/latest.json`、README、官网必须指向 fork `zzzzes/multi-muse`；发版前用 `node scripts/version.mjs --check --release` 核对。首个 fork Release 前应用内更新检查失败是预期；禁止伪造或沿用上游 sha256。
 2. **构建前置**：`src-tauri/binaries/` 被 gitignore，桌面打包需先跑 `fetch-mihomo.mjs`、`fetch-xray.mjs`；`npm run build:desktop` 已自动预检并按需抓取。
 3. **巨石文件与集中注册**：`src/main.ts`（~1.99 万行）、`session_manager/mod.rs`（~1.1 万行）、`lib.rs`（~4 千行）；新功能优先独立模块，小改注意整页 `render()` 的焦点/滚动/IME 回归。
 4. **前后端契约无代码生成**：Rust camelCase ↔ `src/types.ts` 手写同步；`accounts.json` 旧数据兼容依赖 `#[serde(default)]` 与 `STORE_VERSION=2` 迁移。

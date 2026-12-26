@@ -66,7 +66,7 @@ node scripts/version.mjs --check --release  # 发版前额外校验 latest.json 
 - **依赖**：新增 npm/Rust 依赖需说明理由，避免大改锁文件；桌面构建保持 `--locked`。
 - **前后端契约**：Rust serde camelCase 与 `src/types.ts` 手写对齐；改 `accounts.json` 结构必须考虑 `#[serde(default)]` 与 `STORE_VERSION=2` 兼容/迁移。
 - **平台**：跨平台代码不引入 OS 专用 API；移动端探测脚本同时存在于 Rust 注入脚本、Kotlin、Swift，改一处需同步其余。
-- **发布归属**：更新源、README、官网、镜像名统一指向 fork `zzzzes/multi-muse`；不要重新引入上游 owner 的硬编码链接。发版前用 `node scripts/version.mjs --check --release` 核对 `updates/latest.json`。`updates/latest.json` 的资产摘要由 release workflow 在发版时写入，禁止伪造或沿用上游 sha256。
+- **发布归属**：更新源、README、官网统一指向 fork `zzzzes/multi-muse`；不要重新引入上游 owner 的硬编码链接。发版前用 `node scripts/version.mjs --check --release` 核对 `updates/latest.json`。`updates/latest.json` 的资产摘要由 release workflow 在发版时写入，禁止伪造或沿用上游 sha256。
 - **主题插件契约**：用户插件位于 `<dataDir>/themes/`（目录插件 `manifest.json` + `theme.css`，单文件 `<id>.theme.json`，均禁止符号链接），合法 ID `^[a-z0-9][a-z0-9_-]{0,47}$`、`schemaVersion: 1`，4 个内置 ID `default` / `alma-soft-dark` / `retro-platinum` / `retro-instrument` 不可覆盖或删除；manifest Token 键必须以 `--mm-` 开头且不得声明受保护布局变量 `--mm-sidebar-w` / `--mm-topbar-h`；`theme.css` / 内联 CSS 中对 `--mm-sidebar-w` / `--mm-topbar-h` / `--wx-rail-w` / `--wx-list-w` / `--wx-list-search-pl` / `--wx-stage-header-pl` 的任何重新赋值都会被前端 `auditThemeCss` 与 Rust `audit_css` 双端拒绝（仅放行 `var()` 只读引用，改任一侧需同步另一侧与 `scripts/test-theme-plugins.mjs`）；5 个主题命令仅限 `manager` WebView。详细字段、安全限制与示例见 [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md)。
 
 ## 必须谨慎的区域

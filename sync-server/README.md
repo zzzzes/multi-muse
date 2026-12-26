@@ -1,15 +1,15 @@
 # multi-muse Sync Server (`multi-muse-sync-server`)
 
-Self-hosted, zero-knowledge multi-device sync backend for **Agent Me**.
+Self-hosted, zero-knowledge multi-device sync backend for **multi-muse**.
 Supports user/device authentication, optimistic-locked encrypted snapshots, incremental encrypted event logs (group chats, direct chats, notes), WebSocket realtime push, and encrypted blob storage.
 
-## Quick Start (Docker)
+## Quick Start (Build from Source)
 
-Uses prebuilt multi-arch image `ghcr.io/zzzzes/multi-muse-sync-server:latest` (`linux/amd64`, `linux/arm64`):
+Requirements: Rust 1.85+.
 
 ```bash
 cd sync-server
-docker compose up -d
+cargo run --release
 ```
 
 Server listens on `http://0.0.0.0:8787` by default. Put Nginx / Caddy / Cloudflare Tunnel with HTTPS in front for public access.
