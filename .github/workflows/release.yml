@@ -430,18 +430,22 @@ jobs:
       ) &&
       (
         (
-          (github.ref_type == 'tag' || inputs.platforms == 'all') &&
-          needs.macos_arch.result == 'success' && needs.macos_universal.result == 'success' &&
-          needs.windows.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success'
+          inputs.platforms == 'desktop' &&
+          needs.macos_universal.result == 'success' && needs.windows.result == 'success'
         ) ||
-        (
-          (inputs.platforms == 'desktop' || inputs.platforms == 'macos') &&
-          needs.macos_arch.result == 'success' && needs.macos_universal.result == 'success' &&
-          (inputs.platforms == 'macos' || needs.windows.result == 'success')
-        ) ||
+        (inputs.platforms == 'macos' && needs.macos_universal.result == 'success') ||
         (inputs.platforms == 'windows' && needs.windows.result == 'success') ||
         (inputs.platforms == 'android' && needs.android.result == 'success') ||
-        (inputs.platforms == 'ios' && needs.ios.result == 'success')
+        (inputs.platforms == 'ios' && needs.ios.result == 'success') ||
+        (
+          (github.ref_type == 'tag' || inputs.platforms == 'all') &&
+          (
+            needs.macos_universal.result == 'success' ||
+            needs.windows.result == 'success' ||
+            needs.android.result == 'success' ||
+            needs.ios.result == 'success'
+          )
+        )
       )
     runs-on: ubuntu-24.04
     permissions:
@@ -478,10 +482,109 @@ jobs:
           BUILT_WINDOWS: ${{ needs.windows.result == 'success' && '1' || '0' }}
           BUILT_ANDROID: ${{ needs.android.result == 'success' && '1' || '0' }}
           BUILT_IOS: ${{ needs.ios.result == 'success' && '1' || '0' }}
+          RESULT_MACOS: ${{ needs.macos_universal.result }}
+          RESULT_WINDOWS: ${{ needs.windows.result }}
+          RESULT_ANDROID: ${{ needs.android.result }}
+          RESULT_IOS: ${{ needs.ios.result }}
+          REQUESTED_PLATFORMS: ${{ github.ref_type == 'tag' && 'all' || inputs.platforms }}
         run: |
           set -euo pipefail
           pub_dir="$RUNNER_TEMP/publish"
           mkdir -p "$pub_dir"
+
+          # ---- 平台结果矩阵：只有 result == 'success' 的平台才会进入 latest.json 与 Release ----
+          is_built() {
+            case "$1" in
+              macos) [ "$BUILT_MACOS" = "1" ] ;;
+              windows) [ "$BUILT_WINDOWS" = "1" ] ;;
+              android) [ "$BUILT_ANDROID" = "1" ] ;;
+              ios) [ "$BUILT_IOS" = "1" ] ;;
+              *) return 1 ;;
+            esac
+          }
+          result_of() {
+            case "$1" in
+              macos) echo "$RESULT_MACOS" ;;
+              windows) echo "$RESULT_WINDOWS" ;;
+              android) echo "$RESULT_ANDROID" ;;
+              ios) echo "$RESULT_IOS" ;;
+              *) echo "unknown" ;;
+            esac
+          }
+          label_of() {
+            case "$1" in
+              macos) echo "macOS (Universal)" ;;
+              windows) echo "Windows x64" ;;
+              android) echo "Android arm64" ;;
+              ios) echo "iOS (unsigned IPA)" ;;
+            esac
+          }
+          case "$REQUESTED_PLATFORMS" in
+            all) requested_platforms=(macos windows android ios) ;;
+            desktop) requested_platforms=(macos windows) ;;
+            macos|windows|android|ios) requested_platforms=("$REQUESTED_PLATFORMS") ;;
+            *) echo "Unknown release target: $REQUESTED_PLATFORMS" >&2; exit 1 ;;
+          esac
+
+          published_parts=()
+          skipped_parts=()
+          for platform in macos windows android ios; do
+            if is_built "$platform"; then
+              published_parts+=("$(label_of "$platform")")
+              continue
+            fi
+            result=$(result_of "$platform")
+            if [ "$result" = "skipped" ] && ! printf '%s\n' "${requested_platforms[@]}" | grep -qxF "$platform"; then
+              skipped_parts+=("$(label_of "$platform") — 未请求，跳过")
+            else
+              skipped_parts+=("$(label_of "$platform") — 未成功 ($result)")
+            fi
+          done
+
+          if [ "${#published_parts[@]}" -eq 0 ]; then
+            echo "No platform produced a publishable installer; refusing to create an empty release." >&2
+            exit 1
+          fi
+          # 显式指定单一/组合平台时，被请求的平台必须全部成功，缺一不可发布。
+          if [ "$REQUESTED_PLATFORMS" != "all" ]; then
+            for platform in "${requested_platforms[@]}"; do
+              if ! is_built "$platform"; then
+                echo "Requested platform '$platform' did not succeed (result: $(result_of "$platform")); blocking release." >&2
+                exit 1
+              fi
+            done
+          fi
+
+          join_parts() {
+            local out="" part
+            for part in "$@"; do
+              if [ -n "$out" ]; then out="$out, "; fi
+              out="$out$part"
+            done
+            printf '%s\n' "$out"
+          }
+          published_line="已发布平台: $(join_parts "${published_parts[@]}")"
+          skipped_line="跳过/未构建成功平台: $(join_parts "${skipped_parts[@]}")"
+
+          # 记录本次实际构建成功的平台，供 Create/Update Release 步骤区分「本次产出」与「继承自旧同版本 latest.json 的种子平台」
+          : > "$pub_dir/built-platforms.txt"
+          for platform in macos windows android ios; do
+            if is_built "$platform"; then
+              echo "$platform" >> "$pub_dir/built-platforms.txt"
+            fi
+          done
+          {
+            echo "### 平台发布状态"
+            echo
+            echo "- $published_line"
+            echo "- $skipped_line"
+          } > "$pub_dir/platform-status.md"
+          {
+            echo "## Release $REQUESTED_PLATFORMS → $published_line"
+            echo
+            echo "- $published_line"
+            echo "- $skipped_line"
+          } >> "$GITHUB_STEP_SUMMARY"
 
           cfg_version=$(jq -r '.version' src-tauri/tauri.conf.json)
           if [ "${{ github.ref_type }}" = "tag" ]; then
@@ -621,7 +724,11 @@ jobs:
             }' > "$pub_dir/latest.json"
 
           echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
-          printf '%s\n' "$notes" > "$pub_dir/release-notes.txt"
+          {
+            printf '%s\n' "$notes"
+            echo
+            cat "$pub_dir/platform-status.md"
+          } > "$pub_dir/release-notes.txt"
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -630,12 +737,50 @@ jobs:
           set -euo pipefail
           pub_dir="$RUNNER_TEMP/publish"
           # Derive required assets from the request, even if a runner never started.
+          # For tag pushes / platforms=all only the platforms whose jobs actually
+          # succeeded are required; failed mobile builds must not block desktop
+          # releases. Explicit single/combined requests still require every target.
+          targets=()
           case "$REQUESTED_PLATFORMS" in
-            all) targets=(macos windows android ios) ;;
-            desktop) targets=(macos windows) ;;
-            macos|windows|android|ios) targets=("$REQUESTED_PLATFORMS") ;;
+            all) candidates=(macos windows android ios) ;;
+            desktop) candidates=(macos windows) ;;
+            macos|windows|android|ios) candidates=("$REQUESTED_PLATFORMS") ;;
             *) echo "Unknown release target" >&2; exit 1 ;;
           esac
+          if [ "$REQUESTED_PLATFORMS" = "all" ]; then
+            # 仅对本次实际构建成功的平台做本地资产与 manifest 校验；
+            # 继承自旧同版本 latest.json 的种子平台只要求条目字段完整非空。
+            built_file="$pub_dir/built-platforms.txt"
+            if [ ! -s "$built_file" ]; then
+              echo "No platform was built in this run; refusing to publish an empty release" >&2
+              exit 1
+            fi
+            while IFS= read -r platform; do
+              [ -n "$platform" ] || continue
+              targets+=("$platform")
+            done < "$built_file"
+            if ! jq -e '
+              (.platforms | type == "object") and
+              ([.platforms[] |
+                (.filename // "") != "" and
+                (.url // "") != "" and
+                (.sha256 // "") != "" and
+                (.size // 0) > 0
+              ] | all)
+            ' "$pub_dir/latest.json" >/dev/null; then
+              echo "latest.json contains incomplete platform entries" >&2
+              exit 1
+            fi
+          else
+            # 显式请求单/组合平台：所有被请求平台必须存在于本次产出与 manifest 中
+            for platform in "${candidates[@]}"; do
+              targets+=("$platform")
+            done
+          fi
+          if [ "${#targets[@]}" -eq 0 ]; then
+            echo "No platform entries in latest.json; refusing to publish an empty release" >&2
+            exit 1
+          fi
           files=("$pub_dir/multi-muse-browser-extension.zip" "$pub_dir/latest.json")
           for platform in "${targets[@]}"; do
             case "$platform" in
@@ -666,7 +811,7 @@ jobs:
           done
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
-            gh release edit "$RELEASE_TAG" --title "Agent Me $RELEASE_TAG" --notes-file "$pub_dir/release-notes.txt"
+            gh release edit "$RELEASE_TAG" --title "multi-muse $RELEASE_TAG" --notes-file "$pub_dir/release-notes.txt"
           else
             extra_args=()
             if [ "${{ github.ref_type }}" != "tag" ]; then
@@ -674,7 +819,7 @@ jobs:
             fi
             gh release create "$RELEASE_TAG" "${files[@]}" \
               "${extra_args[@]}" \
-              --title "Agent Me $RELEASE_TAG" \
+              --title "multi-muse $RELEASE_TAG" \
               --notes-file "$pub_dir/release-notes.txt"
           fi
       - name: Sync updates/latest.json to main and purge jsDelivr CDN
