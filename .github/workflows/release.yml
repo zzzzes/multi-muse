@@ -574,12 +574,6 @@ jobs:
             fi
           done
           {
-            echo "### 平台发布状态"
-            echo
-            echo "- $published_line"
-            echo "- $skipped_line"
-          } > "$pub_dir/platform-status.md"
-          {
             echo "## Release $REQUESTED_PLATFORMS → $published_line"
             echo
             echo "- $published_line"
@@ -607,10 +601,7 @@ jobs:
             fi
             return 1
           }
-          if [ "$platforms_json" = "{}" ]; then
-            rel_latest=$(gh release download "$tag" -p latest.json -O - 2>/dev/null || true)
-            seed_platforms_from_json "$rel_latest" || true
-          fi
+          # latest.json 不再作为 Release Asset 上传：先读 main 分支 updates/latest.json，再回退仓库本地文件
           if [ "$platforms_json" = "{}" ]; then
             main_latest=$(gh api "repos/${GITHUB_REPOSITORY}/contents/updates/latest.json?ref=main" --jq '.content' 2>/dev/null | base64 -d 2>/dev/null || true)
             seed_platforms_from_json "$main_latest" || true
@@ -701,9 +692,21 @@ jobs:
             -x '*.DS_Store' '*__MACOSX*' '*.map'
 
           pub_date=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-          prev_tag=$(git tag --sort=-creatordate | grep -vxF "$tag" | head -n 1 || true)
-          if [ -n "$prev_tag" ]; then
-            notes=$(git log "${prev_tag}..HEAD" --pretty=format:"- %s" 2>/dev/null || true)
+          # Release 正文优先级：docs/<tag>-release-notes.md → annotated tag 说明 → git log
+          notes=""
+          notes_file="docs/${tag}-release-notes.md"
+          if [ -s "$notes_file" ]; then
+            notes=$(cat "$notes_file")
+          fi
+          if [ -z "$notes" ]; then
+            notes=$(git for-each-ref --format='%(contents)' "refs/tags/${tag}" 2>/dev/null \
+              | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' || true)
+          fi
+          if [ -z "$notes" ]; then
+            prev_tag=$(git tag --sort=-creatordate | grep -vxF "$tag" | head -n 1 || true)
+            if [ -n "$prev_tag" ]; then
+              notes=$(git log "${prev_tag}..HEAD" --pretty=format:"- %s" 2>/dev/null || true)
+            fi
           fi
           if [ -z "${notes:-}" ]; then
             notes=$(git log -n 10 --pretty=format:"- %s" 2>/dev/null || echo "Release ${tag}")
@@ -724,11 +727,8 @@ jobs:
             }' > "$pub_dir/latest.json"
 
           echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
-          {
-            printf '%s\n' "$notes"
-            echo
-            cat "$pub_dir/platform-status.md"
-          } > "$pub_dir/release-notes.txt"
+          # 公开 Release 正文只写入干净的 notes（平台发布状态仅进 Actions Summary）
+          printf '%s\n' "$notes" > "$pub_dir/release-notes.txt"
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -781,7 +781,8 @@ jobs:
             echo "No platform entries in latest.json; refusing to publish an empty release" >&2
             exit 1
           fi
-          files=("$pub_dir/multi-muse-browser-extension.zip" "$pub_dir/latest.json")
+          # 只上传安装包与配套扩展包；latest.json 由后续步骤同步到 main 分支 updates/latest.json
+          files=("$pub_dir/multi-muse-browser-extension.zip")
           for platform in "${targets[@]}"; do
             case "$platform" in
               macos)

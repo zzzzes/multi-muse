@@ -7,8 +7,7 @@ use tauri::AppHandle;
 use tauri::Emitter;
 use url::Url;
 
-const LATEST_MANIFEST_URL: &str =
-  "https://github.com/zzzzes/multi-muse/releases/latest/download/latest.json";
+// latest.json 不再作为 GitHub Release Asset 上传，而是由 CI 同步到 main 分支 updates/latest.json。
 const RAW_MANIFEST_URL: &str =
   "https://raw.githubusercontent.com/zzzzes/multi-muse/main/updates/latest.json";
 const JSDELIVR_MANIFEST_URL: &str =
@@ -402,7 +401,7 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
   let user_agent = format!("multi-muse/{current_version}");
   let mut manifest_candidates = Vec::new();
 
-  for manifest_url in [LATEST_MANIFEST_URL, RAW_MANIFEST_URL, JSDELIVR_MANIFEST_URL] {
+  for manifest_url in [RAW_MANIFEST_URL, JSDELIVR_MANIFEST_URL] {
     if let Ok((200..=299, body)) =
       fetch_text_with_status(app, manifest_url, &user_agent, Some("application/json")).await
     {
@@ -1241,10 +1240,6 @@ mod tests {
   #[test]
   fn updater_sources_point_to_agent_me_repo() {
     assert_eq!(
-      LATEST_MANIFEST_URL,
-      "https://github.com/zzzzes/multi-muse/releases/latest/download/latest.json"
-    );
-    assert_eq!(
       RAW_MANIFEST_URL,
       "https://raw.githubusercontent.com/zzzzes/multi-muse/main/updates/latest.json"
     );
@@ -1265,7 +1260,7 @@ mod tests {
 
   #[test]
   fn downloads_require_repo_and_redirects_require_trusted_https_hosts() {
-    for url in [LATEST_MANIFEST_URL, RAW_MANIFEST_URL, JSDELIVR_MANIFEST_URL] {
+    for url in [RAW_MANIFEST_URL, JSDELIVR_MANIFEST_URL] {
       assert!(validate_download_url(url).is_ok());
     }
     for url in [
