@@ -61,6 +61,32 @@ import {
   renderAppLogoSvg,
 } from "./constants/ui";
 import { renderAlmaSidebar, renderAlmaStageCluster, ICON_PLATFORM_ALL, type AlmaFilterPill } from "./views/almaSidebar";
+import {
+  MORE_MENU_ITEM_SELECTOR,
+  PLATFORM_FILTER_OPTION_SELECTOR,
+  handlePopoverMenuKeydown,
+  stripVolatileSidebarMarkup,
+  syncMorePopoverDom,
+  syncPlatformFilterPopoverDom,
+  syncSidebarInertDom,
+  syncSidebarSearchBarDom,
+  type MorePopoverFocusTarget,
+  type PlatformFilterFocusTarget,
+} from "./utils/almaPopovers";
+import {
+  accountSupportsDualMode,
+  classifyAccountIssueFromSnapshot,
+  getConnectionModeExplainer,
+  isFirstRunState,
+  renderDrawerRecoveryCard,
+  renderFirstRunOnboardingStage,
+  renderResumeLastBanner,
+  renderReturnToWorkStage,
+  renderTopbarRecoveryPill,
+  shouldShowReturnToWorkStage,
+  type AccountIssueActionKind,
+  type ResumeTarget,
+} from "./views/workbenchUx";
 import { renderGroupsPanel } from "./views/groupsPanel";
 import { renderPoolsPanel, routeStatusText } from "./views/poolsPanel";
 import { buildDirectHandoverContext } from "./utils/handover";
@@ -1782,9 +1808,9 @@ function animateDesktopSidebarToggle(targetVisible: boolean, onDone?: () => void
   const prevVisible = desktopSidebarLayout.sidebarVisible;
   desktopSidebarLayout.sidebarVisible = targetVisible;
   saveDesktopSidebarLayout();
-  // 侧栏展开后菜单回到侧栏内渲染，折叠时菜单位置与平台筛选下拉都会失效，两者统一复位。
+  // 侧栏展开后菜单回到侧栏内渲染，折叠时菜单位置与平台筛选下拉 / 「更多」弹层都会失效，三者统一复位（含局部 DOM）。
   closeDesktopQuickMenuState();
-  if (!targetVisible) almaPlatformFilterOpen = false;
+  if (!targetVisible) closeSidebarPopoversExcept("quick-plus");
 
   const shell = document.querySelector<HTMLElement>(".desktop-shell.wx-desktop");
   if (!shell || prevVisible === targetVisible) {
@@ -1804,6 +1830,8 @@ function animateDesktopSidebarToggle(targetVisible: boolean, onDone?: () => void
   const collapsedPl = isMac ? 84 : 12;
 
   if (sidebar) sidebar.classList.remove("is-collapsed");
+  // 动画期间即同步 inert：展开时立即可聚焦，收起时内部按钮不再响应 Tab / 指针。
+  syncSidebarInertDom(shell, targetVisible);
   if (resizer) resizer.style.display = targetVisible ? "" : "none";
 
   const headerEl = document.querySelector<HTMLElement>(".wx-stage-header");
@@ -1880,8 +1908,10 @@ function applyDesktopSidebarDom(animate = false): void {
   const sidebar = shell.querySelector<HTMLElement>(".alma-sidebar");
   if (sidebar) {
     sidebar.classList.toggle("is-collapsed", !visible);
-    sidebar.classList.toggle("is-narrow", sw > 0 && sw < 240);
+    sidebar.classList.toggle("is-narrow", sw > 0 && sw <= 224);
   }
+  // 折叠态侧栏仍在 DOM 中：置 inert 保证其内部按钮无法被 Tab 聚焦（展开态移除）。
+  syncSidebarInertDom(shell, visible);
   const resizer = shell.querySelector<HTMLElement>("#alma-sidebar-resizer");
   if (resizer && !almaSidebarResizerDragging) {
     resizer.style.display = visible ? "" : "none";
@@ -1938,6 +1968,8 @@ const desktopPinnedIds = new Set<string>(loadStringSetStorage(DESKTOP_PINNED_IDS
 let almaPlatformFilterOpen = false;
 // Alma 侧栏底栏「更多」弹层：始终在 DOM 中，仅用 hidden 属性显隐。
 let almaMoreMenuOpen = false;
+// 列表顶栏搜索框展开态：由用户点击 #alma-search-toggle-btn 控制；查询词非空时始终视作展开（见 isAlmaSearchExpanded）。
+let almaSearchExpanded = false;
 // 侧栏拖拽缩放进行中：期间保持拖拽条可见，避免指针捕获丢失。
 let almaSidebarResizerDragging = false;
 // 折叠侧栏时「+ 新建」菜单落在原生子 WebView 区域之上，需临时抬升 manager 视图避免被盖住。
@@ -1975,23 +2007,98 @@ async function setDesktopQuickMenuOpen(next: boolean): Promise<void> {
 let exportingAccountChatKey: string | null = null;
 const autoFailoverHandledKeys = new Set<string>();
 
+/** 列表顶栏搜索框的有效展开态：用户点开，或查询词非空（避免出现看不见的过滤态）。 */
+function isAlmaSearchExpanded(): boolean {
+  return almaSearchExpanded || desktopSearchQuery.trim().length > 0;
+}
+
+/**
+ * 收起列表顶栏搜索框：有查询词时一并清空（列表回到未过滤态，需整壳重绘），否则仅局部隐藏；
+ * focusTarget 为 "trigger" 时把焦点归还 #alma-search-toggle-btn。
+ */
+function collapseSidebarSearch(focusTarget: "trigger" | "none" = "trigger"): void {
+  cancelDebouncedSearchRender();
+  almaSearchExpanded = false;
+  let synced = false;
+  if (!desktopSearchQuery) {
+    const shell = desktopShellEl();
+    synced = Boolean(shell && syncSidebarSearchBarDom(shell, false, focusTarget));
+  } else {
+    desktopSearchQuery = "";
+  }
+  if (!synced) rerenderPreservingScroll();
+  if (focusTarget === "trigger") {
+    document.querySelector<HTMLElement>("#alma-search-toggle-btn")?.focus({ preventScroll: true });
+  }
+}
+
+function desktopShellEl(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".desktop-shell.wx-desktop");
+}
+
+/** 「+ 新建」菜单没有局部同步函数：关闭时直接从 DOM 移除遮罩与菜单，避免为此整壳重绘。 */
+function removeDesktopQuickMenuDom(shell: ParentNode): void {
+  shell.querySelector("#desktop-quick-backdrop")?.remove();
+  shell.querySelector(".wx-plus-menu")?.remove();
+}
+
 /**
  * 侧栏三弹层互斥：平台筛选下拉 / 底栏「更多」/ 顶栏「+ 新建」同一时刻只保留一个。
  * 三个触发器都会 stopPropagation()，document 级的外部点击关闭逻辑看不到彼此，
- * 因此在各自的打开处统一收起其余两个。仅改状态、不重渲染，由调用方统一 rerenderPreservingScroll()。
+ * 因此在各自的打开处统一收起其余两个。除改状态外还会对已存在的 DOM 做局部同步
+ * （弹层 hidden / 触发器 class，不移动焦点；「+ 新建」直接移除节点），调用方无需再为被关闭的弹层重渲染。
  */
 function closeSidebarPopoversExcept(keep: "platform-filter" | "more" | "quick-plus"): void {
   if (keep !== "platform-filter") almaPlatformFilterOpen = false;
   if (keep !== "more") almaMoreMenuOpen = false;
+  const quickMenuWasOpen = keep !== "quick-plus" && desktopQuickMenuOpen;
   if (keep !== "quick-plus") closeDesktopQuickMenuState();
+  const shell = desktopShellEl();
+  if (!shell) return;
+  if (keep !== "platform-filter") syncPlatformFilterPopoverDom(shell, false, "none");
+  if (keep !== "more") syncMorePopoverDom(shell, false, "none");
+  if (quickMenuWasOpen) {
+    removeDesktopQuickMenuDom(shell);
+    // 「+ 新建」菜单属于内容区域（不在 stripVolatileSidebarMarkup 归一化范围内）：
+    // 局部移除后同步刷新区域缓存，避免下次 render() 误判整壳变化而重建 DOM 打断焦点。
+    if (lastDesktopRegions && snapshot) lastDesktopRegions.sidebar = renderDesktopSidebar(snapshot);
+  }
+}
+
+/**
+ * Fast Path 命中（整壳未重建）时，把侧栏弹层 / 搜索框 / inert 的 DOM 重新对齐到当前状态（不移动焦点）。
+ * 状态可能被直接赋值（如 setModal 关闭平台下拉、选项点击收起），归一化对比会忽略这些差异，
+ * 因此必须在跳过重建的路径上补一次局部同步，保证 DOM 与状态严格一致。
+ */
+function resyncSidebarLocalDom(): void {
+  const shell = desktopShellEl();
+  if (!shell) return;
+  syncPlatformFilterPopoverDom(shell, almaPlatformFilterOpen, "none");
+  syncMorePopoverDom(shell, almaMoreMenuOpen, "none");
+  syncSidebarSearchBarDom(shell, isAlmaSearchExpanded(), "none");
+  syncSidebarInertDom(shell, desktopSidebarLayout.sidebarVisible);
 }
 
 // 平台筛选下拉完全收在侧栏宽度内（不跨进原生子 WebView），无需抬升 manager 视图。
-function setAlmaPlatformFilterOpen(next: boolean): void {
-  if (almaPlatformFilterOpen === next) return;
+// 优先走 syncPlatformFilterPopoverDom 局部同步（命中 DOM 时不再整壳重绘，键盘焦点不丢失），
+// 仅当未命中（非工作台分区 / 不足 2 个筛选项）时回退 rerenderPreservingScroll()。
+function setAlmaPlatformFilterOpen(next: boolean, focusTarget: PlatformFilterFocusTarget = "active"): void {
+  if (almaPlatformFilterOpen === next && !(next && focusTarget !== "none")) return;
   // 三弹层互斥：打开平台筛选下拉时收起底栏「更多」与「+ 新建」菜单（含复位 manager 抬升）。
-  if (next) closeSidebarPopoversExcept("platform-filter");
+  if (next && !almaPlatformFilterOpen) closeSidebarPopoversExcept("platform-filter");
   almaPlatformFilterOpen = next;
+  const shell = desktopShellEl();
+  if (shell && syncPlatformFilterPopoverDom(shell, next, focusTarget)) return;
+  rerenderPreservingScroll();
+}
+
+/** 底栏「更多」弹层开关：同 setAlmaPlatformFilterOpen，局部 DOM 同步优先。 */
+function setAlmaMoreMenuOpen(next: boolean, focusTarget: MorePopoverFocusTarget = "first"): void {
+  if (almaMoreMenuOpen === next) return;
+  if (next) closeSidebarPopoversExcept("more");
+  almaMoreMenuOpen = next;
+  const shell = desktopShellEl();
+  if (shell && syncMorePopoverDom(shell, next, focusTarget)) return;
   rerenderPreservingScroll();
 }
 let poolsImportMode: "sub" | "clash" = "sub";
@@ -2564,6 +2671,92 @@ function renderDesktopSidebarBody(state: ManagerSnapshot): string {
   return renderDesktopPoolsTab(state, desktopSearchQuery);
 }
 
+/** 当前 UI 舞台真正支持「网页 ↔ 原生」切换的平台（Muse / Hark）。
+ *  workbenchUx.accountSupportsDualMode 返回 Muse / Hark / Cue，但 Cue / Dot 在舞台层恒为原生协议，
+ *  set_account_lightweight_chat 也仅接受 Muse / Hark / Dot；两者取交集，避免出现切「网页」的空操作。 */
+function providerSupportsDualStage(pid: string | undefined): boolean {
+  return pid === "hark" || pid === "muse";
+}
+
+function accountSupportsDualStage(acc: AccountRecord | undefined): boolean {
+  return Boolean(acc) && providerSupportsDualStage(acc!.providerId) && accountSupportsDualMode(acc!);
+}
+
+/** 「网页 ↔ 原生」同态守卫：目标模式与账号当前配置一致时返回 true，避免发多余 IPC
+ *  （后端 set_account_lightweight_chat 会重建舞台并触发 pending_open_urls 等副作用）。
+ *  纯原生平台（Cue / 小豆 / Dot）无网页模式可切，一律视为已到位。 */
+function accountAlreadyInMode(acc: AccountRecord, wantDirect: boolean): boolean {
+  if (!accountSupportsDualStage(acc)) return true;
+  return Boolean(acc.lightweightChat) === wantDirect;
+}
+
+/** 账号当前的异常分类（带线路健康）；一切正常时为 null。 */
+function resolveAccountIssue(state: ManagerSnapshot, acc: AccountRecord): ReturnType<typeof classifyAccountIssueFromSnapshot> {
+  return classifyAccountIssueFromSnapshot(state, acc, {
+    proxyHealth: proxyHealthMap.get(proxyHealthKey(acc.providerId, acc.uuid)) ?? null,
+    supportsDirectMode: accountSupportsDualStage(acc),
+    isDirectMode: usesNativeDirectStage(acc),
+  });
+}
+
+/** 「继续上次」入口的目标账号：lastCommitted 仍存在、平台已启用时才有效。 */
+function resolveResumeTarget(state: ManagerSnapshot, key: AccountKey | null | undefined): ResumeTarget | null {
+  if (!key) return null;
+  const acc = state.accounts.find((a) => a.providerId === key.providerId && a.uuid === key.uuid);
+  if (!acc) return null;
+  const prov = state.providers.find((p) => p.id === acc.providerId);
+  if (!prov || !prov.enabled) return null;
+  return {
+    account: acc,
+    providerName: localizeProviderShortName(prov),
+    providerIconHtml: renderProviderLogo(prov, "alma-resume-ico-img"),
+    modeLabel: usesNativeDirectStage(acc) ? t("协议模式") : t("网页模式"),
+    issue: resolveAccountIssue(state, acc),
+  };
+}
+
+/** 工作台「继续上次」轻提示条：仅当 lastCommitted 指向一个仍可用、且不是当前激活账号时渲染。 */
+function renderAlmaResumeBanner(state: ManagerSnapshot): string {
+  if (desktopTab !== "chats") return "";
+  const target = resolveResumeTarget(state, state.lastCommitted);
+  if (!target) return "";
+  const active = state.activeAccount;
+  // 当前正在该账号视图时不重复提示；群聊视图下仍提示，便于一键回到上次的单聊。
+  if (viewMode !== "groups" && active && active.providerId === target.account.providerId && active.uuid === target.account.uuid) return "";
+  return renderResumeLastBanner(target);
+}
+
+/** 常用账号（「回到工作」舞台快捷直达）：已启用平台、已登录的账号，近期活跃在前，最多取 3 个。
+ *  排除 `lastCommitted`（已在「继续上次」大按钮里），保证常用账号展示另外 3 个不重复账号。 */
+function buildQuickResumeTargets(state: ManagerSnapshot, max = 3): ResumeTarget[] {
+  const enabled = new Set(state.providers.filter((p) => p.enabled).map((p) => p.id));
+  const items = state.accounts
+    .filter(
+      (a) =>
+        enabled.has(a.providerId) &&
+        a.authState === "authenticated" &&
+        !(a.providerId === state.lastCommitted?.providerId && a.uuid === state.lastCommitted?.uuid)
+    )
+    .sort((a, b) => {
+      if (a.keepReady !== b.keepReady) return a.keepReady ? -1 : 1;
+      return b.createdAtMs - a.createdAtMs;
+    })
+    .slice(0, max)
+    .map((a) => resolveResumeTarget(state, a))
+    .filter((x): x is ResumeTarget => Boolean(x));
+  return items;
+}
+
+/** 当前列表分区实际可见的条目数（列表顶栏标题旁的轻数字）。全部从已渲染的 bodyHtml 统计，
+ *  保证搜索过滤后顶栏计数与实际可见条目一致（代理池尤其不能用未过滤的 state.proxyPools.length）。 */
+function countDesktopListEntries(bodyHtml: string): number {
+  if (desktopTab === "chats" || desktopTab === "groups") {
+    return (bodyHtml.match(/class="wx-chat-row alma-sb-row(?:\s|")/g) ?? []).length;
+  }
+  if (desktopTab === "notes") return (bodyHtml.match(/class="wx-note-card /g) ?? []).length;
+  return (bodyHtml.match(/class="wx-pool-card"/g) ?? []).length;
+}
+
 function renderDesktopSidebar(state: ManagerSnapshot): string {
   const isMacCmd = navigator.userAgent.includes("Mac");
   const searchPlaceholder =
@@ -2575,6 +2768,7 @@ function renderDesktopSidebar(state: ManagerSnapshot): string {
           ? t("搜索笔记标题、正文或标签...")
           : t("搜索代理池、账号或节点...");
   const pills = buildAlmaPlatformFilterOptions(state);
+  const bodyHtml = renderDesktopSidebarBody(state);
   return renderAlmaSidebar({
     state,
     platform: state.platform,
@@ -2583,6 +2777,8 @@ function renderDesktopSidebar(state: ManagerSnapshot): string {
     sidebarWidth: getEffectiveSidebarWidth(),
     searchPlaceholder,
     searchQuery: desktopSearchQuery,
+    searchExpanded: isAlmaSearchExpanded(),
+    listCount: countDesktopListEntries(bodyHtml),
     filterPills: pills,
     activeFilterId: resolveEffectiveChatFilter(pills),
     platformFilterMenuOpen: almaPlatformFilterOpen,
@@ -2590,7 +2786,8 @@ function renderDesktopSidebar(state: ManagerSnapshot): string {
     // 折叠侧栏 width:0 + overflow:hidden 会裁掉弹层，此时菜单改由舞台渲染（见 renderDesktopStageArea）。
     quickMenuHtml: desktopSidebarLayout.sidebarVisible ? renderDesktopQuickMenu(state) : "",
     conflictsHtml: renderConflictsHtml(state),
-    bodyHtml: renderDesktopSidebarBody(state),
+    resumeBannerHtml: renderAlmaResumeBanner(state),
+    bodyHtml,
     moreMenuOpen: almaMoreMenuOpen,
     alertCount: countDashboardAlerts(state),
     themeMode,
@@ -2938,11 +3135,13 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
     }
     const lightweight = usesNativeDirectStage(acc);
     const presence = resolveAccountPresence(state, acc);
+    // 可操作异常分类（需重新登录 / 线路不可用 / 连接异常 / 额度已满）：精确短标取代一律「需登录」。
+    const issue = resolveAccountIssue(state, acc);
     const quotaState = resolveQuotaState(acc);
     const sidebarQuota = buildSidebarQuotaSummary(acc, presence, quotaState);
     const id = `acc:${acc.providerId}:${acc.uuid}`;
     const pinned = desktopPinnedIds.has(id);
-    const isAlertSub = presence.state === "offline" || presence.state === "limited";
+    const isAlertSub = presence.state === "offline" || presence.state === "limited" || Boolean(issue);
     const unread = getUnreadCount(unreadKeyForAccount(acc.providerId, acc.uuid));
     const displayName = sidebarAccountName(acc);
     const dotTitle = pageError
@@ -2973,7 +3172,7 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
           <span class="alma-sb-tail">
             ${proxyDotHtml}
             ${renderAlmaQuotaMicro(acc, sidebarQuota)}
-            ${presence.state === "offline" ? `<span class="alma-sb-alert" title="${escapeHtml(dotTitle)}">${tHtml("需登录")}</span>` : ""}
+            ${issue ? `<span class="alma-sb-alert ${issue.severity === "warn" ? "is-warn" : "is-error"}" title="${escapeHtml(issue.detailText)}">${escapeHtml(issue.badgeText)}</span>` : ""}
             ${renderAlmaUnreadMicro(unread)}
             <span class="alma-sb-ops">
               ${renderAlmaPinOp(id, pinned)}
@@ -3722,6 +3921,14 @@ function renderDesktopDetailDrawer(
   const isPinned = desktopPinnedIds.has(pinId);
   const lightweight = usesNativeDirectStage(acc);
   const presence = resolveAccountPresence(state, acc);
+  const drawerIssue = resolveAccountIssue(state, acc);
+  const drawerRecoveryHtml = renderDrawerRecoveryCard({
+    account: acc,
+    issue: drawerIssue,
+    supportsDirectMode: accountSupportsDualStage(acc),
+    isDirectMode: lightweight,
+    hasDraft: Boolean(cueDirectDrafts[`${acc.providerId}:${acc.uuid}`]?.trim()),
+  });
   const drawerQuotaSummary = buildSidebarQuotaSummary(acc, presence, quotaState);
   const drawerAvatarUrl = resolveAccountAvatarUrl(acc);
   const drawerName = sidebarAccountName(acc);
@@ -3772,6 +3979,7 @@ function renderDesktopDetailDrawer(
             ${cookieExp ? `<span class="wx-drawer-pill ${cookieExp.tone === "critical" || cookieExp.tone === "expired" ? "warn" : ""}" title="${escapeHtml(cookieExp.tooltip)}">Cookie ${escapeHtml(cookieShortClean || cookieExp.shortText)}</span>` : ""}
           </div>
         </div>
+        ${drawerRecoveryHtml}
 
         ${
           acc.quotaDetail || drawerQuotaSummary
@@ -4145,6 +4353,11 @@ function renderDesktopStageArea(
           : poolSummary.poolName
       : activeRoute?.displayLabel || sanitizeProxyDisplay(displayAcc.proxyUrl);
     const headerQuota = buildSidebarQuotaSummary(displayAcc, presence, quotaState);
+    // 42px 顶栏内嵌恢复胶囊：需重新登录 / 线路不可用 / 连接异常 / 额度已满时给出精确短标 + 主动作（无异常时为空）。
+    const recoveryPillHtml = renderTopbarRecoveryPill(displayAcc, resolveAccountIssue(state, displayAcc), {
+      // 抽屉已展开时不再渲染死按钮「详情」。
+      drawerOpen: desktopDrawerOpen,
+    });
     const modeHtml = `<span class="wx-stage-mode-pill webview">${tHtml("网页")}</span>`;
     return `
       <main class="wx-stage wx-stage-webview">
@@ -4155,7 +4368,8 @@ function renderDesktopStageArea(
             ${renderAlmaCrumb(localizeProviderShortName(prov), sidebarAccountName(displayAcc), "wx-stage-title alma-crumb-leaf", sidebarAccountName(displayAcc))}
             ${modeHtml}
             ${
-              presence.state === "limited"
+              // 限额态的「智能切号」已由顶栏恢复胶囊承接，此处只保留额度微指示，避免重复入口。
+              presence.state === "limited" && !recoveryPillHtml
                 ? `<button class="wx-limit-switch-btn" data-smart-switch-provider="${escapeHtml(displayAcc.providerId)}" type="button" title="${tHtml("当前账号已达限额，点击智能切到有余量的账号")}">${tHtml("已限额{0} · 智能切号", presence.resetText ? ` · ${presence.resetText}` : "")}</button>`
                 : headerQuota
                   ? `<span class="wx-stage-quota-orb-wrap">${renderQuotaOrb(displayAcc, headerQuota, "mini")}<span class="wx-stage-quota-label">${escapeHtml(headerQuota.wideText)}</span></span>`
@@ -4165,12 +4379,8 @@ function renderDesktopStageArea(
             }
             ${routeLabel ? `<span class="wx-stage-route-pill" title="${escapeHtml(routeTitle)}">${escapeHtml(routeLabel)}</span>` : ""}
           </div>
+          ${recoveryPillHtml}
           <div class="wx-stage-actions alma-topbar-actions">
-            ${
-              presence.state === "offline"
-                ? `<button class="wx-hdr-btn icon-only danger alma-hdr-btn" data-provider-id="${escapeHtml(displayAcc.providerId)}" data-remove-uuid="${escapeHtml(displayAcc.uuid)}" type="button" title="${tHtml("移除该账号")}">${ICON_TRASH}</button>`
-                : ""
-            }
             <button class="wx-hdr-btn icon-only alma-hdr-btn ${showBuiltinBrowser ? "active" : ""}" data-open-builtin-browser="1" type="button" title="${tHtml("开启/收起右侧共享内置浏览器 ({0})", state.platform === "macos" ? "⌘\\" : "Ctrl+\\")}" aria-label="${tHtml("内置浏览器")}">${ICON_GLOBE}</button>
             <button class="wx-hdr-btn icon-only alma-hdr-btn" data-provider-id="${escapeHtml(displayAcc.providerId)}" data-reload-uuid="${escapeHtml(displayAcc.uuid)}" type="button" title="${tHtml("刷新网页")}">${ICON_REFRESH}</button>
             <button id="desktop-drawer-toggle-btn" class="wx-hdr-btn icon-only alma-hdr-btn ${drawerOpen && !showBuiltinBrowser ? "active" : ""}" type="button" title="${drawerOpen && !showBuiltinBrowser ? t("收起详情面板") : t("展开详情面板")}">${ICON_MORE_DOTS}</button>
@@ -5540,6 +5750,11 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       activeThemePluginId: activeThemePlugin.id,
       themePluginErrors,
       themePluginsDir,
+      // 「版本与更新」：与侧栏「更多」菜单同源的版本 / 更新状态。
+      appVersion: APP_VERSION,
+      hasUpdate: Boolean(updateState.result?.hasUpdate),
+      latestVersion: updateState.result?.latestVersion,
+      updateChecking: updateState.checking,
     });
   }
   if (modal.kind === "add" || modal.kind === "rename") {
@@ -5550,12 +5765,19 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         if (modal.kind === mKind) render();
       });
     }
+    // 「连接模式」单号开关：仅编辑弹窗 + 真正支持网页 ↔ 原生切换的平台（Muse / Hark）渲染，
+    // add_account 不接受 lightweightChat，建号弹窗不渲染以免空操作。
+    const modeTarget = modal.kind === "rename" ? modal.account : undefined;
     return loadedExtraModals.renderAddRenameModalHtml(
       state,
       modal,
       provider,
       modalOverlayClass(),
-      poolsNodeLatencyMap
+      poolsNodeLatencyMap,
+      {
+        supportsLightweightChat: accountSupportsDualStage(modeTarget),
+        lightweightChat: Boolean(modal.lightweightChat),
+      }
     );
   }
   if (modal.kind === "group") {
@@ -7618,7 +7840,8 @@ function renderNativeDirectStageCard(
           ? t("已直连小豆 App 原生协议，支持实时流式单聊与多 Agent 群聊协作；无需打开任何网页。")
           : isDot
             ? t("已通过 OpenAI 官方 OAuth 授权直连 ChatGPT Dot，支持实时流式单聊与多 AI 群聊协同；无需打开网页。")
-            : t("当前已关闭右侧网页视图以节省内存并避免跳转遮挡；涉及授权确认或复杂网页操作时，可随时点击右上角「切回网页端」。"),
+            // Muse / Hark 轻量单聊空态：与抽屉 / 建号弹窗同源的一句话模式说明。
+            : getConnectionModeExplainer(true),
       isModal,
       canSwitchWebView: !isPureNative,
       logoutBtnHtml: isDesktopBar
@@ -7971,6 +8194,31 @@ function renderRightStage(state: ManagerSnapshot, provider: ProviderInfo): strin
           <div class="placeholder-desc">${tHtml("首版暂未启用应用内嵌会话。访问官网不会覆盖上次已打开的账号记录。")}</div>
           <button id="stage-open-site-btn" class="btn primary" type="button">${tHtml("打开 {0} 官网", localizeProviderShortName(provider))}</button>
         </div>
+      </main>
+    `;
+  }
+
+  // 零账号首用：3 步引导舞台（平台快速添加 / 自定义站点 / API·CLI / 同步入口）。
+  if (isFirstRunState(state)) {
+    return `
+      <main class="right-placeholder">
+        ${renderFirstRunOnboardingStage({
+          providers: state.providers.filter((p) => p.enabled),
+          logoHtml: renderAppLogoSvg("alma-onboarding-logo-img"),
+        })}
+      </main>
+    `;
+  }
+
+  // 已有账号但当前未选中任何会话：「回到工作」舞台（继续上次 + 常用账号直达 + 新增）。
+  if (shouldShowReturnToWorkStage(state)) {
+    return `
+      <main class="right-placeholder">
+        ${renderReturnToWorkStage({
+          last: resolveResumeTarget(state, state.lastCommitted),
+          quickAccounts: buildQuickResumeTargets(state),
+          addProviderId: provider.id,
+        })}
       </main>
     `;
   }
@@ -9172,11 +9420,16 @@ function render(): void {
 
     const existingShell = root.querySelector<HTMLElement>(":scope > .desktop-shell:not([inert])");
     if (existingShell && lastDesktopRegions) {
+      // 弹层 / 搜索框的开闭已由 sync* 局部同步到 DOM，对比时归一化为收起态，
+      // 避免后台 snapshot 推送仅因开闭态差异而整壳重建打断键盘焦点。
+      const sidebarUnchanged =
+        lastDesktopRegions.sidebar === sidebarHtml ||
+        stripVolatileSidebarMarkup(lastDesktopRegions.sidebar) === stripVolatileSidebarMarkup(sidebarHtml);
       const coreUnchanged =
         lastDesktopRegions.shellClass === shellClass &&
         lastDesktopRegions.shellStyle === shellStyle &&
         lastDesktopRegions.sidebarVisible === sidebarVisible &&
-        lastDesktopRegions.sidebar === sidebarHtml &&
+        sidebarUnchanged &&
         lastDesktopRegions.stage === stageHtml;
 
       // Fast Path 0: 全部区域未发生任何 HTML 变化，直接跳过重排与事件重绑
@@ -9186,11 +9439,13 @@ function render(): void {
         lastDesktopRegions.download === downloadHtml &&
         lastDesktopRegions.modal === modalHtml
       ) {
+        resyncSidebarLocalDom();
         return;
       }
 
       // Fast Path 1: 仅顶部/下载 Toast 变更，局部 patch DOM 而不重建页面与绑定
       if (coreUnchanged && lastDesktopRegions.modal === modalHtml) {
+        resyncSidebarLocalDom();
         if (lastDesktopRegions.notice !== noticeHtml) {
           patchTopNoticeToastDom(snapshot);
           lastDesktopRegions.notice = noticeHtml;
@@ -9205,6 +9460,7 @@ function render(): void {
       // Fast Path 2: 仅关闭弹窗，直接卸载弹窗节点，保留所有页面焦点、图片与滚动位置
       if (coreUnchanged && modalHtml === "" && lastDesktopRegions.modal !== "") {
         closeRoutePicker();
+        resyncSidebarLocalDom();
         existingShell.querySelector(":scope > .inline-modal")?.remove();
         if (lastDesktopRegions.notice !== noticeHtml) {
           patchTopNoticeToastDom(snapshot);
@@ -9626,10 +9882,28 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
-  // Alma 侧栏「平台筛选」下拉：触发器切换显隐；选项点击走 [data-chat-filter] 委托并自动收起。
-  document.querySelector("#alma-platform-filter-btn")?.addEventListener("click", (ev) => {
+  // Alma 侧栏「平台筛选」下拉：触发器切换显隐（局部 DOM 同步，不重建整壳）；选项点击走 [data-chat-filter] 委托并自动收起。
+  // 键盘：触发器 ArrowDown / ArrowUp 打开并聚焦当前（或首个）选项；菜单内方向键 / Home / End 循环，Escape 归还焦点到触发器，Tab 收起。
+  const platformFilterBtn = document.querySelector<HTMLElement>("#alma-platform-filter-btn");
+  platformFilterBtn?.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    setAlmaPlatformFilterOpen(!almaPlatformFilterOpen);
+    setAlmaPlatformFilterOpen(!almaPlatformFilterOpen, almaPlatformFilterOpen ? "none" : "active");
+  });
+  platformFilterBtn?.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (almaPlatformFilterOpen) {
+      const shell = desktopShellEl();
+      if (shell) syncPlatformFilterPopoverDom(shell, true, "active");
+      return;
+    }
+    setAlmaPlatformFilterOpen(true, "active");
+  });
+  document.querySelector<HTMLElement>("#alma-platform-filter-menu")?.addEventListener("keydown", (ev) => {
+    handlePopoverMenuKeydown(ev, ev.currentTarget as HTMLElement, PLATFORM_FILTER_OPTION_SELECTOR, (reason) => {
+      setAlmaPlatformFilterOpen(false, reason === "escape" ? "trigger" : "none");
+    });
   });
 
   document.querySelectorAll<HTMLElement>("[data-pools-import-mode]").forEach((btn) => {
@@ -10072,11 +10346,33 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       desktopSearchQuery = desktopSearchInput.value;
     });
   });
+  // 搜索框内 Escape：清空查询并收起搜索框，焦点归还 #alma-search-toggle-btn（不冒泡到全局 Escape 处理）。
+  desktopSearchInput?.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" || ev.isComposing) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    collapseSidebarSearch("trigger");
+  });
 
   document.querySelector("#desktop-search-clear")?.addEventListener("click", () => {
     cancelDebouncedSearchRender();
     desktopSearchQuery = "";
     rerenderPreservingScroll();
+  });
+
+  // 列表顶栏搜索开关：展开时局部显示并聚焦输入框；收起时若有查询词则一并清空（避免隐藏的过滤态）。
+  document.querySelector("#alma-search-toggle-btn")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    if (isAlmaSearchExpanded()) {
+      collapseSidebarSearch("trigger");
+      return;
+    }
+    closeSidebarPopoversExcept("quick-plus");
+    almaSearchExpanded = true;
+    const shell = desktopShellEl();
+    if (shell && syncSidebarSearchBarDom(shell, true, "input")) return;
+    rerenderPreservingScroll();
+    document.querySelector<HTMLInputElement>("#desktop-search-input")?.focus({ preventScroll: true });
   });
 
   document.querySelectorAll<HTMLElement>('[data-alma-action="toggle-quick-plus"]').forEach((btn) => {
@@ -10090,20 +10386,33 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     void setDesktopQuickMenuOpen(false);
   });
 
-  // Alma 侧栏底栏「更多」弹层：按钮切换显隐，菜单项点击后自动收起（各项自身已按 ID 绑定）。
+  // Alma 侧栏底栏「更多」弹层：按钮切换显隐（局部 DOM 同步），菜单项点击后自动收起（各项自身已按 ID 绑定）。
   document.querySelector("#alma-more-menu-btn")?.addEventListener("click", (ev) => {
     ev.stopPropagation();
     // 三弹层互斥：打开「更多」时收起平台筛选下拉与「+ 新建」菜单（含复位 manager 抬升）。
-    if (!almaMoreMenuOpen) closeSidebarPopoversExcept("more");
-    almaMoreMenuOpen = !almaMoreMenuOpen;
-    rerenderPreservingScroll();
+    setAlmaMoreMenuOpen(!almaMoreMenuOpen, almaMoreMenuOpen ? "none" : "first");
+  });
+  document.querySelector<HTMLElement>("#alma-more-menu-btn")?.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (almaMoreMenuOpen) {
+      const shell = desktopShellEl();
+      if (shell) syncMorePopoverDom(shell, true, "first");
+      return;
+    }
+    setAlmaMoreMenuOpen(true, "first");
   });
   document.querySelector("#alma-more-popover")?.addEventListener("click", (ev) => {
     if (!(ev.target as HTMLElement | null)?.closest("button")) return;
     ev.stopPropagation();
     if (!almaMoreMenuOpen) return;
-    almaMoreMenuOpen = false;
-    rerenderPreservingScroll();
+    setAlmaMoreMenuOpen(false, "none");
+  });
+  document.querySelector<HTMLElement>("#alma-more-popover")?.addEventListener("keydown", (ev) => {
+    handlePopoverMenuKeydown(ev, ev.currentTarget as HTMLElement, MORE_MENU_ITEM_SELECTOR, (reason) => {
+      setAlmaMoreMenuOpen(false, reason === "escape" ? "trigger" : "none");
+    });
   });
 
   // 设置弹窗搜索：直接按卡片文本做轻量 DOM 过滤，不与 settingsModal.ts 产生导入耦合。
@@ -10181,6 +10490,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       } else if (action === "proxy-pool") {
         await openProxyPoolModal();
       } else if (action === "sync") {
+        // 设置弹窗内的「加密备份 / 恢复」入口：先关闭设置弹窗（openSyncModal 仅在无弹窗时生效），再打开同步弹窗。
+        if (btn.id === "settings-open-backup-btn" && modal.kind !== "none") {
+          await setModal({ kind: "none" });
+        }
         await openSyncModal();
       }
     });
@@ -10265,8 +10578,9 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         // 仅在拖拽真正把侧栏从展开→折叠的跳变点复位弹层（不能在 applyDesktopSidebarDom 里无条件关，
         // 否则折叠态合法打开的「+ 新建」菜单会在同一帧被自己关掉并误发 set_modal_active(false)）。
         if (wasVisible && !desktopSidebarLayout.sidebarVisible) {
-          closeDesktopQuickMenuState();
-          almaPlatformFilterOpen = false;
+          // 与钮折叠同口径：三弹层（平台筛选 / 更多 / + 新建）一并局部复位，
+          // 避免拖到折叠后再展开时「更多」弹层自行弹出。
+          closeSidebarPopoversExcept("quick-plus");
         }
         applyDesktopSidebarDom(false);
         syncDesktopLeftPaneWidthToBackend(false);
@@ -13609,6 +13923,114 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
+  // 工作台恢复入口统一委托（顶栏恢复胶囊 / 抽屉诊断卡 / 「继续上次」轻提示条 / 「回到工作」舞台共用
+  // data-recovery-action / data-recovery-provider / data-recovery-uuid 钩子）。
+  document.querySelectorAll<HTMLElement>("[data-recovery-action]").forEach((btn) => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const action = btn.dataset.recoveryAction as AccountIssueActionKind | undefined;
+      const targetPid = btn.dataset.recoveryProvider as ProviderId | undefined;
+      const uuid = btn.dataset.recoveryUuid;
+      if (!action || !targetPid || !uuid) return;
+      const acc = state.accounts.find((a) => a.providerId === targetPid && a.uuid === uuid);
+      if (!acc) return;
+      const isActive = state.activeAccount?.providerId === targetPid && state.activeAccount?.uuid === uuid;
+      const optimistic = isActive ? { providerId: targetPid, uuid } : null;
+      if (action === "smart-switch") {
+        await handleSmartSwitchProvider(targetPid);
+      } else if (action === "edit-account") {
+        await setModal({
+          kind: "rename",
+          account: acc,
+          draft: acc.autoAlias ? "" : acc.alias,
+          proxyDraft: acc.proxyUrl ?? "",
+          proxyViaRelayDraft: Boolean(acc.proxyViaRelay),
+          proxyPoolIdDraft: acc.proxyPoolId ?? "",
+          proxyPoolNodeIdDraft: acc.proxyPoolNodeId ?? "",
+          timezoneDraft: acc.timezone ?? "",
+          cookieDraft: "",
+          lightweightChat: Boolean(acc.lightweightChat),
+          keepReady: Boolean(acc.keepReady),
+        });
+      } else if (action === "open-drawer") {
+        if (modal.kind !== "none" || state.conflicts.length > 0 || desktopDrawerOpen) return;
+        if (builtinBrowserOpen) closeBuiltinBrowserWorkspace(false);
+        await setDesktopDrawerOpen(true);
+      } else if (action === "retest-proxy") {
+        // 与抽屉「重测代理」同一路径（test_account_proxy → proxyHealthMap → 重新分类）。
+        if (modal.kind !== "none" || !supportsAccountProxy(state.platform)) return;
+        const key = proxyHealthKey(targetPid, uuid);
+        if (drawerDiagTestingKey === key) return;
+        drawerDiagTestingKey = key;
+        rerenderPreservingScroll();
+        try {
+          await testSavedAccountRoute(acc, "drawer");
+        } finally {
+          if (drawerDiagTestingKey === key) drawerDiagTestingKey = null;
+          rerenderPreservingScroll();
+        }
+      } else if (action === "relogin") {
+        // 纯原生协议平台走各自的系统浏览器授权；Hark 等待授权中则重开浏览器；WebView 账号直接重载进入登录页。
+        if (targetPid === "cue") {
+          await callCommand("start_cue_browser_login", { uuid });
+        } else if (targetPid === "dot") {
+          await callCommand("start_dot_browser_login", { uuid });
+        } else if (targetPid === "xiaodou") {
+          // 小豆为纯原生协议：reload_account 只会空刷状态。先切到该账号会话（渲染登录卡），
+          // 收起右侧抽屉并把登录页切到手机号验证码 tab，再直接拉起官方认证窗口。
+          await openAccountSession("xiaodou", uuid);
+          if (desktopDrawerOpen) await setDesktopDrawerOpen(false);
+          xiaodouLoginTab = "sms";
+          cueStageError = "";
+          cueStageBusy = true;
+          rerenderPreservingScroll();
+          try {
+            snapshot = await invoke<ManagerSnapshot>("open_xiaodou_sso_login", { uuid });
+            xiaodouSmsHint = t("已打开小豆官方认证窗口，完成手机号验证码登录后将自动同步");
+          } catch (err) {
+            cueStageError = String(err);
+          } finally {
+            cueStageBusy = false;
+            rerenderPreservingScroll();
+          }
+        } else if (targetPid === "hark" && state.harkBrowserWaitingUuid === uuid) {
+          await callCommand("reopen_hark_browser_login", { uuid });
+        } else {
+          await callCommand("reload_account", { providerId: targetPid, uuid }, optimistic);
+        }
+      } else if (action === "switch-webview" || action === "switch-direct") {
+        const wantDirect = action === "switch-direct";
+        // 同态守卫：账号已处于目标模式时直接返回，绝不发多余 IPC（会触发后端 pending_open_urls 等副作用）。
+        if (accountAlreadyInMode(acc, wantDirect)) return;
+        cueStageError = "";
+        await callCommand("set_account_lightweight_chat", {
+          providerId: targetPid,
+          uuid,
+          enabled: wantDirect,
+        });
+      } else if (action === "reload") {
+        await callCommand("reload_account", { providerId: targetPid, uuid }, optimistic);
+      }
+    });
+  });
+
+  // 「继续上次」轻提示条 / 「回到工作」舞台的大按钮与常用账号直达：切回工作台分区并打开对应会话。
+  document.querySelectorAll<HTMLElement>("[data-resume-last-provider], [data-resume-quick-provider]").forEach((btn) => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const targetPid = (btn.dataset.resumeLastProvider ?? btn.dataset.resumeQuickProvider) as ProviderId | undefined;
+      const uuid = btn.dataset.resumeLastUuid ?? btn.dataset.resumeQuickUuid;
+      if (!targetPid || !uuid) return;
+      closeDesktopQuickMenuState();
+      closeSidebarPopoversExcept("quick-plus");
+      if (desktopTab !== "chats") {
+        desktopTab = "chats";
+        rerenderPreservingScroll();
+      }
+      await openAccountSession(targetPid, uuid);
+    });
+  });
+
   document.querySelector("#sort-quota-btn")?.addEventListener("click", async () => {
     if (modal.kind !== "none" || state.conflicts.length > 0) return;
     const candidates = state.accounts.filter((a) => a.providerId === provider.id);
@@ -14517,6 +14939,14 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#update-recheck-btn")?.addEventListener("click", async () => {
     await runCheckForUpdates(false);
+  });
+
+  // 设置页「版本与更新」：直接执行更新检查并即时刷新设置页的检查中 / 结果徽标。
+  document.querySelector("#settings-check-update-btn")?.addEventListener("click", () => {
+    if (modal.kind !== "settings" || updateState.checking || updateState.installing) return;
+    void runCheckForUpdates(false);
+    // runCheckForUpdates 在首个 await 前已置 checking=true：立即重绘让按钮与徽标进入「检查中…」态。
+    rerenderPreservingScroll();
   });
 
   document.querySelector("#update-install-btn")?.addEventListener("click", async () => {
@@ -16754,6 +17184,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     ?.addEventListener("change", (ev) => {
       if (modal.kind !== "rename") return;
       modal.lightweightChat = (ev.target as HTMLInputElement).checked;
+      if (modal.error) {
+        modal.error = undefined;
+        document.querySelector("#modal-error-box")?.remove();
+      }
     });
 
   document
@@ -18422,7 +18856,8 @@ function flushPendingMetaPatches(): void {
     const quotaState = resolveQuotaState(acc);
     const sidebarQuota = buildSidebarQuotaSummary(acc, presence, quotaState);
     const displayName = sidebarAccountName(acc);
-    const isAlertSub = presence.state === "offline" || presence.state === "limited";
+    const issue = resolveAccountIssue(snapshot, acc);
+    const isAlertSub = presence.state === "offline" || presence.state === "limited" || Boolean(issue);
 
     const rows = document.querySelectorAll<HTMLElement>(
       `.wx-chat-row[data-provider-id="${CSS.escape(acc.providerId)}"][data-switch-uuid="${CSS.escape(acc.uuid)}"]`
@@ -18449,17 +18884,22 @@ function flushPendingMetaPatches(): void {
           dot.className = `alma-sb-dot ${presence.state}`;
           dot.title = patch.pageError ? tBackend(patch.pageError) : presence.state === "limited" ? presence.resetText || presence.label : presence.label;
         }
-        const showAlert = presence.state === "offline";
+        const showAlert = Boolean(issue);
         let alertEl = row.querySelector<HTMLElement>(".alma-sb-alert");
         if (showAlert && !alertEl) {
           alertEl = document.createElement("span");
           alertEl.className = "alma-sb-alert";
-          alertEl.textContent = t("需登录");
           const ops = row.querySelector<HTMLElement>(".alma-sb-ops");
           if (ops) ops.before(alertEl);
           else row.querySelector<HTMLElement>(".alma-sb-tail")?.appendChild(alertEl);
         } else if (!showAlert && alertEl) {
           alertEl.remove();
+        }
+        if (showAlert && issue && alertEl) {
+          // 与 renderDesktopChatsTab 同口径：精确短标 + warn / error 色调。
+          alertEl.className = `alma-sb-alert ${issue.severity === "warn" ? "is-warn" : "is-error"}`;
+          alertEl.textContent = issue.badgeText;
+          alertEl.title = issue.detailText;
         }
         const microHtml = renderAlmaQuotaMicro(acc, sidebarQuota);
         const micro = row.querySelector<HTMLElement>(".alma-sb-quota");
@@ -18737,9 +19177,8 @@ async function bootstrap(): Promise<void> {
         desktopSidebarLayout.sidebarVisible = true;
         layoutChanged = true;
       }
-      if (next === "chats") {
-        setChatPlatformFilter("all");
-      }
+      // P1：不再在点击「工作台」时重置为「全部平台」——无论重复点击还是从其他分区切回，
+      // 都保留当前 chatPlatformFilter 及其持久化值；只有用户在平台下拉中显式选择「全部平台」才重置。
       const closedBuiltinBrowser = wasBuiltinBrowserOpen && !builtinBrowserOpen;
       if (desktopTab === next && !layoutChanged && !closedBuiltinBrowser) {
         rerenderPreservingScroll();
@@ -18767,11 +19206,16 @@ async function bootstrap(): Promise<void> {
     if (chatFilterBtn) {
       const next = chatFilterBtn.dataset.chatFilter;
       if (!next) return;
-      // 平台筛选下拉内的选项：无论筛选值是否变化都先收起下拉，再决定是否重渲染。
+      // 平台筛选下拉内的选项：无论筛选值是否变化都先收起下拉（局部 DOM 同步），再决定是否重渲染。
+      // 纯键盘选完平台后必须把焦点归还给触发器，不能因收起 / 重绘丢焦点。
+      const fromPlatformMenu =
+        almaPlatformFilterOpen || Boolean(chatFilterBtn.closest("#alma-platform-filter-menu"));
       const wasPlatformMenuOpen = almaPlatformFilterOpen;
-      almaPlatformFilterOpen = false;
+      if (wasPlatformMenuOpen) setAlmaPlatformFilterOpen(false, fromPlatformMenu ? "trigger" : "none");
       if (chatPlatformFilter === next) {
-        if (wasPlatformMenuOpen) rerenderPreservingScroll();
+        if (fromPlatformMenu && !wasPlatformMenuOpen) {
+          document.querySelector<HTMLElement>("#alma-platform-filter-btn")?.focus({ preventScroll: true });
+        }
         return;
       }
       saveScrollPosition();
@@ -18782,6 +19226,10 @@ async function bootstrap(): Promise<void> {
       scrollOffsets["mobile:messages"] = 0;
       render();
       restoreScrollPosition();
+      // 重绘后旧的触发器节点已替换，显式聚焦新的 #alma-platform-filter-btn 以免纯键盘选平台后丢焦点。
+      if (fromPlatformMenu) {
+        document.querySelector<HTMLElement>("#alma-platform-filter-btn")?.focus({ preventScroll: true });
+      }
       if (snapshot && !isMobilePlatform(snapshot.platform)) {
         if (next === "all") {
           refreshMissingProxyHealthForAllProviders(snapshot);
@@ -19537,8 +19985,7 @@ async function bootstrap(): Promise<void> {
       !target?.closest("#alma-more-popover") &&
       !target?.closest("#alma-more-menu-btn")
     ) {
-      almaMoreMenuOpen = false;
-      rerenderPreservingScroll();
+      setAlmaMoreMenuOpen(false, "none");
     }
     // 侧栏内 .wx-plus-backdrop 只能覆盖侧栏自身，舞台区域的点击在这里补齐关闭逻辑。
     if (
@@ -19646,13 +20093,12 @@ async function bootstrap(): Promise<void> {
     }
     if (ev.key === "Escape" && modal.kind === "none" && almaPlatformFilterOpen) {
       ev.preventDefault();
-      setAlmaPlatformFilterOpen(false);
+      setAlmaPlatformFilterOpen(false, "trigger");
       return;
     }
     if (ev.key === "Escape" && modal.kind === "none" && almaMoreMenuOpen) {
       ev.preventDefault();
-      almaMoreMenuOpen = false;
-      rerenderPreservingScroll();
+      setAlmaMoreMenuOpen(false, "trigger");
       return;
     }
     if (modal.kind !== "none") {

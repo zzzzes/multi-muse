@@ -10,6 +10,13 @@ export interface GroupWorkflowPreset {
 
 export const GROUP_WORKFLOW_PRESETS: GroupWorkflowPreset[] = [
   {
+    id: "dual_model_review",
+    name: "双模型评审",
+    workflowMode: "review",
+    sharedContext:
+      "协作流程：两位模型独立审阅同一材料并各自给出结论与依据，保留分歧、不做强行合并；任一成员失败可单独重试，最终结论一键归档到笔记。",
+  },
+  {
     id: "code_review",
     name: "代码审查团",
     workflowMode: "review",

@@ -218,9 +218,25 @@ const filterPills = [
   { id: "hark", label: "Hark <x>", hasUnread: false, hasAlert: true, count: 1, iconHtml: "<img src=\"/logos/hark.png\">" },
 ];
 const collapsed = rail(false, { sidebarVisible: false, searchQuery: "<x>", filterPills, activeFilterId: "muse" });
-assert.match(collapsed, /<aside class="alma-sidebar middle-column wx-middle-col is-collapsed" aria-label="/);
+// 折叠态 aside 携带 inert（syncSidebarInertDom 负责运行时同步），保证内部按钮不可被 Tab 聚焦。
+assert.match(collapsed, /<aside class="alma-sidebar middle-column wx-middle-col is-collapsed" inert aria-label="/);
 assert.match(collapsed, /id="desktop-search-clear"/);
 assert.match(collapsed, /value="&lt;x&gt;"/);
+// 查询词非空时搜索框视作展开：开关 active + aria-expanded=true + 搜索框不 hidden。
+assert.match(collapsed, /<button id="alma-search-toggle-btn" class="alma-icon-btn alma-sb-search-toggle active" type="button" aria-expanded="true" aria-controls="alma-sb-search-bar"/);
+assert.match(collapsed, /<div id="alma-sb-search-bar" class="alma-sb-search">/);
+// 列表顶栏：标题 + 轻数字（listCount>0 时）| 平台筛选轻触发器 + 搜索开关；搜索框默认 hidden；无计数时不渲染数字。
+assert.match(closedMenu, /<div class="alma-sb-list-head">\s*<div class="alma-sb-list-head-left">\s*<span class="alma-sb-list-title">[^<]*<\/span>\s*<\/div>\s*<div class="alma-sb-list-tools">/);
+assert.match(closedMenu, /<button id="alma-search-toggle-btn" class="alma-icon-btn alma-sb-search-toggle " type="button" aria-expanded="false" aria-controls="alma-sb-search-bar"/);
+assert.match(closedMenu, /<div id="alma-sb-search-bar" class="alma-sb-search" hidden>/);
+const counted = rail(false, { listCount: 7, desktopTab: "pools" });
+assert.match(counted, /<span class="alma-sb-list-title">[^<]*<\/span><span class="alma-sb-list-count">7<\/span>/);
+const expandedSearch = rail(false, { searchExpanded: true });
+assert.match(expandedSearch, /class="alma-icon-btn alma-sb-search-toggle active"[^>]*aria-expanded="true"/);
+assert.match(expandedSearch, /<div id="alma-sb-search-bar" class="alma-sb-search">/);
+// 「继续上次」轻入口插在搜索框之后、快捷新建 / 主滚动列表之上（可信 HTML 原样透传）。
+const withResume = rail(false, { resumeBannerHtml: '<div class="alma-resume-strip"><button type="button" data-resume-last-provider="muse">R</button></div>' });
+assert.match(withResume, /<div id="alma-sb-search-bar"[\s\S]*?<\/div>\s*<div class="alma-resume-strip">[\s\S]*?<\/div>\s*<div class="wx-list-scroll account-list alma-sb-scroll">/);
 // 平台筛选下拉（默认收起）：触发器展示当前平台 14px 图标 + 名称 + 数量 + 下箭头，菜单用 hidden 属性显隐。
 assert.match(collapsed, /<div class="alma-platform-filter">\s*<button id="alma-platform-filter-btn" class="alma-platform-select-btn " type="button" aria-haspopup="listbox" aria-expanded="false"/);
 assert.match(collapsed, /<span class="alma-platform-ico"><img src="\/logos\/muse.png"><\/span>\s*<span class="alma-platform-select-label">Muse<\/span>\s*<span class="alma-platform-count">3<\/span>\s*<svg class="alma-platform-chevron"/);
@@ -298,7 +314,7 @@ for (const id of ["wx-sidebar-collapse-btn", "desktop-cmd-palette-btn", "desktop
   // 平台筛选下拉：main.ts 必须用 almaPlatformFilterOpen 驱动开关、选项点击自动收起、外部点击 / Escape / 切换分区 / 折叠侧栏 / 打开弹窗统一关闭，且旧收纳死代码已清理。
   assert.ok(mainSource.includes("let almaPlatformFilterOpen = false;"), "platform filter open state must exist");
   assert.ok(mainSource.includes("platformFilterMenuOpen: almaPlatformFilterOpen,"), "sidebar must receive the open state");
-  assert.ok(mainSource.includes('document.querySelector("#alma-platform-filter-btn")?.addEventListener("click"'), "trigger button must toggle the menu");
+  assert.ok(mainSource.includes('platformFilterBtn?.addEventListener("click"'), "trigger button must toggle the menu");
   assert.ok(mainSource.includes("const pills = buildAlmaPlatformFilterOptions(state);"), "desktop sidebar must use the full platform list, not the pinned subset");
   // 「全部」count 口径：仅启用平台的账号 + 群聊 + API/CLI 成员，与 renderDesktopChatsTab 的展示规则一致且恒等于各分项之和。
   assert.ok(
@@ -313,24 +329,70 @@ for (const id of ["wx-sidebar-collapse-btn", "desktop-cmd-palette-btn", "desktop
   assert.ok(mainSource.includes('!target?.closest("#alma-platform-filter-menu") &&'), "outside-click close must ignore clicks inside the menu");
   assert.ok(mainSource.includes('!target?.closest("#alma-platform-filter-btn")'), "outside-click close must ignore the trigger button");
   assert.ok(mainSource.includes("if (ev.key === \"Escape\" && modal.kind === \"none\" && almaPlatformFilterOpen) {"), "Escape must close the platform menu");
-  // 侧栏三弹层互斥：平台筛选下拉 / 底栏「更多」/ 顶栏「+ 新建」同一时刻只保留一个（三个触发器都 stopPropagation，外部点击关闭看不到彼此）。
   const popoversHelper = mainSource.match(/function closeSidebarPopoversExcept\(keep: "platform-filter" \| "more" \| "quick-plus"\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
+  const platformOpenFn = mainSource.match(/function setAlmaPlatformFilterOpen\(next: boolean, focusTarget: PlatformFilterFocusTarget = "active"\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
   assert.ok(popoversHelper, "mutual-exclusion helper must exist");
+  // P1：点击「工作台」不再重置为「全部平台」，无论重复点击还是从其他分区切回都保留 chatPlatformFilter 及其持久化值。
+  const tabHandler = mainSource.match(/const desktopTabBtn = target\.closest<HTMLElement>\("\[data-desktop-tab\]"\);[\s\S]*?\n    \}/)?.[0] ?? "";
+  assert.ok(tabHandler.includes('desktopTabBtn.dataset.desktopTab as DesktopTab | undefined'), "data-desktop-tab handler must exist");
+  assert.ok(!tabHandler.includes('setChatPlatformFilter("all")'), "clicking 工作台 must not reset the platform filter to all");
+  // P1：折叠侧栏 inert 同步——applyDesktopSidebarDom 与 animateDesktopSidebarToggle 都调用 syncSidebarInertDom。
+  const applySidebarDomFn = mainSource.match(/function applyDesktopSidebarDom\(animate = false\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(applySidebarDomFn, "applyDesktopSidebarDom must exist");
+  assert.ok(applySidebarDomFn.includes("syncSidebarInertDom(shell, visible);"), "applyDesktopSidebarDom must sync the sidebar inert attribute");
+  const sidebarToggleFn = mainSource.match(/function animateDesktopSidebarToggle\(targetVisible: boolean, onDone\?: \(\) => void\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(sidebarToggleFn, "animateDesktopSidebarToggle must exist");
+  assert.ok(sidebarToggleFn.includes("syncSidebarInertDom(shell, targetVisible);"), "sidebar toggle animation must sync inert immediately");
+  assert.ok(sidebarToggleFn.includes('if (!targetVisible) closeSidebarPopoversExcept("quick-plus");'), "collapsing the sidebar must close the platform filter and the more popover");
+  // 局部弹层同步守卫：开关函数优先走 sync* 局部 DOM 同步，命中则不再 rerenderPreservingScroll（整壳 innerHTML 替换会丢焦点）。
+  const setMoreOpenFn = mainSource.match(/function setAlmaMoreMenuOpen\(next: boolean, focusTarget: MorePopoverFocusTarget = "first"\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(setMoreOpenFn, "more popover must have a dedicated setter");
+  assert.match(setMoreOpenFn, /if \(next\) closeSidebarPopoversExcept\("more"\);/, "opening the more popover must close the other two popovers (closing must not)");
+  assert.match(setMoreOpenFn, /if \(shell && syncMorePopoverDom\(shell, next, focusTarget\)\) return;\s*rerenderPreservingScroll\(\);/, "more popover must sync DOM locally and only fall back to a full re-render when the DOM is missing");
+  assert.ok(popoversHelper.includes('if (keep !== "platform-filter") syncPlatformFilterPopoverDom(shell, false, "none");'), "helper must locally hide the platform filter menu");
+  assert.ok(popoversHelper.includes('if (keep !== "more") syncMorePopoverDom(shell, false, "none");'), "helper must locally hide the more popover");
+  assert.ok(popoversHelper.includes("removeDesktopQuickMenuDom(shell);"), "helper must remove the quick menu DOM instead of re-rendering");
+  const moreBtnHandler = mainSource.match(/document\.querySelector(?:<HTMLElement>)?\("#alma-more-menu-btn"\)\?\.addEventListener\("click", \(ev\) => \{[\s\S]*?\n  \}\);/)?.[0] ?? "";
+  assert.ok(moreBtnHandler.includes("setAlmaMoreMenuOpen(!almaMoreMenuOpen"), "more button must go through the shared setter");
+  assert.ok(!moreBtnHandler.includes("rerenderPreservingScroll()"), "more button must not force a full re-render");
+  // render()：区域对比用 stripVolatileSidebarMarkup 归一化弹层 / 搜索框开闭态；三条 Fast Path 命中时以 "none" 重新对齐 DOM。
+  assert.ok(
+    mainSource.includes("stripVolatileSidebarMarkup(lastDesktopRegions.sidebar) === stripVolatileSidebarMarkup(sidebarHtml)"),
+    "sidebar comparison must ignore locally synced popover state"
+  );
+  const renderFn = mainSource.match(/function render\(\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(renderFn, "render must exist");
+  assert.ok(renderFn.includes("sidebarUnchanged &&"), "core comparison must use the normalized sidebar result");
+  assert.ok(!renderFn.includes("lastDesktopRegions.sidebar === sidebarHtml &&"), "raw sidebar equality must no longer be the core comparison");
+  assert.ok((renderFn.match(/resyncSidebarLocalDom\(\);/g) ?? []).length >= 3, "every fast path must re-align the sidebar popover / search / inert DOM");
+  const resyncFn = mainSource.match(/function resyncSidebarLocalDom\(\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
+  for (const call of ["syncPlatformFilterPopoverDom(shell, almaPlatformFilterOpen, \"none\")", "syncMorePopoverDom(shell, almaMoreMenuOpen, \"none\")", "syncSidebarSearchBarDom(shell, isAlmaSearchExpanded(), \"none\")", "syncSidebarInertDom(shell, desktopSidebarLayout.sidebarVisible)"]) {
+    assert.ok(resyncFn.includes(call), `fast-path resync must call ${call}`);
+  }
+  // 键盘焦点闭环：触发器方向键打开、菜单内循环、Escape 归还触发器、Tab 收起；搜索框 Escape 清空并归还开关。
+  assert.ok(mainSource.includes('platformFilterBtn?.addEventListener("keydown"'), "platform trigger must handle ArrowDown / ArrowUp");
+  assert.ok(mainSource.includes('document.querySelector<HTMLElement>("#alma-more-menu-btn")?.addEventListener("keydown"'), "more trigger must handle ArrowDown / ArrowUp");
+  assert.ok(mainSource.includes("handlePopoverMenuKeydown(ev, ev.currentTarget as HTMLElement, PLATFORM_FILTER_OPTION_SELECTOR"), "platform menu must use the shared keyboard loop");
+  assert.ok(mainSource.includes("handlePopoverMenuKeydown(ev, ev.currentTarget as HTMLElement, MORE_MENU_ITEM_SELECTOR"), "more popover must use the shared keyboard loop");
+  assert.ok(mainSource.includes('setAlmaPlatformFilterOpen(false, "trigger")'), "Escape must return focus to the platform trigger");
+  assert.ok(mainSource.includes('setAlmaMoreMenuOpen(false, "trigger")'), "Escape must return focus to the more trigger");
+  assert.ok(mainSource.includes('document.querySelector("#alma-search-toggle-btn")?.addEventListener("click"'), "search toggle must be bound");
+  assert.ok(mainSource.includes('syncSidebarSearchBarDom(shell, true, "input")'), "expanding search must focus the input through local DOM sync");
+  const collapseSearchFn = mainSource.match(/function collapseSidebarSearch\(focusTarget: "trigger" \| "none" = "trigger"\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(collapseSearchFn, "search collapse helper must exist");
+  assert.ok(collapseSearchFn.includes('desktopSearchQuery = "";'), "collapsing search must clear the query so no hidden filter state remains");
+  assert.ok(mainSource.includes('desktopSearchInput?.addEventListener("keydown"'), "search input must handle Escape");
+  // 侧栏三弹层互斥：平台筛选下拉 / 底栏「更多」/ 顶栏「+ 新建」同一时刻只保留一个（三个触发器都 stopPropagation，外部点击关闭看不到彼此）。
   assert.ok(popoversHelper.includes('if (keep !== "platform-filter") almaPlatformFilterOpen = false;'), "helper must close the platform filter for the other two popovers");
   assert.ok(popoversHelper.includes('if (keep !== "more") almaMoreMenuOpen = false;'), "helper must close the more menu for the other two popovers");
   assert.ok(popoversHelper.includes('if (keep !== "quick-plus") closeDesktopQuickMenuState();'), "helper must close (and un-elevate) the quick menu for the other two popovers");
-  const platformOpenFn = mainSource.match(/function setAlmaPlatformFilterOpen\(next: boolean\): void \{[\s\S]*?\n\}/)?.[0] ?? "";
-  assert.match(platformOpenFn, /if \(next\) closeSidebarPopoversExcept\("platform-filter"\);/, "opening the platform filter must close the other two popovers (closing must not touch them)");
+  assert.match(platformOpenFn, /if \(next && !almaPlatformFilterOpen\) closeSidebarPopoversExcept\("platform-filter"\);/, "opening the platform filter must close the other two popovers (closing must not touch them)");
+  assert.match(platformOpenFn, /if \(shell && syncPlatformFilterPopoverDom\(shell, next, focusTarget\)\) return;\s*rerenderPreservingScroll\(\);/, "platform filter must sync DOM locally and only fall back to a full re-render when the DOM is missing");
   const quickOpenFn = mainSource.match(/async function setDesktopQuickMenuOpen\(next: boolean\): Promise<void> \{[\s\S]*?\n\}/)?.[0] ?? "";
   const quickCloseIdx = quickOpenFn.indexOf('closeSidebarPopoversExcept("quick-plus");');
   const quickOpenIdx = quickOpenFn.indexOf("desktopQuickMenuOpen = true;");
   assert.ok(quickCloseIdx >= 0 && quickOpenIdx >= 0, "opening the quick menu must close the other two popovers");
   assert.ok(quickCloseIdx < quickOpenIdx, "quick menu must close the others before flagging itself open");
-  const moreBtnHandler = mainSource.match(/document\.querySelector\("#alma-more-menu-btn"\)\?\.addEventListener\("click", \(ev\) => \{[\s\S]*?\n  \}\);/)?.[0] ?? "";
-  const moreCloseIdx = moreBtnHandler.indexOf('closeSidebarPopoversExcept("more");');
-  const moreToggleIdx = moreBtnHandler.indexOf("almaMoreMenuOpen = !almaMoreMenuOpen;");
-  assert.ok(moreBtnHandler.includes('if (!almaMoreMenuOpen) closeSidebarPopoversExcept("more");'), "opening the more menu must close the other two popovers (toggling it closed must not)");
-  assert.ok(moreCloseIdx >= 0 && moreToggleIdx >= 0 && moreCloseIdx < moreToggleIdx, "more menu must close the others before toggling itself");
   // 三者的外部点击关闭判定仍各自独立，不能被互斥改动误删。
   assert.ok(mainSource.includes('!target?.closest("#alma-more-popover") &&'), "more menu outside-click guard must stay");
   assert.ok(mainSource.includes('!target?.closest(".wx-plus-menu") &&'), "quick menu outside-click guard must stay");

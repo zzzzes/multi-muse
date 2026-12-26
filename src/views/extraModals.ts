@@ -19,14 +19,27 @@ import { renderMessageTextWithMentions } from "../utils/markdown";
 import { formatCookieExpiry } from "../utils/quota";
 import { isDesktopOnlyRoute, renderRoutePickerTrigger } from "./routePicker";
 
+/**
+ * 新建 / 编辑账号弹窗的可选渲染参数（全部可选，向后兼容现有 5 参调用）。
+ */
+export interface AddRenameModalOptions {
+  /** 平台是否支持原生协议直连（Muse / Hark / Dot）；为 true 时渲染「连接模式」选项块。 */
+  supportsLightweightChat?: boolean;
+  /** 当前是否启用原生协议直连；缺省回退到 `modal.lightweightChat`。 */
+  lightweightChat?: boolean;
+}
+
 export function renderAddRenameModalHtml(
   state: ManagerSnapshot,
   modal: Extract<ModalMode, { kind: "add" | "rename" }>,
   provider: ProviderInfo,
   overlayClass: string,
-  poolsNodeLatencyMap: Map<string, ProxyPoolSubLatency>
+  poolsNodeLatencyMap: Map<string, ProxyPoolSubLatency>,
+  opts: AddRenameModalOptions = {}
 ): string {
   const platform = state.platform;
+  const supportsLightweightChat = opts.supportsLightweightChat === true;
+  const lightweightChat = opts.lightweightChat ?? Boolean(modal.lightweightChat);
   const creating = modal.kind === "add";
   const saving = Boolean(modal.saving);
   const proxyTesting = Boolean(modal.proxyTesting);
@@ -143,6 +156,19 @@ export function renderAddRenameModalHtml(
                   <input id="modal-keep-ready-toggle" class="setting-checkbox" type="checkbox" ${modal.keepReady ? "checked" : ""} ${saving ? "disabled" : ""} />
                   <span>${tHtml("保持就绪（后台常驻登录态与页面，快速切换免重载）")}</span>
                 </label>
+              `
+              : ""
+          }
+          ${
+            supportsLightweightChat
+              ? `
+                <div class="modal-conn-mode">
+                  <label class="modal-check-row" for="modal-lightweight-toggle">
+                    <input id="modal-lightweight-toggle" class="setting-checkbox" type="checkbox" ${lightweightChat ? "checked" : ""} ${saving ? "disabled" : ""} />
+                    <span>${tHtml("连接模式：原生协议直连（轻量单聊）")}</span>
+                  </label>
+                  <div class="modal-hint">${tHtml("网页模式保留完整官方面板（推荐日常使用）；原生协议直连更轻更快，切换时本地输入草稿自动保留。")}</div>
+                </div>
               `
               : ""
           }

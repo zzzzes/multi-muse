@@ -244,17 +244,17 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
 
 /* --------------------------------------------------------------------------
    4. 主导航（按行竖向列表：左图标 + 左对齐文字 + 右侧流内微标，macOS / Alma / Linear 风格）
+   · 变轻：去掉下边框与浮卡阴影，激活行只用贴合侧栏底色的柔和微填充，让主导航安静退居二线。
    -------------------------------------------------------------------------- */
 .desktop-shell.wx-desktop .alma-sb-modes {
   display: flex;
   flex-direction: column;
   gap: 2px;
   height: auto;
-  margin: 2px 8px 8px;
-  padding: 0 0 8px;
+  margin: 2px 8px 6px;
+  padding: 0 0 6px;
   background: transparent;
   border: none;
-  border-bottom: 1px solid var(--mm-border);
   border-radius: 0;
   flex-shrink: 0;
 }
@@ -306,8 +306,12 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
 }
 
 .desktop-shell.wx-desktop .alma-sb-mode:hover:not(.active) {
-  background: color-mix(in srgb, var(--mm-card-bg) 60%, transparent);
+  background: color-mix(in srgb, var(--mm-text) 4.5%, transparent);
   color: var(--mm-text);
+}
+
+:root[data-theme="dark"] .desktop-shell.wx-desktop .alma-sb-mode:hover:not(.active) {
+  background: color-mix(in srgb, var(--mm-text) 6.5%, transparent);
 }
 
 .desktop-shell.wx-desktop .alma-sb-mode:hover:not(.active) .alma-sb-mode-ico,
@@ -315,14 +319,17 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
   color: var(--mm-text);
 }
 
+/* 激活行：无浮卡、无描边阴影，仅一层贴合侧栏底色的微填充 + 600 字重 */
 .desktop-shell.wx-desktop .alma-sb-mode.active {
-  background: var(--mm-card-bg);
+  background: color-mix(in srgb, var(--mm-text) 6.5%, transparent);
   color: var(--mm-text);
-  box-shadow: inset 0 0 0 1px var(--mm-border), var(--alma-shadow-1);
+  box-shadow: none;
+  font-weight: 600;
 }
 
 :root[data-theme="dark"] .desktop-shell.wx-desktop .alma-sb-mode.active {
-  box-shadow: inset 0 0 0 1px var(--mm-border-strong), 0 1px 2px rgba(0, 0, 0, 0.4);
+  background: color-mix(in srgb, var(--mm-text) 9%, transparent);
+  box-shadow: none;
 }
 
 /* 未读 / 告警指示：流内右对齐的克制数字微胶囊（margin-left: auto），不覆盖分区文字 */
@@ -349,16 +356,42 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
   color: var(--alma-warn-text);
 }
 
+/* 当前分区的极轻状态微点：6px 圆点，不再用数字胶囊与下方列表重复抢眼（aria-label 仍携带计数语义） */
+.desktop-shell.wx-desktop .alma-sb-mode-dot.micro {
+  width: 6px;
+  height: 6px;
+  min-width: 6px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--mm-text-sub);
+  font-size: 0;
+  line-height: 0;
+  overflow: hidden;
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode-dot.micro.alert {
+  background: var(--alma-warn);
+}
+
+.desktop-shell.wx-desktop .alma-sb-mode-dot.micro.unread {
+  background: var(--mm-text-muted);
+}
+
 /* --------------------------------------------------------------------------
-   5. 极简搜索栏（30px）
+   5. 按需展开的极简搜索栏（28px，默认折叠；由列表顶栏搜索开关控制）
    -------------------------------------------------------------------------- */
 .desktop-shell.wx-desktop .alma-sb-search {
-  padding: 0 10px 8px;
+  padding: 0 10px 6px;
   flex-shrink: 0;
+  animation: alma-pop-in 0.12s ease-out;
+}
+
+.desktop-shell.wx-desktop .alma-sb-search[hidden] {
+  display: none !important;
 }
 
 .desktop-shell.wx-desktop .wx-search-box.alma-sb-search-box {
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   gap: 6px;
   background: var(--mm-card-bg);
@@ -410,44 +443,131 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
   color: var(--mm-text);
 }
 
-/* --------------------------------------------------------------------------
-   6. 平台筛选下拉列表（取代旧横向芯片条 + 「平台收纳」浮层）
-   · 触发器与菜单都严格锚定在侧栏内部（.alma-platform-filter 为定位上下文，left/right 对称内缩），
-     侧栏自身 overflow:hidden 兜底，200px–380px 任意宽度 / 任意缩放下都不会越界进原生子 WebView。
-   -------------------------------------------------------------------------- */
-.desktop-shell.wx-desktop .alma-platform-filter {
+/* 列表顶栏：标题 + 轻数字 | 平台筛选轻触发器 + 搜索开关 */
+.desktop-shell.wx-desktop .alma-sb-list-head {
   position: relative;
-  padding: 0 10px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 10px 4px 12px;
+  min-height: 28px;
   flex-shrink: 0;
 }
 
-.desktop-shell.wx-desktop .alma-platform-select-btn {
-  display: flex;
+.desktop-shell.wx-desktop .alma-sb-list-head-left {
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  width: 100%;
-  height: 28px;
-  padding: 0 8px 0 9px;
-  border: 1px solid var(--mm-border);
-  border-radius: 8px;
-  background: var(--mm-card-bg);
+  gap: 6px;
+  min-width: 0;
+}
+
+.desktop-shell.wx-desktop .alma-sb-list-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--mm-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-shell.wx-desktop .alma-sb-list-count {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mm-text-muted);
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-shell.wx-desktop .alma-sb-list-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn.alma-sb-search-toggle {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn.alma-sb-search-toggle > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.desktop-shell.wx-desktop .alma-icon-btn.alma-sb-search-toggle.active {
+  background: color-mix(in srgb, var(--mm-text) 7%, transparent);
   color: var(--mm-text);
+  box-shadow: none;
+}
+
+:root[data-theme="dark"] .desktop-shell.wx-desktop .alma-icon-btn.alma-sb-search-toggle.active {
+  background: color-mix(in srgb, var(--mm-text) 10%, transparent);
+}
+
+/* --------------------------------------------------------------------------
+   6. 平台筛选下拉列表（取代旧横向芯片条 + 「平台收纳」浮层）
+   · 触发器为无框轻量按钮；菜单相对列表顶栏（.alma-sb-list-head）全宽锚定，left/right 对称内缩，
+     侧栏自身 overflow:hidden 兜底，200px–380px 任意宽度 / 任意缩放下都会 100% 完整展开且不越界进原生子 WebView。
+   -------------------------------------------------------------------------- */
+.desktop-shell.wx-desktop .alma-platform-filter {
+  position: static;
+  padding: 0;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.desktop-shell.wx-desktop .alma-platform-select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  max-width: 128px;
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mm-text-sub);
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: 12px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
   box-shadow: none;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
 .desktop-shell.wx-desktop .alma-platform-select-btn:hover,
 .desktop-shell.wx-desktop .alma-platform-select-btn.open {
-  border-color: var(--mm-border-strong);
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+  border-color: transparent;
 }
 
 .desktop-shell.wx-desktop .alma-platform-select-btn.open {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mm-text) 6%, transparent);
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop .alma-platform-select-btn .alma-platform-select-label {
+  flex: 0 1 auto;
+}
+
+.desktop-shell.wx-desktop .alma-platform-select-btn .alma-platform-count {
+  background: transparent;
+  padding: 0;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-platform-select-btn .alma-platform-chevron {
+  width: 11px;
+  height: 11px;
 }
 
 /* 14px 平台图标容器：内置 logo 为 <img>，自定义站点退回首字母角标 */
@@ -515,12 +635,12 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
   transform: rotate(180deg);
 }
 
-/* 下拉菜单：left/right 对称内缩 10px，永远与侧栏同宽收口，不越界、不遮挡任何文字 */
+/* 下拉菜单：相对列表顶栏定位，left/right 对称内缩 10px，永远与侧栏同宽收口，不越界、不遮挡任何文字 */
 .desktop-shell.wx-desktop .alma-platform-menu {
   position: absolute;
   left: 10px;
   right: 10px;
-  top: calc(100% - 4px);
+  top: calc(100% + 2px);
   z-index: 45;
   display: flex;
   flex-direction: column;
@@ -761,17 +881,24 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
   background: var(--mm-list-hover);
 }
 
-/* 激活：Alma 招牌浅色纯白微浮卡 + 1px 细边（无左侧竖条） */
+/* 激活：侧栏中最清晰的一档选中层级——高辨识卡底 + accent 微描边 + 柔和投影（无左侧竖条），
+   浅 / 深主题均与侧栏底色拉开对比，仅消费 --mm-* Token，兼容 retro-* 主题 */
 .desktop-shell.wx-desktop .alma-sb-scroll .alma-sb-row.active {
   background: var(--mm-list-active);
   color: var(--mm-list-active-text, var(--mm-text));
-  border-color: var(--mm-border);
-  box-shadow: inset 0 0 0 1px var(--mm-border), var(--alma-shadow-1);
+  border-color: color-mix(in srgb, var(--mm-accent) 16%, var(--mm-border));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--mm-accent) 16%, var(--mm-border)),
+    0 1px 2px color-mix(in srgb, var(--mm-text) 10%, transparent),
+    0 2px 8px color-mix(in srgb, var(--mm-text) 6%, transparent);
 }
 
 :root[data-theme="dark"] .desktop-shell.wx-desktop .alma-sb-scroll .alma-sb-row.active {
-  border-color: var(--mm-border-strong);
-  box-shadow: inset 0 0 0 1px var(--mm-border-strong), 0 1px 3px rgba(0, 0, 0, 0.35);
+  border-color: color-mix(in srgb, var(--mm-accent) 22%, var(--mm-border-strong));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--mm-accent) 22%, var(--mm-border-strong)),
+    0 1px 3px rgba(0, 0, 0, 0.4),
+    0 2px 10px rgba(0, 0, 0, 0.3);
 }
 
 .desktop-shell.wx-desktop .alma-sb-row.switching {
@@ -910,6 +1037,7 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
 
 .desktop-shell.wx-desktop .alma-sb-scroll .alma-sb-row.active .alma-sb-name {
   color: inherit;
+  font-weight: 650;
 }
 
 .desktop-shell.wx-desktop .alma-sb-scroll .alma-sb-row.active .alma-sb-sub {
@@ -991,6 +1119,54 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
   font-weight: 600;
   line-height: 16px;
   white-space: nowrap;
+}
+
+/* 精确异常短标：error（需重新登录 / 线路不可用 / 连接异常）淡红；warn（额度已满）柔和琥珀 */
+.desktop-shell.wx-desktop .alma-sb-alert.is-error {
+  background: color-mix(in srgb, var(--alma-danger) 12%, transparent);
+  color: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .alma-sb-alert.is-warn {
+  background: color-mix(in srgb, var(--alma-warn) 16%, transparent);
+  color: var(--alma-warn-text);
+}
+
+/* 窄侧栏（≤224px，main.ts 置 is-narrow）：隐藏额度微胶囊等非紧急次要元素，压缩左右内边距，
+   平台筛选触发器收窄，把空间优先留给账号名称以减少截断 */
+.desktop-shell.wx-desktop .alma-sidebar.is-narrow .alma-sb-quota {
+  display: none;
+}
+
+.desktop-shell.wx-desktop .alma-sidebar.is-narrow .wx-chat-row.alma-sb-row {
+  padding-left: 6px;
+  padding-right: 6px;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-sidebar.is-narrow .alma-sb-section-head {
+  padding-left: 6px;
+  padding-right: 2px;
+}
+
+.desktop-shell.wx-desktop .alma-sidebar.is-narrow .alma-sb-list-head {
+  padding-left: 10px;
+  padding-right: 8px;
+  gap: 4px;
+}
+
+.desktop-shell.wx-desktop .alma-sidebar.is-narrow .alma-platform-select-btn {
+  /* 200px 极限窄侧栏：触发器收窄到 112px 以完整显示「全部平台」；按钮内重复计数隐藏（左侧列表顶栏已有计数） */
+  max-width: 112px;
+}
+
+.desktop-shell.wx-desktop .alma-sidebar.is-narrow .alma-platform-select-btn .alma-platform-count {
+  display: none;
+}
+
+.desktop-shell.wx-desktop .alma-sidebar.is-narrow .alma-platform-menu {
+  left: 8px;
+  right: 8px;
 }
 
 /* 操作键：绝对悬浮在右侧，平时不占名称宽度；row hover / focus-within 时优雅淡入 */
@@ -1362,6 +1538,11 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
   z-index: 6;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* 极端窄窗（760px + 380px 侧栏）下防止顶栏内容向右溢出；高度仍由上方 42px 红线锁定 */
+.desktop-shell.wx-desktop .wx-stage-header {
+  overflow: hidden;
 }
 
 .desktop-shell.wx-desktop.is-windows :is(.wx-direct-header, .wx-group-header) {
@@ -3328,9 +3509,736 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
 }
 
 /* --------------------------------------------------------------------------
+   15b. 工作台体验组件（Wave 2）：「继续上次」轻条 / 顶栏恢复胶囊 / 抽屉诊断卡 / 模式分段 /
+        首用 3 步引导 / 回到工作舞台 / 建号连接模式 / 设置备份与版本徽标（浅 + 深双态，仅消费 --mm-* Token）
+   -------------------------------------------------------------------------- */
+
+/* 「继续上次」轻提示条：克制单行，虚线框 + 悬浮实底，无厚重阴影 */
+.desktop-shell.wx-desktop .alma-resume-strip {
+  padding: 0 8px 4px;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop .alma-resume-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px 0 7px;
+  border: 1px dashed var(--mm-border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mm-text-sub);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.desktop-shell.wx-desktop .alma-resume-btn:hover,
+.desktop-shell.wx-desktop .alma-resume-btn:focus-visible {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-text-muted);
+  border-style: solid;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-resume-ico,
+.desktop-shell.wx-desktop .alma-return-quick-ico,
+.desktop-shell.wx-desktop .alma-return-resume-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.desktop-shell.wx-desktop img.alma-resume-ico-img,
+.desktop-shell.wx-desktop .alma-resume-ico .group-provider-tag.alma-resume-ico-img {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  object-fit: contain;
+  display: block;
+  border-radius: 4px;
+  font-size: 9px;
+  line-height: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+.desktop-shell.wx-desktop .alma-resume-tag {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-resume-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-resume-arrow {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-resume-arrow svg {
+  width: 12px;
+  height: 12px;
+}
+
+.desktop-shell.wx-desktop .alma-resume-btn:hover .alma-resume-arrow {
+  color: var(--mm-text);
+}
+
+/* 异常短标（继续上次 / 回到工作共用）：error 淡红、warn 柔和琥珀 */
+.desktop-shell.wx-desktop :is(.alma-resume-issue, .alma-return-quick-issue) {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop :is(.alma-resume-issue, .alma-return-quick-issue).error {
+  background: color-mix(in srgb, var(--alma-danger) 12%, transparent);
+  color: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop :is(.alma-resume-issue, .alma-return-quick-issue).warn {
+  background: color-mix(in srgb, var(--alma-warn) 16%, transparent);
+  color: var(--alma-warn-text);
+}
+
+/* 42px 顶栏内嵌恢复胶囊：严格 26px 高、单行不换行、不撑高顶栏；
+   空间紧张时最大宽 240px 且由短标充当弹性列（省略号），优先保证面包屑与按钮可见 */
+.desktop-shell.wx-desktop .alma-topbar-recovery {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  min-height: 26px;
+  max-height: 26px;
+  min-width: 0;
+  max-width: 240px;
+  padding: 0 3px 0 5px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mm-text-sub);
+  white-space: nowrap;
+  flex: 0 1 auto;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.desktop-shell.wx-desktop .alma-topbar-recovery.error {
+  border-color: color-mix(in srgb, var(--alma-danger) 22%, transparent);
+  background: color-mix(in srgb, var(--alma-danger) 7%, transparent);
+}
+
+.desktop-shell.wx-desktop .alma-topbar-recovery.warn {
+  border-color: color-mix(in srgb, var(--alma-warn) 28%, transparent);
+  background: color-mix(in srgb, var(--alma-warn) 9%, transparent);
+}
+
+.desktop-shell.wx-desktop .alma-topbar-recovery-badge {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--mm-text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .alma-topbar-recovery.error .alma-topbar-recovery-badge {
+  color: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .alma-topbar-recovery.warn .alma-topbar-recovery-badge {
+  color: var(--alma-warn-text);
+}
+
+.desktop-shell.wx-desktop :is(.alma-topbar-recovery-btn, .alma-topbar-recovery-link) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--mm-border);
+  border-radius: 5px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.desktop-shell.wx-desktop :is(.alma-topbar-recovery-btn, .alma-topbar-recovery-link):hover {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-border-strong);
+}
+
+.desktop-shell.wx-desktop .alma-topbar-recovery-btn.primary {
+  background: var(--mm-accent);
+  border-color: var(--mm-accent);
+  color: var(--mm-accent-fg);
+}
+
+.desktop-shell.wx-desktop .alma-topbar-recovery-btn.primary:hover {
+  background: var(--mm-accent-hover);
+  border-color: var(--mm-accent-hover);
+}
+
+.desktop-shell.wx-desktop .alma-topbar-recovery-link {
+  padding: 0 5px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--mm-text-muted);
+  font-weight: 500;
+}
+
+.desktop-shell.wx-desktop .alma-topbar-recovery-link:hover {
+  border-color: transparent;
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+/* 详情抽屉：完整诊断卡 + 网页 / 原生模式分段 */
+.desktop-shell.wx-desktop .alma-drawer-recovery-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.desktop-shell.wx-desktop .wx-drawer-card.alma-drawer-recovery {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.desktop-shell.wx-desktop .wx-drawer-card.alma-drawer-recovery.error {
+  border-color: color-mix(in srgb, var(--alma-danger) 28%, var(--mm-border));
+}
+
+.desktop-shell.wx-desktop .wx-drawer-card.alma-drawer-recovery.warn {
+  border-color: color-mix(in srgb, var(--alma-warn) 34%, var(--mm-border));
+}
+
+.desktop-shell.wx-desktop .alma-drawer-recovery-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-drawer-recovery-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .alma-drawer-recovery-badge.error {
+  background: color-mix(in srgb, var(--alma-danger) 12%, transparent);
+  color: var(--alma-danger);
+}
+
+.desktop-shell.wx-desktop .alma-drawer-recovery-badge.warn {
+  background: color-mix(in srgb, var(--alma-warn) 16%, transparent);
+  color: var(--alma-warn-text);
+}
+
+.desktop-shell.wx-desktop .alma-drawer-draft-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .alma-drawer-recovery-detail {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--mm-text-sub);
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.desktop-shell.wx-desktop .alma-drawer-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.desktop-shell.wx-desktop .wx-drawer-btn.alma-drawer-recovery-primary {
+  background: var(--mm-accent);
+  border-color: var(--mm-accent);
+  color: var(--mm-accent-fg);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-btn.alma-drawer-recovery-primary:hover {
+  background: var(--mm-accent-hover);
+  border-color: var(--mm-accent-hover);
+  color: var(--mm-accent-fg);
+}
+
+.desktop-shell.wx-desktop .wx-drawer-card.alma-drawer-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.desktop-shell.wx-desktop .alma-mode-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--mm-input-bg);
+}
+
+.desktop-shell.wx-desktop .alma-mode-seg-btn {
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mm-text-sub);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.desktop-shell.wx-desktop .alma-mode-seg-btn:hover:not(.active) {
+  color: var(--mm-text);
+  background: color-mix(in srgb, var(--mm-text) 5%, transparent);
+}
+
+.desktop-shell.wx-desktop .alma-mode-seg-btn.active {
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  box-shadow: inset 0 0 0 1px var(--mm-border), var(--alma-shadow-1);
+}
+
+/* 当前模式那一档使用 disabled 语义锁定，保持激活态外观不被浏览器默认灰化 */
+.desktop-shell.wx-desktop .alma-mode-seg-btn:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.desktop-shell.wx-desktop :is(.alma-mode-brief, .alma-mode-note) {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-mode-note {
+  opacity: 0.85;
+}
+
+/* 首用 3 步引导舞台：居中极简编辑风，留白呼吸感强 */
+.desktop-shell.wx-desktop .right-placeholder > .group-empty-chat.alma-onboarding-stage {
+  max-width: 540px;
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 40px 28px 32px;
+  gap: 14px;
+  text-align: center;
+}
+
+.desktop-shell.wx-desktop :is(.alma-hero-logo, .stage-logo-tile.alma-hero-logo).alma-onboarding-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-logo > img.alma-onboarding-logo-img {
+  width: 40px;
+  height: 40px;
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-stage .alma-hero-title {
+  font-size: 26px;
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-steps {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  text-align: left;
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-step-no {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mm-list-active);
+  color: var(--mm-list-active-text, var(--mm-text));
+  box-shadow: inset 0 0 0 1px var(--mm-border);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-step-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-step-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-step-desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-providers,
+.desktop-shell.wx-desktop .alma-onboarding-provider-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.desktop-shell.wx-desktop .wx-pill-btn.alma-onboarding-provider,
+.desktop-shell.wx-desktop .wx-pill-btn.alma-return-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: var(--alma-shadow-1);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s var(--alma-ease);
+}
+
+.desktop-shell.wx-desktop :is(.alma-onboarding-provider, .alma-return-quick-btn):hover {
+  background: var(--mm-list-hover);
+  border-color: var(--mm-border-strong);
+}
+
+.desktop-shell.wx-desktop img.alma-onboarding-provider-img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  display: block;
+}
+
+.desktop-shell.wx-desktop img.alma-onboarding-provider-img.full-bleed {
+  border-radius: 50%;
+}
+
+.desktop-shell.wx-desktop .group-provider-tag.alma-onboarding-provider-initial {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 4px;
+  font-size: 9px;
+  line-height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.desktop-shell.wx-desktop .wx-pill-btn.alma-onboarding-provider-extra-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px dashed var(--mm-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mm-text-sub);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.desktop-shell.wx-desktop .wx-pill-btn.alma-onboarding-provider-extra-btn:hover {
+  background: var(--mm-list-hover);
+  border-style: solid;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-foot {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--mm-border);
+  text-align: left;
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-foot-hint {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop .alma-onboarding-foot .btn {
+  flex-shrink: 0;
+}
+
+/* 回到工作舞台：继续上次大按钮 + 常用账号直达 + 新增 */
+.desktop-shell.wx-desktop .right-placeholder > .group-empty-chat.alma-return-stage {
+  max-width: 440px;
+  width: 100%;
+  padding: 40px 24px;
+  gap: 14px;
+}
+
+.desktop-shell.wx-desktop .alma-hero-actions.alma-return-actions {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.desktop-shell.wx-desktop .alma-return-actions .btn.primary.alma-return-resume-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 50px;
+  padding: 0 14px 0 12px;
+  border-radius: 12px;
+  text-align: left;
+  font-family: inherit;
+}
+
+.desktop-shell.wx-desktop .alma-return-resume-ico {
+  width: 22px;
+  height: 22px;
+  flex-basis: 22px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--mm-accent-fg) 18%, transparent);
+}
+
+.desktop-shell.wx-desktop .alma-return-resume-ico img.alma-resume-ico-img {
+  width: 18px;
+  height: 18px;
+}
+
+.desktop-shell.wx-desktop .alma-return-resume-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.desktop-shell.wx-desktop .alma-return-resume-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.desktop-shell.wx-desktop .alma-return-resume-name {
+  font-size: 14px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .alma-return-resume-btn .alma-resume-issue {
+  background: color-mix(in srgb, var(--mm-accent-fg) 22%, transparent);
+  color: inherit;
+}
+
+.desktop-shell.wx-desktop .alma-return-resume-btn .alma-resume-arrow {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.desktop-shell.wx-desktop .alma-return-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-return-quick-title {
+  padding-left: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mm-text-muted);
+  text-align: left;
+}
+
+.desktop-shell.wx-desktop .alma-return-quick-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop .alma-return-quick-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop .alma-return-foot {
+  display: flex;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+/* 建号 / 编辑弹窗的「连接模式」选项块（仅桌面壳层内弹窗） */
+.desktop-shell.wx-desktop .modal-conn-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--mm-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mm-card-bg) 70%, transparent);
+}
+
+.desktop-shell.wx-desktop .modal-conn-mode .modal-check-row {
+  color: var(--mm-text);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.desktop-shell.wx-desktop .modal-conn-mode .modal-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--mm-text-muted);
+}
+
+/* 设置页：备份迁移 / 版本与更新子区块 + 版本与更新状态徽标 */
+.desktop-shell.wx-desktop .alma-settings-modal .setting-field.alma-settings-subsection {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--mm-border);
+}
+
+.desktop-shell.wx-desktop .alma-settings-modal .alma-settings-subsection .setting-field-head {
+  gap: 6px 8px;
+}
+
+.desktop-shell.wx-desktop .alma-settings-modal .shortcut-status-pill {
+  background: var(--mm-input-bg);
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop .alma-settings-modal .shortcut-status-pill.ok {
+  background: color-mix(in srgb, var(--mm-online) 14%, transparent);
+  color: var(--mm-online);
+}
+
+.desktop-shell.wx-desktop .alma-settings-modal .shortcut-status-pill.update {
+  background: color-mix(in srgb, var(--mm-accent) 14%, transparent);
+  color: var(--mm-accent);
+}
+
+.desktop-shell.wx-desktop .alma-settings-modal .shortcut-status-pill.checking {
+  background: var(--mm-input-bg);
+  color: var(--mm-text-muted);
+  font-style: italic;
+}
+
+.desktop-shell.wx-desktop .alma-settings-modal .settings-version-pill {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* --------------------------------------------------------------------------
    16. 焦点可见环（键盘可达性）
    -------------------------------------------------------------------------- */
-.desktop-shell.wx-desktop :is(.alma-icon-btn, .alma-hdr-btn, .alma-sb-mode, .alma-platform-select-btn, .alma-platform-opt, .alma-send-btn, .wx-composer-icon-btn, .alma-sb-section-action, .alma-more-item, .wx-plus-item):focus-visible {
+.desktop-shell.wx-desktop :is(.alma-icon-btn, .alma-hdr-btn, .alma-sb-mode, .alma-platform-select-btn, .alma-platform-opt, .alma-send-btn, .wx-composer-icon-btn, .alma-sb-section-action, .alma-more-item, .wx-plus-item, .alma-resume-btn, .alma-topbar-recovery-btn, .alma-topbar-recovery-link, .alma-drawer-recovery-primary, .alma-drawer-recovery-secondary, .alma-mode-seg-btn, .alma-onboarding-provider, .alma-onboarding-provider-extra-btn, .alma-return-resume-btn, .alma-return-quick-btn):focus-visible {
   outline: none;
   box-shadow: var(--alma-focus-ring);
 }
@@ -3344,11 +4252,11 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
    17. 减少动态效果
    -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  .desktop-shell.wx-desktop :is(.alma-icon-btn, .alma-hdr-btn, .alma-sb-mode, .alma-platform-select-btn, .alma-platform-opt, .alma-platform-chevron, .alma-sb-row, .alma-sb-ops, .alma-sb-op, .alma-send-btn, .wx-composer-icon-btn, .alma-composer-card, .alma-sb-search-box, .alma-sidebar-resizer::after, .bb-split-resizer::after, .alma-chat-flow .chat-msg-actions) {
+  .desktop-shell.wx-desktop :is(.alma-icon-btn, .alma-hdr-btn, .alma-sb-mode, .alma-platform-select-btn, .alma-platform-opt, .alma-platform-chevron, .alma-sb-row, .alma-sb-ops, .alma-sb-op, .alma-send-btn, .wx-composer-icon-btn, .alma-composer-card, .alma-sb-search-box, .alma-resume-btn, .alma-topbar-recovery-btn, .alma-topbar-recovery-link, .alma-mode-seg-btn, .alma-onboarding-provider, .alma-onboarding-provider-extra-btn, .alma-return-resume-btn, .alma-return-quick-btn, .alma-sidebar-resizer::after, .bb-split-resizer::after, .alma-chat-flow .chat-msg-actions) {
     transition: none !important;
     animation: none !important;
   }
-  .desktop-shell.wx-desktop :is(.alma-more-popover, .wx-plus-menu, .alma-platform-menu, .cmd-palette-modal, .alma-composer-anchor .group-mention-menu) {
+  .desktop-shell.wx-desktop :is(.alma-more-popover, .wx-plus-menu, .alma-platform-menu, .alma-sb-search, .cmd-palette-modal, .alma-composer-anchor .group-mention-menu) {
     animation: none !important;
   }
   .desktop-shell.wx-desktop .alma-sb-row.is-busy .alma-sb-dot {

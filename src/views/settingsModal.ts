@@ -19,6 +19,8 @@ export const SETTINGS_SEARCH_EMPTY_CLASS = "settings-search-empty";
 /** Marks a top-level settings block (card / panel / collapsible) so search can hide it without re-render. */
 export const SETTINGS_SEARCH_BLOCK_ATTR = "data-settings-item";
 export const SETTINGS_SEARCH_CLEAR_ATTR = "data-settings-search-clear";
+/** 「版本与更新」入口缺省展示的应用版本（与 package.json 当前版本一致，仅在未传 appVersion 时兜底）。 */
+export const SETTINGS_FALLBACK_APP_VERSION = "2.1.0";
 
 export interface SettingsModalRenderDeps {
   uiZoomMin: number;
@@ -32,6 +34,14 @@ export interface SettingsModalRenderDeps {
   activeThemePluginId?: string;
   themePluginErrors?: readonly ThemePluginLoadError[];
   themePluginsDir?: string;
+  /** 当前应用版本（「版本与更新」入口展示，缺省 2.1.0）。 */
+  appVersion?: string;
+  /** 是否已发现新版本（与侧栏「更多」菜单同源）。 */
+  hasUpdate?: boolean;
+  /** 最新版本号（检查完成后有值；无更新且有值时显示「已是最新」）。 */
+  latestVersion?: string;
+  /** 是否正在检查更新。 */
+  updateChecking?: boolean;
 }
 
 /* --------------------------------------------------------------------------
@@ -442,6 +452,27 @@ export function renderSettingsModalHtml(
     </div>
   `;
 
+  // 「版本与更新」徽标：检查中 → 发现新版 → 已是最新（检查完成且无更新）→ 未检查。
+  const appVersion = (deps.appVersion ?? "").trim() || SETTINGS_FALLBACK_APP_VERSION;
+  const updateChecking = deps.updateChecking === true;
+  const hasUpdate = deps.hasUpdate === true;
+  const latestVersion = (deps.latestVersion ?? "").trim();
+  const updateBadgeClass = updateChecking ? "checking" : hasUpdate && latestVersion ? "update" : latestVersion ? "ok" : "";
+  const updateBadgeText = updateChecking
+    ? t("检查中...")
+    : hasUpdate && latestVersion
+      ? t("发现新版 v{0}", latestVersion)
+      : latestVersion
+        ? t("已是最新")
+        : t("未检查");
+  const updateBadgeTitle = updateChecking
+    ? t("正在检查更新…")
+    : hasUpdate && latestVersion
+      ? t("发现新版本 v{0}（点击更新）", latestVersion)
+      : latestVersion
+        ? t("当前已是最新版本")
+        : t("尚未检查更新，点击「检查更新」");
+
   const generalBlocks: SettingsSearchBlock[] = [
     settingsBlock(`
       <div class="settings-group-card">
@@ -527,6 +558,21 @@ export function renderSettingsModalHtml(
         <div class="setting-field-head">
           <span class="modal-hint">${tHtml("包括所有账号的单聊草稿与群聊草稿。")}</span>
           <button id="modal-clear-chat-drafts-btn" class="btn mini-test-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("清除本地输入草稿")}</button>
+        </div>
+        <div class="setting-field alma-settings-subsection">
+          <div class="setting-field-head">
+            <span class="setting-label">${tHtml("数据备份与迁移")}</span>
+            <button id="settings-open-backup-btn" class="btn mini-test-btn" type="button" data-desktop-quick-action="sync" ${saving ? "disabled" : ""}>${tHtml("加密备份 / 恢复（.maam 与多端同步）")}</button>
+          </div>
+          <div class="modal-hint">${tHtml("本地数据目录独立隔离，升级不会覆盖；可加密导出 .maam 备份、导入恢复，或通过多端同步迁移。")}</div>
+        </div>
+        <div class="setting-field alma-settings-subsection">
+          <div class="setting-field-head">
+            <span class="setting-label">${tHtml("版本与更新（关于 multi-muse）")}</span>
+            <span class="shortcut-status-pill settings-version-pill" title="${tHtml("当前版本 v{0}", appVersion)}">v${escapeHtml(appVersion)}</span>
+            <span class="shortcut-status-pill ${updateBadgeClass}" title="${escapeHtml(updateBadgeTitle)}">${escapeHtml(updateBadgeText)}</span>
+            <button id="settings-check-update-btn" class="btn mini-test-btn" type="button" ${saving || updateChecking ? "disabled" : ""}>${updateChecking ? t("检查中...") : t("检查更新")}</button>
+          </div>
         </div>
       </div>
     `),
