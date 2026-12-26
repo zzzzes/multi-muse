@@ -999,6 +999,8 @@ code {
 
 /* 统一侧栏（.alma-sidebar.wx-middle-col） */
 .alma-sidebar {
+  /* 以侧栏自身宽度为容器：窄侧栏（≤220px）下的容器查询见文件末尾 */
+  container: alma-sb / inline-size;
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
@@ -1180,19 +1182,11 @@ code {
   background: var(--mm-list-hover);
 }
 
-/* Alma 签名：安静的轻浮卡选中态（内嵌 1px 描边 + 极淡投影，无彩色强调条） */
+/* 当前分区：贴合侧栏底色的柔和微填充（无描边、无投影），把视觉焦点让位给下方当前会话 */
 .alma-sb-mode.active {
   color: var(--mm-text);
-  background: var(--mm-list-active);
-  box-shadow:
-    inset 0 0 0 1px var(--mm-border),
-    0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-html[data-theme="dark"] .alma-sb-mode.active {
-  box-shadow:
-    inset 0 0 0 1px var(--mm-border-strong),
-    0 1px 2px rgba(0, 0, 0, 0.4);
+  background: color-mix(in srgb, var(--mm-text) 9%, transparent);
+  box-shadow: none;
 }
 
 .alma-sb-mode-ico {
@@ -1246,14 +1240,88 @@ html[data-theme="dark"] .alma-sb-mode.active {
   color: var(--mm-text-sub);
 }
 
+/* 当前行只留一枚微点：下方列表已逐条呈现未读 / 告警，不再用数字胶囊重复抢注意力 */
+.alma-sb-mode-dot.micro {
+  width: 6px;
+  min-width: 6px;
+  height: 6px;
+  padding: 0;
+  background: var(--mm-text-sub);
+  border-radius: 50%;
+  font-size: 0;
+  line-height: 0;
+}
+
 .alma-sb-mode-dot.alert {
   color: #ffffff;
   background: var(--led-danger);
 }
 
+.alma-sb-mode-dot.micro.alert {
+  background: var(--led-danger);
+}
+
+/* 会话列表顶栏（与客户端 .alma-sb-list-head 一致）：分区名 + 轻量计数 ｜ 无框平台下拉触发器 + 紧凑搜索开关。
+   下拉菜单相对本行全宽左右 10px 锚定（本行为唯一定位上下文，.alma-platform-filter 保持 static） */
+.alma-sb-list-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 14px;
+}
+
+.alma-sb-list-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.alma-sb-list-title {
+  overflow: hidden;
+  color: var(--mm-text-sub);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alma-sb-list-count {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  color: var(--mm-text-muted);
+  background: var(--mm-input-bg);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+.alma-sb-list-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+/* 按需搜索框：默认 hidden（展开 / 收起由列表顶栏搜索开关控制，收起即清空查询） */
 .alma-sb-search {
-  padding: 0 10px;
-  margin-bottom: 8px;
+  padding: 0 10px 6px;
+}
+
+.alma-sb-search[hidden] {
+  display: none;
 }
 
 .wx-search-box {
@@ -1293,47 +1361,94 @@ html[data-theme="dark"] .alma-sb-mode.active {
   color: var(--mm-text-muted);
 }
 
-/* 平台筛选：简洁全宽下拉（与客户端 .alma-platform-filter 一致）。菜单锚定在侧栏内部，永不越过侧栏宽度，无横向溢出遮挡 */
+.wx-search-clear {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: var(--mm-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wx-search-clear:hover {
+  color: var(--mm-text);
+  background: var(--mm-list-hover);
+}
+
+.wx-search-clear[hidden] {
+  display: none;
+}
+
+/* 列表顶栏搜索开关：紧凑 24px 图标按钮，展开态与当前分区同样为柔和微填充 */
+.alma-sb-search-toggle {
+  width: 24px;
+  height: 24px;
+}
+
+.alma-sb-search-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.alma-sb-search-toggle.active,
+.alma-sb-search-toggle[aria-expanded="true"] {
+  color: var(--mm-text);
+  background: color-mix(in srgb, var(--mm-text) 9%, transparent);
+}
+
+/* 平台筛选：并入会话列表顶栏的无框轻量触发器（与客户端 .alma-platform-filter 一致）。
+   菜单相对 .alma-sb-list-head 全宽左右 10px 锚定，永不越过侧栏宽度，窄屏下完整展示、零遮挡 */
 .alma-platform-filter {
-  position: relative;
-  padding: 0 10px;
-  margin-bottom: 8px;
+  position: static;
+  padding: 0;
+  margin: 0;
+}
+
+.alma-platform-filter[hidden] {
+  display: none;
 }
 
 .alma-platform-select-btn {
   display: flex;
   align-items: center;
-  gap: 7px;
-  width: 100%;
-  height: 30px;
-  padding: 0 8px 0 9px;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px;
   color: var(--mm-text-sub);
-  background: var(--mm-input-bg);
-  border: 1px solid var(--mm-border);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: var(--mm-radius-sm);
   font-family: inherit;
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
   transition:
     background 130ms ease,
-    border-color 130ms ease,
-    color 130ms ease,
-    box-shadow 130ms ease;
+    color 130ms ease;
+}
+
+.alma-platform-select-btn:hover,
+.alma-platform-select-btn.open,
+.alma-platform-select-btn[aria-expanded="true"] {
+  color: var(--mm-text);
 }
 
 .alma-platform-select-btn:hover {
-  color: var(--mm-text);
-  border-color: var(--mm-border-strong);
+  background: var(--mm-list-hover);
 }
 
 .alma-platform-select-btn.open,
 .alma-platform-select-btn[aria-expanded="true"] {
-  color: var(--mm-text);
-  background: var(--mm-list-active);
-  border-color: var(--mm-border-strong);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  background: color-mix(in srgb, var(--mm-text) 9%, transparent);
 }
 
 .alma-platform-select-btn:focus-visible,
@@ -1407,7 +1522,7 @@ html[data-theme="dark"] .alma-sb-mode.active {
 .alma-platform-menu {
   position: absolute;
   z-index: 6;
-  top: calc(100% + 4px);
+  top: calc(100% - 2px);
   left: 10px;
   right: 10px;
   display: flex;
@@ -1529,21 +1644,36 @@ html[data-theme="dark"] .alma-platform-menu {
   display: none;
 }
 
-/* Alma 签名：安静的纯白浮卡选中态（无彩色强调条） */
+/* Alma 签名：明确的当前会话选中层级——纸面卡底 + 1px 描边 + 轻投影，与上方扁平的导航微填充拉开层次 */
 .alma-sb-row.active {
   background: var(--mm-list-active);
   color: var(--mm-list-active-text, var(--mm-text));
   border-color: var(--mm-border);
   box-shadow:
     0 0 0 1px var(--mm-border),
-    0 1px 2px rgba(0, 0, 0, 0.05);
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 4px 12px -5px rgba(0, 0, 0, 0.14);
 }
 
 html[data-theme="dark"] .alma-sb-row.active {
   border-color: var(--mm-border-strong);
   box-shadow:
     0 0 0 1px var(--mm-border-strong),
-    0 1px 3px rgba(0, 0, 0, 0.35);
+    0 1px 3px rgba(0, 0, 0, 0.4),
+    0 5px 14px -5px rgba(0, 0, 0, 0.6);
+}
+
+/* 搜索 / 筛选无结果时的列表空态（演示） */
+.alma-sb-empty {
+  padding: 18px 12px;
+  color: var(--mm-text-muted);
+  font-size: 0.62rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.alma-sb-empty[hidden] {
+  display: none;
 }
 
 .alma-sb-lead {
@@ -2063,29 +2193,25 @@ html[data-theme="dark"] .alma-sb-row.active {
 /* ---------- 内置复古插件效果移植（仅作用于演示壳层，与 PLATINUM_CSS / INSTRUMENT_CSS 对齐） ---------- */
 
 html[data-theme-id="retro-platinum"] .alma-topbar,
-html[data-theme-id="retro-platinum"] .wx-search-box,
-html[data-theme-id="retro-platinum"] .alma-platform-select-btn {
+html[data-theme-id="retro-platinum"] .alma-sb-search-box {
   background-color: var(--mm-header-bg);
   background-image: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3px);
 }
 
 html[data-theme-id="retro-platinum"][data-theme="dark"] .alma-topbar,
-html[data-theme-id="retro-platinum"][data-theme="dark"] .wx-search-box,
-html[data-theme-id="retro-platinum"][data-theme="dark"] .alma-platform-select-btn {
+html[data-theme-id="retro-platinum"][data-theme="dark"] .alma-sb-search-box {
   background-image: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 3px);
 }
 
 html[data-theme-id="retro-platinum"] .alma-composer-card,
 html[data-theme-id="retro-platinum"] .alma-sidebar .alma-icon-btn,
-html[data-theme-id="retro-platinum"] .alma-sb-mode.active,
 html[data-theme-id="retro-platinum"] .alma-hdr-btn:not(.icon-only) {
   border-radius: var(--mm-radius);
   box-shadow: var(--mm-bevel, inset 1px 1px 0 #ffffff);
 }
 
 html[data-theme-id="retro-platinum"] .alma-composer-input,
-html[data-theme-id="retro-platinum"] .wx-search-box,
-html[data-theme-id="retro-platinum"] .alma-platform-select-btn,
+html[data-theme-id="retro-platinum"] .alma-sb-search-box,
 html[data-theme-id="retro-platinum"] .alma-mode-seg {
   border-radius: var(--mm-radius-sm);
   box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.06);
@@ -2123,8 +2249,7 @@ html[data-theme-id="retro-instrument"] .alma-topbar {
   background-color: var(--mm-header-bg);
 }
 
-html[data-theme-id="retro-instrument"] .wx-search-box,
-html[data-theme-id="retro-instrument"] .alma-platform-select-btn,
+html[data-theme-id="retro-instrument"] .alma-sb-search-box,
 html[data-theme-id="retro-instrument"] .alma-mode-seg,
 html[data-theme-id="retro-instrument"] .alma-composer-card {
   border-radius: var(--mm-radius-sm);
@@ -3422,10 +3547,6 @@ html[data-theme-id="retro-instrument"] .alma-sb-mode-dot {
     height: 460px;
   }
 
-  .alma-sb-search {
-    display: none;
-  }
-
   .alma-sb-name {
     font-size: 0.66rem;
   }
@@ -3436,6 +3557,28 @@ html[data-theme-id="retro-instrument"] .alma-sb-mode-dot {
 
   .alma-flow-body p {
     font-size: 0.74rem;
+  }
+}
+
+/* 窄侧栏（≤220px，以 .alma-sidebar 自身宽度为容器）：隐藏次要状态环 / 装饰与计数微标，把宽度优先留给会话名 */
+@container alma-sb (max-width: 220px) {
+  .alma-sb-dot,
+  .alma-sb-quota,
+  .alma-sb-list-count,
+  .alma-platform-select-btn .alma-platform-count {
+    display: none;
+  }
+
+  .alma-sb-mode-label {
+    font-size: 0.68rem;
+  }
+
+  .alma-sb-name {
+    font-size: 0.68rem;
+  }
+
+  .alma-sb-sub {
+    font-size: 0.56rem;
   }
 }
 

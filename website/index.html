@@ -220,94 +220,114 @@
                 </div>
               </div>
 
-              <!-- 顶部主导航：按行竖向左对齐（与客户端 .alma-sb-nav 一致），选中态为 Alma 轻浮卡 -->
+              <!-- 顶部主导航：按行竖向左对齐（与客户端 .alma-sb-nav 一致），当前分区为贴合侧栏底色的柔和微填充；当前行只留未读微点，数字交给下方列表逐条呈现 -->
               <nav class="alma-sb-modes alma-sb-nav" id="demo-sb-modes" role="tablist" aria-label="工作台分区" aria-orientation="vertical">
-                <button class="alma-sb-mode active" role="tab" aria-selected="true" type="button" title="消息与对话">
+                <button class="alma-sb-mode active" role="tab" aria-selected="true" data-tab="chats" type="button" title="消息与对话">
                   <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
                   <span class="alma-sb-mode-label">工作台</span>
-                  <span class="alma-sb-mode-dot unread" data-count="3" aria-label="3">3</span>
+                  <span class="alma-sb-mode-dot unread micro" data-count="2" aria-label="2 条未读"></span>
                 </button>
-                <button class="alma-sb-mode" role="tab" aria-selected="false" tabindex="-1" type="button" title="群聊（已创建的多 AI 协同群组）">
+                <button class="alma-sb-mode" role="tab" aria-selected="false" tabindex="-1" data-tab="groups" type="button" title="群聊（已创建的多 AI 协同群组）">
                   <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
                   <span class="alma-sb-mode-label">群聊</span>
-                  <span class="alma-sb-mode-dot unread" data-count="1" aria-label="1">1</span>
+                  <span class="alma-sb-mode-dot unread" data-count="1" aria-label="1 条未读">1</span>
                 </button>
-                <button class="alma-sb-mode" role="tab" aria-selected="false" tabindex="-1" type="button" title="代理池路由">
+                <button class="alma-sb-mode" role="tab" aria-selected="false" tabindex="-1" data-tab="pools" type="button" title="代理池路由">
                   <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a15 15 0 0 0 0 18"/><path d="M12.5 3a15 15 0 0 1 0 18"/></svg></span>
                   <span class="alma-sb-mode-label">代理池</span>
                 </button>
-                <button class="alma-sb-mode" role="tab" aria-selected="false" tabindex="-1" type="button" title="全局笔记本（跨端同步 Markdown 备忘与 AI 摘录）">
+                <button class="alma-sb-mode" role="tab" aria-selected="false" tabindex="-1" data-tab="notes" type="button" title="全局笔记本（跨端同步 Markdown 备忘与 AI 摘录）">
                   <span class="alma-sb-mode-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="16" y2="11"/></svg></span>
                   <span class="alma-sb-mode-label">笔记</span>
                 </button>
               </nav>
 
-              <div class="alma-sb-search">
+              <!-- 会话列表顶栏（与客户端 .alma-sb-list-head 一致）：左「当前分区名 + 轻量计数」｜右「全部平台 ▾」无框下拉触发器 + 紧凑搜索开关。
+                   下拉菜单相对本行全宽左右 10px 锚定，窄屏下完整展示、零遮挡；搜索框按需展开，收起即清空查询。 -->
+              <div class="alma-sb-list-head" id="demo-list-head">
+                <div class="alma-sb-list-head-left">
+                  <span class="alma-sb-list-title" id="demo-list-title">会话</span>
+                  <span class="alma-sb-list-count" id="demo-list-count">6</span>
+                </div>
+                <div class="alma-sb-list-tools">
+                  <div class="alma-platform-filter" id="demo-platform-filter">
+                    <button
+                      id="demo-platform-filter-btn"
+                      class="alma-platform-select-btn"
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded="false"
+                      aria-controls="demo-platform-menu"
+                      aria-label="按平台筛选"
+                      title="按平台筛选"
+                    >
+                      <span class="alma-platform-ico" id="demo-platform-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+                      <span class="alma-platform-select-label" id="demo-platform-label">全部平台</span>
+                      <span class="alma-platform-count" id="demo-platform-count">6</span>
+                      <svg class="alma-platform-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div id="demo-platform-menu" class="alma-platform-menu" role="listbox" aria-label="平台筛选" hidden>
+                      <button class="alma-platform-opt active" type="button" role="option" aria-selected="true" data-chat-filter="all" title="全部平台">
+                        <span class="alma-platform-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+                        <span class="alma-platform-opt-label">全部平台</span>
+                        <span class="alma-platform-count">6</span>
+                        <span class="alma-platform-check" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
+                      </button>
+                      <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="muse" title="Muse">
+                        <span class="alma-platform-ico"><span class="alma-platform-glyph">M</span></span>
+                        <span class="alma-platform-opt-label">Muse</span>
+                        <span class="alma-platform-count">2</span>
+                        <span class="alma-platform-check" aria-hidden="true"></span>
+                      </button>
+                      <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="claude" title="Claude">
+                        <span class="alma-platform-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
+                        <span class="alma-platform-opt-label">Claude</span>
+                        <span class="alma-platform-count">2</span>
+                        <span class="alma-platform-check" aria-hidden="true"></span>
+                      </button>
+                      <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="chatgpt" title="ChatGPT">
+                        <span class="alma-platform-ico"><span class="alma-platform-glyph">G</span></span>
+                        <span class="alma-platform-opt-label">ChatGPT</span>
+                        <span class="alma-platform-count">1</span>
+                        <span class="alma-platform-check" aria-hidden="true"></span>
+                      </button>
+                      <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="hark" title="Hark">
+                        <span class="alma-platform-ico"><span class="alma-platform-glyph">H</span></span>
+                        <span class="alma-platform-opt-label">Hark</span>
+                        <i class="alma-platform-opt-dot unread" aria-hidden="true"></i>
+                        <span class="alma-platform-count">2</span>
+                        <span class="alma-platform-check" aria-hidden="true"></span>
+                      </button>
+                      <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="cue" title="Cue">
+                        <span class="alma-platform-ico"><span class="alma-platform-glyph">C</span></span>
+                        <span class="alma-platform-opt-label">Cue</span>
+                        <span class="alma-platform-count">2</span>
+                        <span class="alma-platform-check" aria-hidden="true"></span>
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    id="demo-search-toggle"
+                    class="alma-icon-btn alma-sb-search-toggle"
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="demo-sb-search-bar"
+                    title="搜索当前列表"
+                    aria-label="搜索当前列表"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="alma-sb-search" id="demo-sb-search-bar" hidden>
                 <div class="wx-search-box alma-sb-search-box">
                   <span class="wx-search-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg></span>
-                  <input class="wx-search-input" type="text" placeholder="搜索会话 / 群聊…" autocomplete="off" aria-label="搜索会话或群聊" />
+                  <input class="wx-search-input" id="demo-search-input" type="text" placeholder="搜索会话 / 群聊…" autocomplete="off" aria-label="搜索当前列表" />
+                  <button class="wx-search-clear" id="demo-search-clear" type="button" title="清除搜索" aria-label="清除搜索" hidden>×</button>
                 </div>
               </div>
 
-              <!-- 平台筛选：简洁全宽下拉（与客户端 .alma-platform-filter 一致），菜单锚定在侧栏内部、永不越过侧栏宽度 -->
-              <div class="alma-platform-filter" id="demo-platform-filter">
-                <button
-                  id="demo-platform-filter-btn"
-                  class="alma-platform-select-btn"
-                  type="button"
-                  aria-haspopup="listbox"
-                  aria-expanded="false"
-                  aria-controls="demo-platform-menu"
-                  aria-label="按平台筛选"
-                  title="按平台筛选"
-                >
-                  <span class="alma-platform-ico" id="demo-platform-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
-                  <span class="alma-platform-select-label" id="demo-platform-label">全部平台</span>
-                  <span class="alma-platform-count" id="demo-platform-count">6</span>
-                  <svg class="alma-platform-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
-                <div id="demo-platform-menu" class="alma-platform-menu" role="listbox" aria-label="平台筛选" hidden>
-                  <button class="alma-platform-opt active" type="button" role="option" aria-selected="true" data-chat-filter="all" title="全部平台">
-                    <span class="alma-platform-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
-                    <span class="alma-platform-opt-label">全部平台</span>
-                    <span class="alma-platform-count">6</span>
-                    <span class="alma-platform-check" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  </button>
-                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="muse" title="Muse">
-                    <span class="alma-platform-ico"><span class="alma-platform-glyph">M</span></span>
-                    <span class="alma-platform-opt-label">Muse</span>
-                    <span class="alma-platform-count">2</span>
-                    <span class="alma-platform-check" aria-hidden="true"></span>
-                  </button>
-                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="claude" title="Claude">
-                    <span class="alma-platform-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>
-                    <span class="alma-platform-opt-label">Claude</span>
-                    <span class="alma-platform-count">2</span>
-                    <span class="alma-platform-check" aria-hidden="true"></span>
-                  </button>
-                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="chatgpt" title="ChatGPT">
-                    <span class="alma-platform-ico"><span class="alma-platform-glyph">G</span></span>
-                    <span class="alma-platform-opt-label">ChatGPT</span>
-                    <span class="alma-platform-count">1</span>
-                    <span class="alma-platform-check" aria-hidden="true"></span>
-                  </button>
-                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="hark" title="Hark">
-                    <span class="alma-platform-ico"><span class="alma-platform-glyph">H</span></span>
-                    <span class="alma-platform-opt-label">Hark</span>
-                    <i class="alma-platform-opt-dot unread" aria-hidden="true"></i>
-                    <span class="alma-platform-count">2</span>
-                    <span class="alma-platform-check" aria-hidden="true"></span>
-                  </button>
-                  <button class="alma-platform-opt" type="button" role="option" aria-selected="false" data-chat-filter="cue" title="Cue">
-                    <span class="alma-platform-ico"><span class="alma-platform-glyph">C</span></span>
-                    <span class="alma-platform-opt-label">Cue</span>
-                    <span class="alma-platform-count">2</span>
-                    <span class="alma-platform-check" aria-hidden="true"></span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="alma-sb-scroll">
+              <div class="alma-sb-scroll" id="demo-sb-scroll">
                 <div class="alma-sb-row wx-chat-row active" aria-current="true" data-platform="muse">
                   <span class="alma-sb-lead">
                     <span class="alma-sb-ico is-muse">M</span>
@@ -379,6 +399,7 @@
                   </span>
                   <span class="alma-sb-tail"></span>
                 </div>
+                <div class="alma-sb-empty" id="demo-sb-empty" hidden></div>
               </div>
 
               <div class="alma-sb-footer">
@@ -928,13 +949,15 @@
               <h3>Alma 极简工作台与插件化主题</h3>
             </div>
             <p>
-              桌面端采用单统一可折叠侧栏（工作台 / 群聊 / 代理池 / 笔记竖向主导航 + 平台筛选下拉）、42px
-              面包屑顶栏、去气泡编辑风单聊 / 群聊对话流与居中悬浮圆角输入台；设置为双栏可搜索页面。内置 Alma 极简石墨 / 柔和深灰与经典白金 /
+              桌面端采用单统一可折叠侧栏：工作台 / 群聊 / 代理池 / 笔记按行竖向主导航，会话列表顶栏整合「全部平台 ▾」筛选下拉与按需展开的搜索框，当前会话以明确的选中层级呈现；配合
+              42px 面包屑顶栏、去气泡编辑风单聊 / 群聊对话流与居中悬浮圆角输入台，设置为双栏可搜索页面。内置 Alma 极简石墨 / 柔和深灰与经典白金 /
               复古仪器 4 套主题，支持 <code>&lt;dataDir&gt;/themes/</code> 目录插件与单文件插件热重载，并由
               <code>#mm-theme-geometry-guard</code> 守住 5 条原生 WebView 几何红线。
             </p>
             <ul class="chip-list">
-              <li>统一可折叠侧栏</li>
+              <li>轻量按行主导航</li>
+              <li>顶栏筛选 / 按需搜索</li>
+              <li>明确会话选中层级</li>
               <li>42px 面包屑顶栏</li>
               <li>去气泡对话流</li>
               <li>悬浮圆角输入台</li>
@@ -951,11 +974,14 @@
               <h3>多平台强隔离账号工作台</h3>
             </div>
             <p>
-              每个账号拥有独立 WebView Profile，桌面端以 Live Deck 实时叠层保持后台网页存活，切号只做层级置顶与焦点唤醒。支持主流平台账号、OpenAI 兼容 API、本地 CLI 与自定义 HTTPS 站点。
+              每个账号拥有独立 WebView Profile，桌面端以 Live Deck 实时叠层保持后台网页存活，切号只做层级置顶与焦点唤醒。账号异常按「需重新登录 / 线路不可用 / 连接异常 / 额度已满」4
+              类精确分类，顶栏恢复胶囊与详情抽屉诊断卡给出一键恢复；首次打开进入 3 步引导舞台——添加账号、确认登录、发出第一条消息。支持主流平台账号、OpenAI 兼容 API、本地 CLI 与自定义 HTTPS 站点。
             </p>
             <ul class="chip-list">
               <li>独立 Profile</li>
               <li>Live Deck 切号</li>
+              <li>异常分类一键恢复</li>
+              <li>首用 3 步引导</li>
               <li>草稿跨重启持久化</li>
               <li>脱敏诊断</li>
             </ul>
@@ -967,10 +993,12 @@
               <h3>多智能体协同与内置控页</h3>
             </div>
             <p>
-              单聊原生 / 网页双模；群聊支持并行广播、串行交叉评审、A2A 接力与指挥官派活 4 种编排。全局 Markdown 笔记本纳入 AI 审批与撤销闭环，并配有内置多标签浏览器、Chrome 扩展桥与微信 / QQ IM 通道。
+              单聊原生 / 网页双模；群聊支持并行广播、串行交叉评审、A2A 接力与指挥官派活 4
+              种编排，并内置「双模型评审」预设——两位模型独立审阅同一材料、保留分歧，结论一键归档笔记。全局 Markdown 笔记本纳入 AI 审批与撤销闭环，并配有内置多标签浏览器、Chrome 扩展桥与微信 / QQ IM 通道。
             </p>
             <ul class="chip-list">
               <li>4 种群聊编排</li>
+              <li>双模型评审</li>
               <li>全局笔记本</li>
               <li>多标签浏览器</li>
               <li>Chrome 扩展桥</li>
@@ -984,12 +1012,15 @@
               <h3>双内核代理与端到端加密同步</h3>
             </div>
             <p>
-              内置 Mihomo（主）与 Xray（XHTTP 兼容辅），按账号隔离路由并统一测速。同步支持本地加密包、局域网高熵扫码、WebDAV、Cloudflare Workers 与自建 Rust 同步服务端。
+              内置 Mihomo（主）与 Xray（XHTTP 兼容辅），按账号隔离路由并统一测速。同步支持本地加密包、局域网高熵扫码、WebDAV、Cloudflare Workers 与自建 Rust 同步服务端；设置页提供
+              <code>.maam</code> 加密备份 / 恢复、多端同步迁移与「版本与更新」管理（当前版本、检查更新、发现新版即提示）。
             </p>
             <ul class="chip-list">
               <li>Mihomo + Xray</li>
               <li>按账号路由</li>
               <li>PBKDF2 + AES-GCM</li>
+              <li>加密备份 / 恢复</li>
+              <li>版本与更新</li>
               <li>WebDAV / CF / 自建服务</li>
             </ul>
           </article>
@@ -1322,13 +1353,106 @@
           );
         });
 
-        /* 演示：统一侧栏折叠 / 展开（复现 .alma-sidebar.is-collapsed 几何红线） */
+        /* ---------- 演示侧栏：折叠 / 轻量主导航 / 列表顶栏（平台下拉 + 按需搜索）/ 会话行过滤 ---------- */
         var demoSidebar = document.getElementById("demo-sidebar");
         var demoCollapse = document.getElementById("demo-sidebar-collapse");
         var demoCluster = document.getElementById("demo-stage-cluster");
+        var platformFilter = document.getElementById("demo-platform-filter");
+        var platformTrigger = document.getElementById("demo-platform-filter-btn");
+        var platformMenu = document.getElementById("demo-platform-menu");
+        var platformIcon = document.getElementById("demo-platform-ico");
+        var platformLabel = document.getElementById("demo-platform-label");
+        var platformCount = document.getElementById("demo-platform-count");
+        var platformOptions = Array.prototype.slice.call(
+          document.querySelectorAll("#demo-platform-menu .alma-platform-opt")
+        );
+        var searchToggle = document.getElementById("demo-search-toggle");
+        var searchBar = document.getElementById("demo-sb-search-bar");
+        var searchInput = document.getElementById("demo-search-input");
+        var searchClear = document.getElementById("demo-search-clear");
+        var listTitle = document.getElementById("demo-list-title");
+        var listCount = document.getElementById("demo-list-count");
+        var listEmpty = document.getElementById("demo-sb-empty");
+        var platformRows = Array.prototype.slice.call(
+          document.querySelectorAll("#demo-sidebar .alma-sb-row[data-platform]")
+        );
+        var modeTabs = Array.prototype.slice.call(
+          document.querySelectorAll("#demo-sb-modes .alma-sb-mode")
+        );
+        var ICON_PLATFORM_CHECK =
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+        /* 列表顶栏标题与空态文案按分区映射（与客户端 LIST_TITLES 对齐） */
+        var LIST_TITLES = { chats: "会话", groups: "群聊", pools: "代理池", notes: "笔记" };
+        var LIST_EMPTY = {
+          chats: "暂无会话 · 从右上角「+」添加平台账号",
+          groups: "暂无群聊 · 在「群聊」分区新建多 AI 协同群组",
+          pools: "暂无代理池线路 · 添加订阅后自动出现",
+          notes: "暂无笔记 · 对话中可一键摘录 AI 回复到全局笔记本",
+        };
+        var activeTab = "chats";
+        var activePlatform = "all";
+
+        function normalizeQuery(value) {
+          return String(value || "").trim().toLowerCase();
+        }
+        /* 分区：工作台列出全部会话；群聊只列群组行；代理池 / 笔记为独立列表（演示为空态） */
+        function rowMatchesTab(row, tab) {
+          if (tab === "chats") return true;
+          var platform = row.getAttribute("data-platform");
+          if (tab === "groups") return platform === "group";
+          return false;
+        }
+        /* 群聊跨平台常驻，其余按所选平台过滤 */
+        function rowMatchesPlatform(row, value) {
+          var platform = row.getAttribute("data-platform");
+          return value === "all" || platform === value || platform === "group";
+        }
+        function rowMatchesQuery(row, query) {
+          if (!query) return true;
+          var name = row.querySelector(".alma-sb-name");
+          var sub = row.querySelector(".alma-sb-sub");
+          var haystack = (
+            (name ? name.textContent : "") +
+            " " +
+            (sub ? sub.textContent : "") +
+            " " +
+            (row.getAttribute("data-platform") || "")
+          ).toLowerCase();
+          return haystack.indexOf(query) !== -1;
+        }
+        /* 统一行过滤：分区 ∧ 平台 ∧ 搜索词；同步标题、轻量计数、空态与清除按钮 */
+        function applyRowFilter() {
+          var query = normalizeQuery(searchInput ? searchInput.value : "");
+          var visible = 0;
+          platformRows.forEach(function (row) {
+            var show =
+              rowMatchesTab(row, activeTab) &&
+              rowMatchesPlatform(row, activePlatform) &&
+              rowMatchesQuery(row, query);
+            row.hidden = !show;
+            if (show) visible += 1;
+          });
+          var title = LIST_TITLES[activeTab] || LIST_TITLES.chats;
+          if (listTitle) listTitle.textContent = title;
+          if (listCount) {
+            listCount.textContent = String(visible);
+            listCount.hidden = visible === 0;
+          }
+          if (listEmpty) {
+            listEmpty.hidden = visible !== 0;
+            listEmpty.textContent = query
+              ? "没有匹配「" + query + "」的" + title
+              : LIST_EMPTY[activeTab] || "";
+          }
+          if (searchClear) searchClear.hidden = !searchInput || !searchInput.value;
+        }
+
+        /* 演示：统一侧栏折叠 / 展开（复现 .alma-sidebar.is-collapsed 几何红线 + 折叠态 inert，与客户端一致） */
         function setSidebarCollapsed(collapsed) {
           if (!demoSidebar) return;
           demoSidebar.classList.toggle("is-collapsed", collapsed);
+          if (collapsed) demoSidebar.setAttribute("inert", "");
+          else demoSidebar.removeAttribute("inert");
           if (demoCollapse) {
             demoCollapse.setAttribute("aria-pressed", collapsed ? "true" : "false");
             demoCollapse.title = collapsed ? "展开侧边栏" : "收起侧边栏";
@@ -1338,7 +1462,10 @@
             if (collapsed) demoCluster.removeAttribute("hidden");
             else demoCluster.setAttribute("hidden", "");
           }
-          if (collapsed) setPlatformFilterOpen(false);
+          if (collapsed) {
+            setPlatformFilterOpen(false, "none");
+            setSearchExpanded(false, "none");
+          }
         }
         if (demoCollapse) {
           demoCollapse.addEventListener("click", function () {
@@ -1353,10 +1480,18 @@
             });
           });
 
-        /* 演示：顶部主导航（竖向逐行）选中态切换，roving tabindex + 方向键 / Home / End */
-        var modeTabs = Array.prototype.slice.call(
-          document.querySelectorAll("#demo-sb-modes .alma-sb-mode")
-        );
+        /* 演示：顶部主导航（竖向逐行）选中态切换，roving tabindex + 方向键 / Home / End。
+           当前行只留未读微点（数字交给下方列表逐条呈现）；非当前分区按真实计数显示数字微标。 */
+        function syncModeDots() {
+          modeTabs.forEach(function (tab) {
+            var dot = tab.querySelector(".alma-sb-mode-dot");
+            if (!dot) return;
+            var active = tab.classList.contains("active");
+            var count = Number(dot.getAttribute("data-count") || "0");
+            dot.classList.toggle("micro", active);
+            dot.textContent = active || !count ? "" : count > 9 ? "9+" : String(count);
+          });
+        }
         function activateModeTab(tab) {
           modeTabs.forEach(function (other) {
             var active = other === tab;
@@ -1364,6 +1499,15 @@
             other.setAttribute("aria-selected", active ? "true" : "false");
             other.setAttribute("tabindex", active ? "0" : "-1");
           });
+          activeTab = tab.getAttribute("data-tab") || "chats";
+          /* 平台筛选仅在工作台分区渲染（与客户端 desktopTab === "chats" 一致） */
+          if (platformFilter) {
+            var isChats = activeTab === "chats";
+            platformFilter.hidden = !isChats;
+            if (!isChats) setPlatformFilterOpen(false, "none");
+          }
+          syncModeDots();
+          applyRowFilter();
         }
         modeTabs.forEach(function (tab, index) {
           tab.addEventListener("click", function () {
@@ -1383,35 +1527,33 @@
           });
         });
 
-        /* 演示：平台筛选下拉（展开 / 收起 / 选中，与客户端 .alma-platform-filter 行为一致）。菜单锚定在侧栏内部，永不越过侧栏宽度。 */
-        var platformFilter = document.getElementById("demo-platform-filter");
-        var platformTrigger = document.getElementById("demo-platform-filter-btn");
-        var platformMenu = document.getElementById("demo-platform-menu");
-        var platformIcon = document.getElementById("demo-platform-ico");
-        var platformLabel = document.getElementById("demo-platform-label");
-        var platformCount = document.getElementById("demo-platform-count");
-        var platformOptions = Array.prototype.slice.call(
-          document.querySelectorAll("#demo-platform-menu .alma-platform-opt")
-        );
-        var platformRows = Array.prototype.slice.call(
-          document.querySelectorAll("#demo-sidebar .alma-sb-row[data-platform]")
-        );
-        var ICON_PLATFORM_CHECK =
-          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
-
-        /* 群聊跨平台常驻，其余按所选平台过滤 */
-        function rowMatchesPlatform(row, value) {
-          var platform = row.getAttribute("data-platform");
-          return value === "all" || platform === value || platform === "group";
+        /* 演示：平台筛选下拉（展开 / 收起 / 选中 / 键盘方向键 + Esc 归还焦点，与客户端行为一致）。
+           菜单相对 .alma-sb-list-head 全宽左右 10px 锚定，窄屏下完整展示、零遮挡。 */
+        function activePlatformOption() {
+          return (
+            platformOptions.filter(function (option) {
+              return option.classList.contains("active");
+            })[0] || null
+          );
         }
-        function setPlatformFilterOpen(open) {
+        function setPlatformFilterOpen(open, focusTarget) {
           if (!platformMenu || !platformTrigger) return;
           platformMenu.hidden = !open;
           platformTrigger.setAttribute("aria-expanded", open ? "true" : "false");
           platformTrigger.classList.toggle("open", open);
+          if (open) {
+            var target = null;
+            if (focusTarget === "active") target = activePlatformOption() || platformOptions[0];
+            else if (focusTarget === "first") target = platformOptions[0];
+            else if (focusTarget === "last") target = platformOptions[platformOptions.length - 1];
+            if (target) target.focus();
+          } else if (focusTarget === "trigger") {
+            platformTrigger.focus();
+          }
         }
         function selectPlatform(option) {
           var value = option.getAttribute("data-chat-filter");
+          activePlatform = value || "all";
           platformOptions.forEach(function (other) {
             var selected = other === option;
             other.classList.toggle("active", selected);
@@ -1426,47 +1568,126 @@
           if (platformIcon && icon) platformIcon.innerHTML = icon.innerHTML;
           if (platformLabel && caption) platformLabel.textContent = caption.textContent;
           if (platformCount && count) platformCount.textContent = count.textContent;
-          platformRows.forEach(function (row) {
-            row.hidden = !rowMatchesPlatform(row, value);
-          });
+          applyRowFilter();
         }
         if (platformTrigger && platformMenu && platformFilter) {
           /* 初始化：按实际会话行同步各选项与触发器的条目数 */
           platformOptions.forEach(function (option) {
             var value = option.getAttribute("data-chat-filter");
             var total = platformRows.filter(function (row) {
-              return rowMatchesPlatform(row, value);
+              return rowMatchesTab(row, "chats") && rowMatchesPlatform(row, value);
             }).length;
             var count = option.querySelector(".alma-platform-count");
             if (count) count.textContent = String(total);
           });
-          var initial = platformOptions.filter(function (option) {
-            return option.classList.contains("active");
-          })[0];
-          if (initial) selectPlatform(initial);
 
           platformTrigger.addEventListener("click", function () {
-            setPlatformFilterOpen(platformMenu.hidden);
+            setPlatformFilterOpen(platformMenu.hidden, "none");
           });
-          platformOptions.forEach(function (option) {
+          platformTrigger.addEventListener("keydown", function (event) {
+            var key = event.key;
+            if (!platformMenu.hidden) return;
+            if (key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === " ") {
+              event.preventDefault();
+              setPlatformFilterOpen(true, key === "ArrowUp" ? "last" : "active");
+            }
+          });
+          platformOptions.forEach(function (option, index) {
             option.addEventListener("click", function () {
               selectPlatform(option);
-              setPlatformFilterOpen(false);
-              platformTrigger.focus();
+              setPlatformFilterOpen(false, "trigger");
+            });
+            option.addEventListener("keydown", function (event) {
+              var key = event.key;
+              var last = platformOptions.length - 1;
+              var next = -1;
+              if (key === "ArrowDown") next = index === last ? 0 : index + 1;
+              else if (key === "ArrowUp") next = index === 0 ? last : index - 1;
+              else if (key === "Home") next = 0;
+              else if (key === "End") next = last;
+              else if (key === "Enter" || key === " ") {
+                event.preventDefault();
+                option.click();
+                return;
+              } else if (key === "Escape") {
+                event.preventDefault();
+                setPlatformFilterOpen(false, "trigger");
+                return;
+              } else if (key === "Tab") {
+                /* Tab 保持浏览器默认顺序导航，仅收起菜单 */
+                setPlatformFilterOpen(false, "none");
+                return;
+              }
+              if (next < 0) return;
+              event.preventDefault();
+              platformOptions[next].focus();
             });
           });
           document.addEventListener("click", function (event) {
             if (!platformMenu.hidden && !platformFilter.contains(event.target)) {
-              setPlatformFilterOpen(false);
+              setPlatformFilterOpen(false, "none");
             }
           });
           document.addEventListener("keydown", function (event) {
             if (event.key === "Escape" && !platformMenu.hidden) {
-              setPlatformFilterOpen(false);
-              platformTrigger.focus();
+              event.preventDefault();
+              setPlatformFilterOpen(false, "trigger");
+            }
+          });
+          var initialPlatform = activePlatformOption();
+          if (initialPlatform) selectPlatform(initialPlatform);
+        }
+
+        /* 演示：列表顶栏搜索开关。点击展开 / 收起下方搜索框；展开即聚焦输入，收起即清空查询；Esc 收起并归还焦点 */
+        function setSearchExpanded(expanded, focusTarget) {
+          if (!searchBar || !searchToggle) return;
+          searchBar.hidden = !expanded;
+          searchToggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+          searchToggle.classList.toggle("active", expanded);
+          searchToggle.title = expanded ? "收起搜索" : "搜索当前列表";
+          searchToggle.setAttribute("aria-label", searchToggle.title);
+          if (expanded) {
+            if (focusTarget === "input" && searchInput) searchInput.focus();
+          } else {
+            if (searchInput && searchInput.value) {
+              searchInput.value = "";
+              applyRowFilter();
+            }
+            if (focusTarget === "trigger") searchToggle.focus();
+          }
+        }
+        if (searchToggle && searchBar) {
+          searchToggle.addEventListener("click", function () {
+            var expand = searchBar.hidden;
+            setSearchExpanded(expand, expand ? "input" : "trigger");
+          });
+          searchToggle.addEventListener("keydown", function (event) {
+            if ((event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") && searchBar.hidden) {
+              event.preventDefault();
+              setSearchExpanded(true, "input");
             }
           });
         }
+        if (searchInput) {
+          searchInput.addEventListener("input", applyRowFilter);
+          searchInput.addEventListener("keydown", function (event) {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setSearchExpanded(false, "trigger");
+            }
+          });
+        }
+        if (searchClear) {
+          searchClear.addEventListener("click", function () {
+            if (!searchInput) return;
+            searchInput.value = "";
+            applyRowFilter();
+            searchInput.focus();
+          });
+        }
+
+        syncModeDots();
+        applyRowFilter();
 
         var codeTabs = Array.prototype.slice.call(
           document.querySelectorAll("[data-code-tab]")

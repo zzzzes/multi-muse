@@ -7,7 +7,7 @@
 <p align="center"><a href="README.md">简体中文</a> | <strong>English</strong></p>
 
 <p align="center">A cross-platform workbench for isolated multi-account AI, the Alma minimal workbench, a pluggable theme system, and security-first multi-agent collaboration.<br>
-Built with Tauri 2 · native TypeScript / Vite · v2.0.1 · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+Built with Tauri 2 · native TypeScript / Vite · v2.1.0 · Apache-2.0 · repository <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## Why multi-muse
 
@@ -15,12 +15,12 @@ A multi-account AI workbench should not settle for a generic flat template, nor 
 
 ### Alma Minimal Workbench UI
 
-- **Single unified collapsible sidebar**: the old multi-column skeleton is replaced by one sidebar — left-aligned vertical primary navigation rows (`Workbench / Group chats / Proxy pools / Notes`), a global search box, a sidebar-anchored platform filter dropdown, and lightweight conversation rows (presence dot / quota micro-indicator / unread badge). Drag to resize, double-click to restore the default width, drag fully left to collapse; once collapsed, the top bar embeds an expand + search + new icon cluster.
+- **Single unified collapsible sidebar**: the old multi-column skeleton is replaced by one sidebar — left-aligned vertical primary navigation rows (`Workbench / Group chats / Proxy pools / Notes`; the current section gets a soft fill that sits on the sidebar background, and the active row keeps only an unread micro-dot instead of stacking the same group unread again above the list), a list head (current section name + light count ｜ a frameless `All platforms ▾` filter trigger + a search box that expands on demand and clears its query when collapsed), a clearly layered selected state for the current conversation, and lightweight conversation rows (presence dot / quota micro-indicator / unread badge; a narrow sidebar hides secondary status decoration so the width goes to conversation names). The dropdown is anchored 10px inset on both sides of the list head and never overflows the sidebar, with arrow-key navigation and `Esc` returning focus to the trigger. Drag to resize, double-click to restore the default width, drag fully left to collapse (the collapsed sidebar is `inert`); once collapsed, the top bar embeds an expand + search + new icon cluster.
 - **42px breadcrumb top bar**: a `Platform / Account` breadcrumb plus the native / web mode label and quota pill, with the built-in browser, search, Markdown export, topic history, and new-conversation actions on the right.
 - **Bubble-free editor-style conversation flow**: direct and group chats share a bubble-free, editor-like layout — user turns sit on a soft paper block while AI replies land directly on the stage, so long-form reading stays unbroken.
 - **Centered floating rounded composer**: a rounded input card (attachments / multimodal files / `Enter` to send) floating above the bottom of the stage, never scrolling with messages.
 - **Two-pane searchable settings**: a grouped navigation pane on the left, content on the right, and instant search at the top to jump to any setting.
-- **Empty-state welcome stage**: logo + one-line subtitle + lightweight actions, so the first launch is never confusing.
+- **First-run 3-step onboarding and the "Back to work" stage**: with no accounts yet, a 3-step stage (add a platform account → confirm the login works → send the first message) replaces the blank state, with platform buttons reusing the quick-add entry; once accounts exist but no conversation is selected, a large `Continue where you left off: {account}` button and quick-access favorites appear, so the first launch is never confusing.
 
 ### Pluggable Theme System
 
@@ -36,11 +36,12 @@ A multi-account AI workbench should not settle for a generic flat template, nor 
 - **Low-latency Live Deck switching**: background pages stay at real viewport dimensions with live connections, so switching accounts only raises the layer and restores focus — drafts survive and generation keeps running.
 - **Broad platform coverage**: Muse, Hark, Momo, Cue, Xiaodou, ChatGPT Dot, plus OpenAI-compatible APIs, local CLI agents, and custom HTTPS sites.
 - **Thoughtful details**: drafts persist across restarts, quotas and reset countdowns stay visible, and one-click diagnostics copy is redacted through a strict allowlist so secrets stay out of reports.
+- **Actionable issue classification with one-click recovery**: account state is classified into four actionable issues (re-login required / route unavailable / connection error / quota exhausted) instead of a blanket "login required"; the 42px top bar recovery pill and the 258px detail drawer diagnostic card offer one-click recovery actions (re-login, test route, switch route, reload, smart account switch) plus per-account web / native connection-mode switching with a one-line explainer.
 
 ### Multi-Agent Collaboration and Built-In Page Control
 
 - **Native / web dual-mode direct chat**: each platform uses native protocol or isolated web interaction, with streaming replies, approvals, cancellation, and retries.
-- **Four group-chat orchestrations**: parallel broadcast, serial cross-review, A2A relay, and commander dispatch, with `@` mentions, multimodal attachments, and loop protection.
+- **Four group-chat orchestrations**: parallel broadcast, serial cross-review, A2A relay, and commander dispatch, with built-in workflow presets such as dual-model review (two models review the same material independently, keep their disagreements, and archive the conclusion to notes in one click), plus `@` mentions, multimodal attachments, and loop protection.
 - **Global Markdown notebook**: capture, save, or append AI output from anywhere. Every AI notebook action enters an approval and undo loop, and syncs across devices with encryption.
 - **Built-in browser and external channels**: multi-tab embedded browser, Chrome MV3 extension bridge, and WeChat / QQ IM channels bring web automation and remote collaboration together.
 
@@ -48,6 +49,7 @@ A multi-account AI workbench should not settle for a generic flat template, nor 
 
 - **Dual-kernel proxy**: bundled Mihomo (primary) and Xray (XHTTP compatibility), per-account isolated routing, unified latency tests, and explicit errors when a pinned node is unavailable instead of silently falling back to direct.
 - **Zero-knowledge sync everywhere**: local encrypted bundles, high-entropy LAN QR pairing, WebDAV, Cloudflare Workers, and a self-hosted Rust sync server, protected end to end with PBKDF2 + AES-GCM.
+- **Encrypted backups and version management**: Settings provides `.maam` encrypted backup / restore and the multi-device sync migration entry, and a `Version & updates` badge surfaces the current version, update checks, and available-update notices in one place.
 
 ### Built-In Security Boundaries
 
@@ -66,11 +68,11 @@ See [`docs/architecture.md`](docs/architecture.md) for detailed module coordinat
 
 | Path | Responsibility |
 | --- | --- |
-| `src/` | Native TypeScript + Vite frontend, the Alma minimal workbench shell (`src/views/almaSidebar.ts`), pluggable theme host and theme plugin modules, and feature panels |
+| `src/` | Native TypeScript + Vite frontend, the Alma minimal workbench shell (`src/views/almaSidebar.ts`, workbench experience module `src/views/workbenchUx.ts`), pluggable theme host and theme plugin modules, and feature panels |
 | `src-tauri/src/` | Tauri 2 commands, provider protocols, session / group chat / proxy / sync / security, and theme plugin modules |
 | `browser-extension/`, `browser-connector/` | Chrome MV3 extension and local relay |
 | `sync-server/`, `sync-server-cf/`, `relay-worker/` | Self-hosted Rust sync server, Cloudflare Workers sync, and relay |
-| `website/` | Interactive showcase site (4 built-in themes × light / dark = 8 modes with live switching, a collapsible-sidebar Alma workbench demo, and a visual guide to the pluggable theme system and 5 geometry guardrails) with local assets |
+| `website/` | Interactive showcase site (4 built-in themes × light / dark = 8 modes with live switching, a collapsible-sidebar Alma workbench demo with row navigation plus a list-head platform dropdown and on-demand search, and a visual guide to the pluggable theme system and 5 geometry guardrails) with local assets |
 | `scripts/`, `docs/`, `updates/` | Build and verification scripts, architecture / theme plugin spec and release docs, update manifest |
 
 ## Local Development, Verification, and Build
