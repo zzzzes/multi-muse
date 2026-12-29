@@ -190,6 +190,17 @@ pub const MAX_WARM_DESKTOP_VIEWS_LIMIT: u8 = 24;
 pub const DEFAULT_WARM_DESKTOP_VIEWS: u8 = 6;
 pub const DEFAULT_IDLE_RECLAIM_MINS: u16 = 30;
 pub const MAX_IDLE_RECLAIM_MINS: u16 = 180;
+pub const VALID_MEMORY_PRESSURE_POLICIES: &[&str] = &["critical_only", "auto", "off"];
+pub const DEFAULT_MEMORY_PRESSURE_POLICY: &str = "critical_only";
+
+pub fn normalize_memory_pressure_policy(raw: &str) -> String {
+  let normalized = raw.trim().to_ascii_lowercase();
+  if VALID_MEMORY_PRESSURE_POLICIES.contains(&normalized.as_str()) {
+    normalized
+  } else {
+    String::from(DEFAULT_MEMORY_PRESSURE_POLICY)
+  }
+}
 
 pub fn normalize_max_warm_desktop_views(raw: u8) -> u8 {
   raw.clamp(MIN_WARM_DESKTOP_VIEWS, MAX_WARM_DESKTOP_VIEWS_LIMIT)
@@ -205,6 +216,10 @@ fn default_max_warm_desktop_views() -> u8 {
 
 fn default_idle_reclaim_mins() -> u16 {
   DEFAULT_IDLE_RECLAIM_MINS
+}
+
+fn default_memory_pressure_policy() -> String {
+  String::from(DEFAULT_MEMORY_PRESSURE_POLICY)
 }
 
 fn default_low_quota_alert_threshold_pct() -> u8 {
@@ -473,6 +488,8 @@ pub struct AppSettings {
   pub max_warm_desktop_views: u8,
   #[serde(default = "default_idle_reclaim_mins")]
   pub idle_reclaim_mins: u16,
+  #[serde(default = "default_memory_pressure_policy")]
+  pub memory_pressure_policy: String,
   #[serde(default = "default_silent_sync_interval_mins")]
   pub silent_sync_interval_mins: u16,
   #[serde(default = "default_true")]
@@ -525,6 +542,7 @@ impl Default for AppSettings {
       isolate_same_proxy_keep_alive: true,
       max_warm_desktop_views: default_max_warm_desktop_views(),
       idle_reclaim_mins: default_idle_reclaim_mins(),
+      memory_pressure_policy: default_memory_pressure_policy(),
       silent_sync_interval_mins: default_silent_sync_interval_mins(),
       enable_protocol_transport: true,
       reply_notification_enabled: true,
@@ -613,6 +631,65 @@ fn default_proxy_pool_bypass_tun() -> bool {
   true
 }
 
+/// 账号级代理模式（显式三选一）：
+/// - `pool`：使用代理池节点（可固定池内节点或走动态模板 / 同地区容灾）
+/// - `manual`：单独代理（http / https / socks5 + 账密）
+/// - `system`：跟随系统网络（直连）
+pub const PROXY_MODE_POOL: &str = "pool";
+pub const PROXY_MODE_MANUAL: &str = "manual";
+pub const PROXY_MODE_SYSTEM: &str = "system";
+
+/// 按显式 `proxyMode` 归一账号代理模式；缺省或与旧字段不自洽时按旧字段推导，
+/// 保证旧版 accounts.json（只有 proxyPoolId / proxyUrl）无损迁移。
+pub fn normalize_account_proxy_mode(
+  raw: Option<&str>,
+  proxy_pool_id: Option<&str>,
+  proxy_url: Option<&str>,
+) -> String {
+  let has_pool = proxy_pool_id.is_some_and(|s| !s.trim().is_empty());
+  let has_url = proxy_url.is_some_and(|s| !s.trim().is_empty());
+  let inferred = if has_pool {
+    PROXY_MODE_POOL
+  } else if has_url {
+    PROXY_MODE_MANUAL
+  } else {
+    PROXY_MODE_SYSTEM
+  };
+  match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+    Some(PROXY_MODE_POOL) if has_pool => PROXY_MODE_POOL.to_string(),
+    Some(PROXY_MODE_MANUAL) if has_url => PROXY_MODE_MANUAL.to_string(),
+    Some(PROXY_MODE_SYSTEM) => PROXY_MODE_SYSTEM.to_string(),
+    Some(PROXY_MODE_POOL | PROXY_MODE_MANUAL) => inferred.to_string(),
+    _ => inferred.to_string(),
+  }
+}
+
+/// 账号标签归一：去空白、去重、截断到 8 个 × 24 字符。
+pub fn normalize_account_tags(raw: Vec<String>) -> Vec<String> {
+  let mut out = Vec::new();
+  for value in raw {
+    let tag: String = value.trim().chars().take(24).collect();
+    if tag.is_empty() || out.iter().any(|t| t == &tag) {
+      continue;
+    }
+    out.push(tag);
+    if out.len() >= 8 {
+      break;
+    }
+  }
+  out
+}
+
+/// 账号强调色（十六进制 `#rrggbb`）；非法值回退 None。
+pub fn normalize_account_color(raw: Option<&str>) -> Option<String> {
+  let value = raw?.trim();
+  let hex = value.strip_prefix('#')?;
+  if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+    return None;
+  }
+  Some(format!("#{}", hex.to_ascii_lowercase()))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProxyPool {
@@ -634,6 +711,9 @@ pub struct ProxyPool {
   pub bypass_tun: bool,
   #[serde(default)]
   pub dynamic_rotating: bool,
+  /// 池级 IPv6 路由开关：默认关闭（仅 IPv4 出站，防真实 IPv6 泄漏）。
+  #[serde(default)]
+  pub ipv6_enabled: bool,
   #[serde(default)]
   pub updated_at_ms: u64,
 }
@@ -685,6 +765,10 @@ pub struct AccountRecord {
   pub locale: Option<String>,
   #[serde(default)]
   pub avatar_url: Option<String>,
+  /// 用户手动上传并经后端魔数与尺寸校验的自定义头像（仅允许 data:image/{png,jpeg,webp};base64,...），
+  /// 独立于站点探测的 avatar_url，不会被网页元数据探测覆盖。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub custom_avatar: Option<String>,
   #[serde(default)]
   pub quota_text: Option<String>,
   #[serde(default)]
@@ -709,6 +793,42 @@ pub struct AccountRecord {
   pub cue_agents: Vec<CueAgentProfile>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub active_cue_agent_uid: Option<String>,
+  /// 显式代理模式：pool / manual / system（旧数据加载时由 proxyPoolId / proxyUrl 推导回写）。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub proxy_mode: Option<String>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub tags: Vec<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub color: Option<String>,
+  /// 账号默认角色 / 人设提示词：协作群未单独设置本群分工时作为默认角色（原生对话平台如 Dot 同步生效）。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub default_role: Option<String>,
+  /// 随出口地区自动对齐时区 / 语言。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub proxy_auto_align: Option<bool>,
+  /// 代理账号 DNS 经远端代理解析（socks5h / 远端解析语义）。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub proxy_dns_remote: Option<bool>,
+  /// 禁用 IPv6 出站，防止真实 IPv6 绕过代理泄漏。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub proxy_block_ipv6: Option<bool>,
+  /// 带代理账号注入 WebRTC relay-only 防泄漏脚本。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub webrtc_guard: Option<bool>,
+  /// 重置指纹时递增；账号指纹由 uuid + nonce 确定性派生。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub fingerprint_reset_nonce: Option<u64>,
+  /// 最近一次真实出口检测缓存（供账号列表与切号前校验）。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub exit_ip: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub exit_region: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub exit_checked_at_ms: Option<u64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub exit_latency_ms: Option<u64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub exit_protocol: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1681,6 +1801,128 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
       } else {
         false
       };
+      let raw_proxy_mode = item_obj
+        .get("proxyMode")
+        .or_else(|| item_obj.get("proxy_mode"))
+        .and_then(|v| v.as_str());
+      let proxy_mode = normalize_account_proxy_mode(
+        raw_proxy_mode,
+        proxy_pool_id.as_deref(),
+        proxy_url.as_deref(),
+      );
+      if !raw_proxy_mode.is_some_and(|s| s.trim().eq_ignore_ascii_case(&proxy_mode)) {
+        dirty = true;
+      }
+      let (proxy_url, proxy_pool_id, proxy_pool_node_id, proxy_via_relay) = match proxy_mode.as_str() {
+        PROXY_MODE_SYSTEM => {
+          if proxy_url.is_some() || proxy_pool_id.is_some() || proxy_via_relay {
+            dirty = true;
+          }
+          (None, None, None, false)
+        }
+        PROXY_MODE_MANUAL => {
+          if proxy_pool_id.is_some() || proxy_pool_node_id.is_some() {
+            dirty = true;
+          }
+          (proxy_url, None, None, proxy_via_relay)
+        }
+        _ => {
+          if proxy_url.is_some() || proxy_via_relay {
+            dirty = true;
+          }
+          (None, proxy_pool_id, proxy_pool_node_id, false)
+        }
+      };
+      let tags = normalize_account_tags(
+        item_obj
+          .get("tags")
+          .and_then(|v| v.as_array())
+          .map(|arr| {
+            arr
+              .iter()
+              .filter_map(|v| v.as_str().map(ToString::to_string))
+              .collect::<Vec<_>>()
+          })
+          .unwrap_or_default(),
+      );
+      let raw_color = item_obj.get("color").and_then(|v| v.as_str());
+      let color = normalize_account_color(raw_color);
+      if raw_color.is_some() && color.is_none() {
+        dirty = true;
+      }
+      let raw_custom_avatar = item_obj
+        .get("customAvatar")
+        .or_else(|| item_obj.get("custom_avatar"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+      let custom_avatar = match raw_custom_avatar {
+        None => None,
+        Some(raw) if raw.starts_with(AVATAR_FILE_PREFIX) => Some(raw.to_string()),
+        Some(raw) => match validate_and_normalize_custom_avatar(raw) {
+          Ok(valid) => valid,
+          Err(_) => {
+            dirty = true;
+            None
+          }
+        },
+      };
+      let default_role = item_obj
+        .get("defaultRole")
+        .or_else(|| item_obj.get("default_role"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(800).collect::<String>());
+      let proxy_auto_align = item_obj
+        .get("proxyAutoAlign")
+        .or_else(|| item_obj.get("proxy_auto_align"))
+        .and_then(|v| v.as_bool());
+      let proxy_dns_remote = item_obj
+        .get("proxyDnsRemote")
+        .or_else(|| item_obj.get("proxy_dns_remote"))
+        .and_then(|v| v.as_bool());
+      let proxy_block_ipv6 = item_obj
+        .get("proxyBlockIpv6")
+        .or_else(|| item_obj.get("proxy_block_ipv6"))
+        .and_then(|v| v.as_bool());
+      let webrtc_guard = item_obj
+        .get("webrtcGuard")
+        .or_else(|| item_obj.get("webrtc_guard"))
+        .and_then(|v| v.as_bool());
+      let fingerprint_reset_nonce = item_obj
+        .get("fingerprintResetNonce")
+        .or_else(|| item_obj.get("fingerprint_reset_nonce"))
+        .and_then(|v| v.as_u64());
+      let exit_ip = item_obj
+        .get("exitIp")
+        .or_else(|| item_obj.get("exit_ip"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+      let exit_region = item_obj
+        .get("exitRegion")
+        .or_else(|| item_obj.get("exit_region"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+      let exit_checked_at_ms = item_obj
+        .get("exitCheckedAtMs")
+        .or_else(|| item_obj.get("exit_checked_at_ms"))
+        .and_then(|v| v.as_u64());
+      let exit_latency_ms = item_obj
+        .get("exitLatencyMs")
+        .or_else(|| item_obj.get("exit_latency_ms"))
+        .and_then(|v| v.as_u64());
+      let exit_protocol = item_obj
+        .get("exitProtocol")
+        .or_else(|| item_obj.get("exit_protocol"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
       let cue_agents = item_obj
         .get("cueAgents")
         .or_else(|| item_obj.get("cue_agents"))
@@ -1721,6 +1963,7 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
         timezone,
         locale,
         avatar_url,
+        custom_avatar,
         quota_text,
         quota_percent,
         quota_detail,
@@ -1733,6 +1976,20 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
         keep_ready_updated_at_ms,
         cue_agents,
         active_cue_agent_uid,
+        proxy_mode: Some(proxy_mode),
+        tags,
+        color,
+        default_role,
+        proxy_auto_align,
+        proxy_dns_remote,
+        proxy_block_ipv6,
+        webrtc_guard,
+        fingerprint_reset_nonce,
+        exit_ip,
+        exit_region,
+        exit_checked_at_ms,
+        exit_latency_ms,
+        exit_protocol,
       });
     }
   }
@@ -1831,6 +2088,13 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
       .and_then(|v| v.as_u64())
     {
       settings.idle_reclaim_mins = normalize_idle_reclaim_mins(reclaim_mins.min(u16::MAX as u64) as u16);
+    }
+    if let Some(policy) = settings_obj
+      .get("memoryPressurePolicy")
+      .or_else(|| settings_obj.get("memory_pressure_policy"))
+      .and_then(|v| v.as_str())
+    {
+      settings.memory_pressure_policy = normalize_memory_pressure_policy(policy);
     }
     if let Some(interval) = settings_obj
       .get("silentSyncIntervalMins")
@@ -2866,6 +3130,245 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
 
 const AVATAR_FILE_PREFIX: &str = "file:avatars/";
 const AVATAR_OFFLOAD_THRESHOLD_BYTES: usize = 2048;
+const MAX_CUSTOM_AVATAR_INPUT_CHARS: usize = 750_000;
+const MAX_CUSTOM_AVATAR_BYTES: usize = 512 * 1024;
+const MAX_CUSTOM_AVATAR_DIMENSION: u32 = 512;
+
+fn contains_ascii_case_insensitive(haystack: &[u8], needle: &[u8]) -> bool {
+  if needle.is_empty() || haystack.len() < needle.len() {
+    return false;
+  }
+  haystack
+    .windows(needle.len())
+    .any(|w| w.eq_ignore_ascii_case(needle))
+}
+
+fn validate_png_avatar(bytes: &[u8]) -> Result<(), String> {
+  if bytes.len() < 33 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    return Err("PNG 头像文件头无效".to_string());
+  }
+  let mut pos = 8usize;
+  let mut seen_ihdr = false;
+  let mut seen_idat = false;
+  let mut seen_iend = false;
+  while pos + 12 <= bytes.len() {
+    let chunk_len = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
+    let chunk_type = &bytes[pos + 4..pos + 8];
+    let data_start = pos + 8;
+    let Some(chunk_end) = data_start.checked_add(chunk_len).and_then(|v| v.checked_add(4)) else {
+      return Err("PNG 头像数据块长度异常".to_string());
+    };
+    if chunk_end > bytes.len() {
+      return Err("PNG 头像文件已截断或损坏".to_string());
+    }
+    if !seen_ihdr {
+      if chunk_type != b"IHDR" || chunk_len != 13 {
+        return Err("PNG 头像缺少有效的 IHDR 信息头".to_string());
+      }
+      let width = u32::from_be_bytes([
+        bytes[data_start],
+        bytes[data_start + 1],
+        bytes[data_start + 2],
+        bytes[data_start + 3],
+      ]);
+      let height = u32::from_be_bytes([
+        bytes[data_start + 4],
+        bytes[data_start + 5],
+        bytes[data_start + 6],
+        bytes[data_start + 7],
+      ]);
+      if width == 0
+        || height == 0
+        || width > MAX_CUSTOM_AVATAR_DIMENSION
+        || height > MAX_CUSTOM_AVATAR_DIMENSION
+      {
+        return Err(format!(
+          "头像尺寸超出限制（需在 1×1 至 {MAX_CUSTOM_AVATAR_DIMENSION}×{MAX_CUSTOM_AVATAR_DIMENSION} 像素之间）"
+        ));
+      }
+      seen_ihdr = true;
+    } else if chunk_type == b"IDAT" {
+      seen_idat = true;
+    } else if chunk_type == b"IEND" {
+      if chunk_len != 0 || chunk_end != bytes.len() {
+        return Err("PNG 头像包含非法尾部附加数据".to_string());
+      }
+      seen_iend = true;
+      break;
+    }
+    pos = chunk_end;
+  }
+  if !seen_ihdr || !seen_idat || !seen_iend {
+    return Err("PNG 头像结构不完整".to_string());
+  }
+  Ok(())
+}
+
+fn validate_jpeg_avatar(bytes: &[u8]) -> Result<(), String> {
+  if bytes.len() < 24 || !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) || !bytes.ends_with(&[0xFF, 0xD9]) {
+    return Err("JPEG 头像格式无效或包含尾部附加数据".to_string());
+  }
+  let mut pos = 2usize;
+  let mut dims: Option<(u32, u32)> = None;
+  while pos + 4 <= bytes.len() {
+    if bytes[pos] != 0xFF {
+      break;
+    }
+    while pos < bytes.len() && bytes[pos] == 0xFF {
+      pos += 1;
+    }
+    if pos >= bytes.len() {
+      break;
+    }
+    let marker = bytes[pos];
+    pos += 1;
+    if marker == 0xD9 || marker == 0xDA {
+      break;
+    }
+    if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+      continue;
+    }
+    if pos + 2 > bytes.len() {
+      return Err("JPEG 头像分段损坏".to_string());
+    }
+    let seg_len = u16::from_be_bytes([bytes[pos], bytes[pos + 1]]) as usize;
+    if seg_len < 2 || pos + seg_len > bytes.len() {
+      return Err("JPEG 头像分段长度异常".to_string());
+    }
+    if matches!(marker, 0xC0 | 0xC1 | 0xC2) {
+      if seg_len < 7 {
+        return Err("JPEG 头像尺寸头损坏".to_string());
+      }
+      let height = u16::from_be_bytes([bytes[pos + 3], bytes[pos + 4]]) as u32;
+      let width = u16::from_be_bytes([bytes[pos + 5], bytes[pos + 6]]) as u32;
+      dims = Some((width, height));
+      break;
+    }
+    pos += seg_len;
+  }
+  let Some((width, height)) = dims else {
+    return Err("无法解析 JPEG 头像尺寸".to_string());
+  };
+  if width == 0
+    || height == 0
+    || width > MAX_CUSTOM_AVATAR_DIMENSION
+    || height > MAX_CUSTOM_AVATAR_DIMENSION
+  {
+    return Err(format!(
+      "头像尺寸超出限制（需在 1×1 至 {MAX_CUSTOM_AVATAR_DIMENSION}×{MAX_CUSTOM_AVATAR_DIMENSION} 像素之间）"
+    ));
+  }
+  Ok(())
+}
+
+fn validate_webp_avatar(bytes: &[u8]) -> Result<(), String> {
+  if bytes.len() < 30 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+    return Err("WebP 头像文件头无效".to_string());
+  }
+  let riff_size = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+  if riff_size + 8 != bytes.len() {
+    return Err("WebP 头像长度不匹配或包含尾部附加数据".to_string());
+  }
+  let chunk = &bytes[12..16];
+  let (width, height) = if chunk == b"VP8 " && bytes.len() >= 30 {
+    let w = (u16::from_le_bytes([bytes[26], bytes[27]]) & 0x3FFF) as u32;
+    let h = (u16::from_le_bytes([bytes[28], bytes[29]]) & 0x3FFF) as u32;
+    (w, h)
+  } else if chunk == b"VP8L" && bytes.len() >= 25 && bytes[20] == 0x2F {
+    let bits = u32::from_le_bytes([bytes[21], bytes[22], bytes[23], bytes[24]]);
+    let w = (bits & 0x3FFF) + 1;
+    let h = ((bits >> 14) & 0x3FFF) + 1;
+    (w, h)
+  } else if chunk == b"VP8X" && bytes.len() >= 30 {
+    let w = 1 + (bytes[24] as u32 | ((bytes[25] as u32) << 8) | ((bytes[26] as u32) << 16));
+    let h = 1 + (bytes[27] as u32 | ((bytes[28] as u32) << 8) | ((bytes[29] as u32) << 16));
+    (w, h)
+  } else {
+    return Err("不支持的 WebP 编码格式".to_string());
+  };
+  if width == 0
+    || height == 0
+    || width > MAX_CUSTOM_AVATAR_DIMENSION
+    || height > MAX_CUSTOM_AVATAR_DIMENSION
+  {
+    return Err(format!(
+      "头像尺寸超出限制（需在 1×1 至 {MAX_CUSTOM_AVATAR_DIMENSION}×{MAX_CUSTOM_AVATAR_DIMENSION} 像素之间）"
+    ));
+  }
+  Ok(())
+}
+
+/// 严格校验并规范化自定义头像：
+/// 1) 拒绝 SVG / HTML / 脚本 / 外链 URL / 任意文件协议；
+/// 2) 限制体积（<= 512 KiB）与像素尺寸（<= 512×512，防解压炸弹）；
+/// 3) 基于二进制魔数与结构块完整校验（PNG 块链 + 无 IEND 后缀、JPEG EOI、WebP RIFF 长度），
+///    防止多态文件与 MIME 伪造，并以实测 MIME 重新生成标准 data URL。
+pub fn validate_and_normalize_custom_avatar(raw: &str) -> Result<Option<String>, String> {
+  use base64::Engine as _;
+  let trimmed = raw.trim();
+  if trimmed.is_empty() {
+    return Ok(None);
+  }
+  if trimmed.len() > MAX_CUSTOM_AVATAR_INPUT_CHARS {
+    return Err("头像图片过大，请控制在 512KB 以内".to_string());
+  }
+  let b64_payload = if let Some(rest) = trimmed.strip_prefix("data:") {
+    let Some((meta, data)) = rest.split_once(',') else {
+      return Err("头像数据格式无效".to_string());
+    };
+    let meta_lower = meta.trim().to_ascii_lowercase();
+    if !matches!(
+      meta_lower.as_str(),
+      "image/png;base64" | "image/jpeg;base64" | "image/webp;base64"
+    ) {
+      return Err("仅支持 PNG / JPEG / WebP 头像图片，不支持 SVG 或其他类型".to_string());
+    }
+    data.trim()
+  } else if trimmed.contains("://") || trimmed.contains(':') {
+    return Err("自定义头像仅支持本地上传的 PNG / JPEG / WebP 图片，不允许外部链接".to_string());
+  } else {
+    trimmed
+  };
+  if b64_payload.is_empty() {
+    return Err("头像图片内容为空".to_string());
+  }
+  let compact: String = b64_payload
+    .chars()
+    .filter(|c| !c.is_ascii_whitespace())
+    .collect();
+  let bytes = base64::engine::general_purpose::STANDARD
+    .decode(&compact)
+    .map_err(|_| "头像图片 Base64 解码失败".to_string())?;
+  if bytes.len() < 24 || bytes.len() > MAX_CUSTOM_AVATAR_BYTES {
+    return Err("头像图片体积超出安全限制（需在 24B 至 512KB 之间）".to_string());
+  }
+  for forbidden in [
+    b"<svg".as_slice(),
+    b"<?xml".as_slice(),
+    b"<script".as_slice(),
+    b"<html".as_slice(),
+    b"<!doctype".as_slice(),
+    b"javascript:".as_slice(),
+  ] {
+    if contains_ascii_case_insensitive(&bytes, forbidden) {
+      return Err("检测到不安全文件内容，已拒绝保存该头像".to_string());
+    }
+  }
+  let canonical_mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    validate_png_avatar(&bytes)?;
+    "image/png"
+  } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+    validate_jpeg_avatar(&bytes)?;
+    "image/jpeg"
+  } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+    validate_webp_avatar(&bytes)?;
+    "image/webp"
+  } else {
+    return Err("仅支持 PNG / JPEG / WebP 头像图片，文件头校验未通过".to_string());
+  };
+  let normalized = base64::engine::general_purpose::STANDARD.encode(&bytes);
+  Ok(Some(format!("data:{canonical_mime};base64,{normalized}")))
+}
 
 fn safe_avatar_uuid_prefix(uuid: &str) -> String {
   let clean: String = uuid
@@ -2880,6 +3383,57 @@ fn safe_avatar_uuid_prefix(uuid: &str) -> String {
   }
 }
 
+fn offload_single_avatar_file(
+  avatars_dir: &Path,
+  uuid_part: &str,
+  kind_tag: &str,
+  raw_avatar: &str,
+) -> Option<String> {
+  let mut hasher = Sha256::new();
+  hasher.update(raw_avatar.as_bytes());
+  let digest = hasher.finalize();
+  let hash16: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+  let filename = if kind_tag.is_empty() {
+    format!("{uuid_part}_{hash16}.b64")
+  } else {
+    format!("{uuid_part}_{kind_tag}_{hash16}.b64")
+  };
+  let target_path = avatars_dir.join(&filename);
+  if !target_path.exists() {
+    let tmp_path = avatars_dir.join(format!(".{filename}.tmp.{}", Uuid::new_v4().simple()));
+    let wrote = File::create(&tmp_path)
+      .and_then(|mut f| {
+        f.write_all(raw_avatar.as_bytes())?;
+        f.sync_all()
+      })
+      .and_then(|_| fs::rename(&tmp_path, &target_path));
+    if wrote.is_err() {
+      let _ = fs::remove_file(&tmp_path);
+      return None;
+    }
+    if let Ok(entries) = fs::read_dir(avatars_dir) {
+      let prefix = if kind_tag.is_empty() {
+        format!("{uuid_part}_")
+      } else {
+        format!("{uuid_part}_{kind_tag}_")
+      };
+      let custom_prefix = format!("{uuid_part}_custom_");
+      for entry in entries.flatten() {
+        if let Some(name) = entry.file_name().to_str() {
+          if !name.starts_with(&prefix) || !name.ends_with(".b64") || name == filename {
+            continue;
+          }
+          if kind_tag.is_empty() && name.starts_with(&custom_prefix) {
+            continue;
+          }
+          let _ = fs::remove_file(entry.path());
+        }
+      }
+    }
+  }
+  Some(format!("{AVATAR_FILE_PREFIX}{filename}"))
+}
+
 fn offload_avatars_for_disk<'a>(
   store_path: &Path,
   store: &'a AccountsStoreFile,
@@ -2892,6 +3446,10 @@ fn offload_avatars_for_disk<'a>(
       .avatar_url
       .as_deref()
       .is_some_and(|u| u.starts_with("data:image/") && u.len() >= AVATAR_OFFLOAD_THRESHOLD_BYTES)
+      || acc
+        .custom_avatar
+        .as_deref()
+        .is_some_and(|u| u.starts_with("data:image/") && u.len() >= AVATAR_OFFLOAD_THRESHOLD_BYTES)
   });
   if !needs_offload {
     return Cow::Borrowed(store);
@@ -2904,43 +3462,23 @@ fn offload_avatars_for_disk<'a>(
 
   let mut cloned = store.clone();
   for acc in &mut cloned.accounts {
-    let Some(ref raw_avatar) = acc.avatar_url else {
-      continue;
-    };
-    if !raw_avatar.starts_with("data:image/") || raw_avatar.len() < AVATAR_OFFLOAD_THRESHOLD_BYTES {
-      continue;
-    }
-    let mut hasher = Sha256::new();
-    hasher.update(raw_avatar.as_bytes());
-    let digest = hasher.finalize();
-    let hash16: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
     let uuid_part = safe_avatar_uuid_prefix(&acc.uuid);
-    let filename = format!("{uuid_part}_{hash16}.b64");
-    let target_path = avatars_dir.join(&filename);
-    if !target_path.exists() {
-      let tmp_path = avatars_dir.join(format!(".{filename}.tmp.{}", Uuid::new_v4().simple()));
-      let wrote = File::create(&tmp_path)
-        .and_then(|mut f| {
-          f.write_all(raw_avatar.as_bytes())?;
-          f.sync_all()
-        })
-        .and_then(|_| fs::rename(&tmp_path, &target_path));
-      if wrote.is_err() {
-        let _ = fs::remove_file(&tmp_path);
-        continue;
-      }
-      if let Ok(entries) = fs::read_dir(&avatars_dir) {
-        let prefix = format!("{uuid_part}_");
-        for entry in entries.flatten() {
-          if let Some(name) = entry.file_name().to_str() {
-            if name.starts_with(&prefix) && name.ends_with(".b64") && name != filename {
-              let _ = fs::remove_file(entry.path());
-            }
-          }
+    if let Some(ref raw_avatar) = acc.avatar_url {
+      if raw_avatar.starts_with("data:image/") && raw_avatar.len() >= AVATAR_OFFLOAD_THRESHOLD_BYTES {
+        if let Some(offloaded) = offload_single_avatar_file(&avatars_dir, &uuid_part, "", raw_avatar) {
+          acc.avatar_url = Some(offloaded);
         }
       }
     }
-    acc.avatar_url = Some(format!("{AVATAR_FILE_PREFIX}{filename}"));
+    if let Some(ref raw_custom) = acc.custom_avatar {
+      if raw_custom.starts_with("data:image/") && raw_custom.len() >= AVATAR_OFFLOAD_THRESHOLD_BYTES {
+        if let Some(offloaded) =
+          offload_single_avatar_file(&avatars_dir, &uuid_part, "custom", raw_custom)
+        {
+          acc.custom_avatar = Some(offloaded);
+        }
+      }
+    }
   }
   Cow::Owned(cloned)
 }
@@ -2951,27 +3489,63 @@ fn hydrate_offloaded_avatars(store_path: &Path, store: &mut AccountsStoreFile) {
   };
   let avatars_dir = base_dir.join("avatars");
   for acc in &mut store.accounts {
-    let Some(ref raw_avatar) = acc.avatar_url else {
-      continue;
-    };
-    let Some(filename) = raw_avatar.strip_prefix(AVATAR_FILE_PREFIX) else {
-      continue;
-    };
-    if filename.is_empty()
-      || filename.contains('/')
-      || filename.contains('\\')
-      || filename.contains("..")
-    {
-      acc.avatar_url = None;
-      continue;
-    }
-    let path = avatars_dir.join(filename);
-    match fs::read_to_string(&path) {
-      Ok(data_url) if data_url.starts_with("data:image/") => {
-        acc.avatar_url = Some(data_url);
+    if let Some(ref raw_avatar) = acc.avatar_url {
+      if let Some(filename) = raw_avatar.strip_prefix(AVATAR_FILE_PREFIX) {
+        if filename.is_empty()
+          || filename.contains('/')
+          || filename.contains('\\')
+          || filename.contains("..")
+        {
+          acc.avatar_url = None;
+        } else {
+          let path = avatars_dir.join(filename);
+          let is_symlink = fs::symlink_metadata(&path)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(true);
+          if is_symlink {
+            acc.avatar_url = None;
+          } else {
+            match fs::read_to_string(&path) {
+              Ok(data_url) if data_url.starts_with("data:image/") => {
+                acc.avatar_url = Some(data_url);
+              }
+              _ => {
+                acc.avatar_url = None;
+              }
+            }
+          }
+        }
       }
-      _ => {
-        acc.avatar_url = None;
+    }
+    if let Some(ref raw_custom) = acc.custom_avatar {
+      if let Some(filename) = raw_custom.strip_prefix(AVATAR_FILE_PREFIX) {
+        if filename.is_empty()
+          || filename.contains('/')
+          || filename.contains('\\')
+          || filename.contains("..")
+        {
+          acc.custom_avatar = None;
+        } else {
+          let path = avatars_dir.join(filename);
+          let is_symlink = fs::symlink_metadata(&path)
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(true);
+          if is_symlink {
+            acc.custom_avatar = None;
+          } else {
+            match fs::read_to_string(&path)
+              .ok()
+              .and_then(|s| validate_and_normalize_custom_avatar(&s).ok().flatten())
+            {
+              Some(valid_data_url) => {
+                acc.custom_avatar = Some(valid_data_url);
+              }
+              None => {
+                acc.custom_avatar = None;
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -3909,6 +4483,97 @@ mod tests {
   }
 
   #[test]
+  fn memory_pressure_policy_defaults_normalizes_and_roundtrips() {
+    assert_eq!(
+      super::AppSettings::default().memory_pressure_policy,
+      super::DEFAULT_MEMORY_PRESSURE_POLICY
+    );
+    let from_empty: super::AppSettings =
+      serde_json::from_value(json!({})).expect("settings must deserialize with policy default");
+    assert_eq!(from_empty.memory_pressure_policy, "critical_only");
+    let explicit: super::AppSettings =
+      serde_json::from_value(json!({ "memoryPressurePolicy": "auto" })).expect("explicit policy");
+    assert_eq!(explicit.memory_pressure_policy, "auto");
+    let roundtrip: super::AppSettings =
+      serde_json::from_str(&serde_json::to_string(&explicit).unwrap()).unwrap();
+    assert_eq!(roundtrip.memory_pressure_policy, "auto");
+    assert_eq!(
+      serde_json::to_value(&roundtrip)
+        .unwrap()
+        .get("memoryPressurePolicy")
+        .and_then(|v| v.as_str()),
+      Some("auto"),
+      "settings serialize as camelCase memoryPressurePolicy"
+    );
+    assert_eq!(
+      super::normalize_memory_pressure_policy(super::DEFAULT_MEMORY_PRESSURE_POLICY),
+      "critical_only"
+    );
+    assert_eq!(super::normalize_memory_pressure_policy(" Auto "), "auto");
+    assert_eq!(super::normalize_memory_pressure_policy("OFF"), "off");
+    assert_eq!(super::normalize_memory_pressure_policy(" legacy "), "critical_only");
+    assert_eq!(super::normalize_memory_pressure_policy(""), "critical_only");
+  }
+
+  #[test]
+  fn migrate_memory_pressure_policy_from_camel_snake_and_disk() {
+    let (camel, _) = migrate_from_value(json!({
+      "version": STORE_VERSION,
+      "accounts": [],
+      "settings": { "memoryPressurePolicy": " AUTO " }
+    }))
+    .expect("migrate camel policy");
+    assert_eq!(camel.settings.memory_pressure_policy, "auto");
+
+    let (snake, _) = migrate_from_value(json!({
+      "version": STORE_VERSION,
+      "accounts": [],
+      "settings": { "memory_pressure_policy": "off" }
+    }))
+    .expect("migrate snake policy");
+    assert_eq!(snake.settings.memory_pressure_policy, "off");
+
+    let (invalid, _) = migrate_from_value(json!({
+      "version": STORE_VERSION,
+      "accounts": [],
+      "settings": { "memoryPressurePolicy": "always" }
+    }))
+    .expect("migrate invalid policy");
+    assert_eq!(
+      invalid.settings.memory_pressure_policy,
+      super::DEFAULT_MEMORY_PRESSURE_POLICY
+    );
+
+    let (missing, _) = migrate_from_value(json!({
+      "version": STORE_VERSION,
+      "accounts": [],
+      "settings": {}
+    }))
+    .expect("migrate missing policy");
+    assert_eq!(
+      missing.settings.memory_pressure_policy,
+      super::DEFAULT_MEMORY_PRESSURE_POLICY
+    );
+
+    let dir = std::env::temp_dir().join(format!("maam-pressure-policy-{}", super::Uuid::new_v4()));
+    let store_path = dir.join("accounts.json");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+      &store_path,
+      serde_json::to_vec(&json!({
+        "version": STORE_VERSION,
+        "accounts": [],
+        "settings": { "memoryPressurePolicy": "auto" }
+      }))
+      .unwrap(),
+    )
+    .unwrap();
+    let loaded = super::load_or_migrate_store(&store_path).store;
+    assert_eq!(loaded.settings.memory_pressure_policy, "auto");
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
   fn migrate_webdav_extra_fields_and_corrupt_note_resilience() {
     let val = json!({
       "version": STORE_VERSION,
@@ -3989,6 +4654,7 @@ mod tests {
       timezone: None,
       locale: None,
       avatar_url: Some(big_avatar.clone()),
+      custom_avatar: None,
       quota_text: None,
       quota_percent: None,
       quota_detail: None,
@@ -4001,6 +4667,20 @@ mod tests {
       keep_ready_updated_at_ms: None,
       cue_agents: Vec::new(),
       active_cue_agent_uid: None,
+      proxy_mode: None,
+      tags: Vec::new(),
+      color: None,
+      default_role: None,
+      proxy_auto_align: None,
+      proxy_dns_remote: None,
+      proxy_block_ipv6: None,
+      webrtc_guard: None,
+      fingerprint_reset_nonce: None,
+      exit_ip: None,
+      exit_region: None,
+      exit_checked_at_ms: None,
+      exit_latency_ms: None,
+      exit_protocol: None,
     });
 
     super::save_store_atomic(&store_path, &store).expect("save with offload");
@@ -4066,5 +4746,198 @@ mod tests {
     assert_eq!(serialized_ja.get("locale").and_then(|v| v.as_str()), Some("ja-JP"));
     let reloaded: super::AccountRecord = serde_json::from_value(serialized_ja).unwrap();
     assert_eq!(reloaded.locale.as_deref(), Some("ja-JP"));
+  }
+
+  #[test]
+  fn account_proxy_mode_migrates_from_legacy_fields_and_is_explicit() {
+    let raw = json!({
+      "version": 2,
+      "accounts": [
+        { "providerId": "muse", "uuid": "00000000-0000-4000-8000-0000000000b1", "alias": "pool", "proxyPoolId": "pool-a", "proxyPoolNodeId": "node-1" },
+        { "providerId": "muse", "uuid": "00000000-0000-4000-8000-0000000000b2", "alias": "manual", "proxyUrl": "http://127.0.0.1:7890" },
+        { "providerId": "muse", "uuid": "00000000-0000-4000-8000-0000000000b3", "alias": "direct" },
+        { "providerId": "muse", "uuid": "00000000-0000-4000-8000-0000000000b4", "alias": "explicit-system", "proxyMode": "system", "proxyUrl": "http://127.0.0.1:7890", "proxyPoolId": "stale-pool" },
+        { "providerId": "muse", "uuid": "00000000-0000-4000-8000-0000000000b5", "alias": "explicit-manual", "proxyMode": "manual", "proxyPoolId": "stale-pool", "proxyUrl": "socks5://127.0.0.1:1080" },
+        { "providerId": "muse", "uuid": "00000000-0000-4000-8000-0000000000b6", "alias": "tags", "tags": [" 主力 ", "主力", "", "123456789012345678901234567890"], "color": "#AABBCC", "proxyAutoAlign": true, "proxyBlockIpv6": false, "webrtcGuard": true, "fingerprintResetNonce": 42, "exitIp": "1.1.1.1", "exitRegion": "HK · Hong Kong" },
+        { "providerId": "muse", "uuid": "00000000-0000-4000-8000-0000000000b7", "alias": "bad-color", "color": "red" }
+      ],
+      "proxyPools": [
+        { "id": "pool-a", "name": "池 A", "proxies": ["http://127.0.0.1:8080"] }
+      ]
+    });
+    let (store, dirty) = migrate_from_value(raw).expect("migrate proxy modes");
+    assert!(dirty);
+    assert_eq!(store.accounts[0].proxy_mode.as_deref(), Some("pool"));
+    assert_eq!(store.accounts[0].proxy_pool_id.as_deref(), Some("pool-a"));
+    assert_eq!(store.accounts[1].proxy_mode.as_deref(), Some("manual"));
+    assert_eq!(store.accounts[1].proxy_url.as_deref(), Some("http://127.0.0.1:7890"));
+    assert_eq!(store.accounts[2].proxy_mode.as_deref(), Some("system"));
+    assert_eq!(store.accounts[3].proxy_mode.as_deref(), Some("system"));
+    assert_eq!(store.accounts[3].proxy_url, None, "explicit system clears stale proxy fields");
+    assert_eq!(store.accounts[3].proxy_pool_id, None);
+    assert_eq!(store.accounts[4].proxy_mode.as_deref(), Some("manual"));
+    assert_eq!(store.accounts[4].proxy_pool_id, None);
+    assert_eq!(store.accounts[4].proxy_url.as_deref(), Some("socks5://127.0.0.1:1080"));
+    assert_eq!(store.accounts[5].tags, vec!["主力".to_string(), "123456789012345678901234".to_string()]);
+    assert_eq!(store.accounts[5].color.as_deref(), Some("#aabbcc"));
+    assert_eq!(store.accounts[5].proxy_auto_align, Some(true));
+    assert_eq!(store.accounts[5].proxy_block_ipv6, Some(false));
+    assert_eq!(store.accounts[5].webrtc_guard, Some(true));
+    assert_eq!(store.accounts[5].fingerprint_reset_nonce, Some(42));
+    assert_eq!(store.accounts[5].exit_ip.as_deref(), Some("1.1.1.1"));
+    assert_eq!(store.accounts[5].exit_region.as_deref(), Some("HK · Hong Kong"));
+    assert_eq!(store.accounts[6].color, None, "invalid color falls back to None");
+    assert!(store.accounts[0].proxy_dns_remote.is_none(), "unset guard flags stay None for default-on semantics");
+    assert!(!store.proxy_pools[0].ipv6_enabled, "pool IPv6 route default off");
+    // 回写后的账号再序列化时省略缺省字段，但显式模式保留。
+    let roundtrip = serde_json::to_value(&store.accounts[0]).unwrap();
+    assert_eq!(roundtrip.get("proxyMode").and_then(|v| v.as_str()), Some("pool"));
+    let roundtrip_system = serde_json::to_value(&store.accounts[2]).unwrap();
+    assert_eq!(roundtrip_system.get("proxyMode").and_then(|v| v.as_str()), Some("system"));
+  }
+
+  #[test]
+  fn proxy_mode_normalization_helpers_reject_unknown_modes() {
+    assert_eq!(super::normalize_account_proxy_mode(Some("pool"), Some("p"), None), "pool");
+    assert_eq!(super::normalize_account_proxy_mode(Some("manual"), None, Some("http://h:1")), "manual");
+    assert_eq!(super::normalize_account_proxy_mode(Some("system"), Some("p"), Some("http://h:1")), "system");
+    assert_eq!(super::normalize_account_proxy_mode(Some("pool"), None, Some("http://h:1")), "manual");
+    assert_eq!(super::normalize_account_proxy_mode(Some("manual"), None, None), "system");
+    assert_eq!(super::normalize_account_proxy_mode(Some("weird"), Some("p"), None), "pool");
+    assert_eq!(super::normalize_account_color(Some("#12AbCd")), Some("#12abcd".to_string()));
+    assert_eq!(super::normalize_account_color(Some("blue")), None);
+    assert!(super::normalize_account_tags(vec!["a".into(), " a ".into(), "b".into()]) == vec!["a".to_string(), "b".to_string()]);
+  }
+}
+
+#[cfg(test)]
+mod default_role_migration_tests {
+  use super::*;
+  use serde_json::json;
+
+  #[test]
+  fn migrate_preserves_and_trims_account_default_role() {
+    let uuid = "22222222-2222-4222-8222-222222222222";
+    let val = json!({
+      "version": STORE_VERSION,
+      "accounts": [{
+        "providerId": "muse",
+        "uuid": uuid,
+        "alias": "测试账号",
+        "defaultRole": "  资深编辑，先给结论  "
+      }]
+    });
+    let (store, _) = migrate_from_value(val).expect("migrate_from_value");
+    assert_eq!(store.accounts[0].default_role.as_deref(), Some("资深编辑，先给结论"));
+  }
+
+  #[test]
+  fn account_default_role_serializes_camel_case_and_skips_empty() {
+    let uuid = "22222222-2222-4222-8222-222222222222";
+    let val = json!({
+      "version": STORE_VERSION,
+      "accounts": [{
+        "providerId": "muse",
+        "uuid": uuid,
+        "alias": "测试账号"
+      }]
+    });
+    let (mut store, _) = migrate_from_value(val).expect("migrate_from_value");
+    let text = serde_json::to_string(&store).expect("serialize");
+    assert!(!text.contains("defaultRole"));
+    store.accounts[0].default_role = Some("文案专家".to_string());
+    let text = serde_json::to_string(&store).expect("serialize");
+    assert!(text.contains("\"defaultRole\":\"文案专家\""));
+  }
+}
+
+#[cfg(test)]
+mod custom_avatar_security_tests {
+  use super::*;
+  use base64::Engine as _;
+
+  fn make_png(width: u32, height: u32, idat_payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    let push_chunk = |buf: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]| {
+      buf.extend_from_slice(&(data.len() as u32).to_be_bytes());
+      buf.extend_from_slice(kind);
+      buf.extend_from_slice(data);
+      buf.extend_from_slice(&[0u8; 4]);
+    };
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&width.to_be_bytes());
+    ihdr.extend_from_slice(&height.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    push_chunk(&mut out, b"IHDR", &ihdr);
+    push_chunk(&mut out, b"IDAT", idat_payload);
+    push_chunk(&mut out, b"IEND", &[]);
+    out
+  }
+
+  #[test]
+  fn custom_avatar_accepts_valid_png_and_clears_on_blank() {
+    let png = make_png(64, 64, &[0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01]);
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&png);
+    let data_url = format!("data:image/jpeg;base64,{b64}"); // spoofed MIME must normalize to image/png
+    let normalized = validate_and_normalize_custom_avatar(&data_url)
+      .expect("valid png")
+      .expect("some avatar");
+    assert!(normalized.starts_with("data:image/png;base64,"));
+    assert_eq!(validate_and_normalize_custom_avatar("   ").unwrap(), None);
+  }
+
+  #[test]
+  fn custom_avatar_rejects_svg_polyglot_bomb_and_urls() {
+    let svg_b64 = base64::engine::general_purpose::STANDARD
+      .encode(b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'></svg>");
+    assert!(validate_and_normalize_custom_avatar(&format!("data:image/svg+xml;base64,{svg_b64}")).is_err());
+    assert!(validate_and_normalize_custom_avatar(&format!("data:image/png;base64,{svg_b64}")).is_err());
+    assert!(validate_and_normalize_custom_avatar("https://evil.example/avatar.png").is_err());
+    assert!(validate_and_normalize_custom_avatar("javascript:alert(1)").is_err());
+
+    // Polyglot trailing payload after IEND must fail.
+    let mut polyglot = make_png(32, 32, &[1, 2, 3, 4]);
+    polyglot.extend_from_slice(b"<script>alert(1)</script>");
+    let poly_b64 = base64::engine::general_purpose::STANDARD.encode(&polyglot);
+    assert!(validate_and_normalize_custom_avatar(&format!("data:image/png;base64,{poly_b64}")).is_err());
+
+    // Oversized dimensions (decompression bomb) must fail.
+    let bomb = make_png(4096, 4096, &[1, 2, 3, 4]);
+    let bomb_b64 = base64::engine::general_purpose::STANDARD.encode(&bomb);
+    assert!(validate_and_normalize_custom_avatar(&format!("data:image/png;base64,{bomb_b64}")).is_err());
+  }
+
+  #[test]
+  fn custom_avatar_offloads_to_avatars_dir_and_drops_malicious_migration() {
+    let tmp = std::env::temp_dir().join(format!("mm-avatar-test-{}", Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&tmp).expect("mkdir");
+    let store_path = tmp.join("accounts.json");
+    let big_png = make_png(128, 128, &vec![0x42u8; 3000]);
+    let big_b64 = base64::engine::general_purpose::STANDARD.encode(&big_png);
+    let data_url = validate_and_normalize_custom_avatar(&format!("data:image/png;base64,{big_b64}"))
+      .unwrap()
+      .unwrap();
+
+    let (mut store, _) = migrate_from_value(serde_json::json!({
+      "version": STORE_VERSION,
+      "accounts": [{
+        "providerId": "muse",
+        "uuid": "33333333-3333-4333-8333-333333333333",
+        "alias": "A",
+        "customAvatar": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="
+      }]
+    }))
+    .expect("migrate");
+    assert_eq!(store.accounts[0].custom_avatar, None);
+
+    store.accounts[0].custom_avatar = Some(data_url.clone());
+    save_store_atomic(&store_path, &store).expect("save");
+    let raw = std::fs::read_to_string(&store_path).expect("read");
+    assert!(raw.contains("\"file:avatars/33333333-3333-4333-8333-333333333333_custom_"));
+
+    let reloaded = load_or_migrate_store(&store_path).store;
+    assert_eq!(reloaded.accounts[0].custom_avatar.as_deref(), Some(data_url.as_str()));
+    let _ = std::fs::remove_dir_all(&tmp);
   }
 }

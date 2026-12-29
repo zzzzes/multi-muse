@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reset-account-fingerprint"
+description = "Enables the reset_account_fingerprint command without any pre-configured scope."
+commands.allow = ["reset_account_fingerprint"]
+
+[[permission]]
+identifier = "deny-reset-account-fingerprint"
+description = "Denies the reset_account_fingerprint command without any pre-configured scope."
+commands.deny = ["reset_account_fingerprint"]

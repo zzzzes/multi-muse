@@ -150,7 +150,11 @@ fn listener(port: u16, target: &str) -> Value {
 
 // Mihomo scopes DNS policies by hostname, not proxy. Separate overlapping
 // pool policies so an ordinary route cannot inherit a physical DNS binding.
-fn runtime_groups(proxies: Vec<Value>, listeners: Vec<(u16, Value)>) -> Vec<(Value, Vec<u16>)> {
+fn runtime_groups(
+  proxies: Vec<Value>,
+  listeners: Vec<(u16, Value)>,
+  ipv6_enabled: bool,
+) -> Vec<(Value, Vec<u16>)> {
   let relay_bound = proxies
     .iter()
     .any(|p| p["name"] == "relay" && p.get("interface-name").is_some());
@@ -169,7 +173,7 @@ fn runtime_groups(proxies: Vec<Value>, listeners: Vec<(u16, Value)>) -> Vec<(Val
     .into_iter()
     .filter(|(nodes, _, _)| !nodes.is_empty())
     .map(|(nodes, inputs, ports)| {
-      let mut config = mihomo_delay::config_for(nodes);
+      let mut config = mihomo_delay::config_for_with_ipv6(nodes, ipv6_enabled);
       config["listeners"] = Value::Array(inputs);
       (config, ports)
     })
@@ -183,6 +187,7 @@ impl Plan {
     chains: &[ChainedAccountSpec],
     iface: Option<&str>,
     reuse: bool,
+    ipv6_enabled: bool,
   ) -> Result<Self, String> {
     if items.is_empty() && relay.is_none() && chains.is_empty() {
       return Ok(Self::default());
@@ -192,7 +197,7 @@ impl Plan {
     }
     // Hash the requested routes before allocating any ephemeral Xray ports.
     let mut hash = Sha256::new();
-    hash.update(json!([iface]).to_string());
+    hash.update(json!([iface, ipv6_enabled]).to_string());
     for (pool, node, bypass) in items {
       hash.update(json!([pool, node.id, node.name, bypass, node.outbound]).to_string());
     }
@@ -299,7 +304,7 @@ impl Plan {
       }
     }
     let mut cores = Vec::new();
-    for (config, group_ports) in runtime_groups(proxies, listeners) {
+    for (config, group_ports) in runtime_groups(proxies, listeners, ipv6_enabled) {
       cores.push(Batch::launch(config, &group_ports).await?);
     }
     let next = Some(Running {
@@ -424,7 +429,7 @@ mod tests {
       ("demo".into(), &incompatible, false),
     ];
     let chains = [chain];
-    let plan = Plan::prepare(&entries, Some(&relay), &chains, None, false)
+    let plan = Plan::prepare(&entries, Some(&relay), &chains, None, false, false)
       .await
       .unwrap();
     assert_eq!(plan.routes.nodes.len(), 2);
@@ -434,13 +439,13 @@ mod tests {
     assert_ne!(first, second);
     assert!(plan.routes.relay.is_some());
     plan.commit();
-    let plan = Plan::prepare(&entries, Some(&relay), &chains, None, true)
+    let plan = Plan::prepare(&entries, Some(&relay), &chains, None, true, false)
       .await
       .unwrap();
     assert!(plan.reuse);
     assert_eq!(plan.routes.nodes[&("demo".into(), n1.id.clone())].url, first);
     // Dropping an uncommitted reconfiguration must leave the original ports up.
-    let replacement = Plan::prepare(&entries[..1], None, &[], None, true).await.unwrap();
+    let replacement = Plan::prepare(&entries[..1], None, &[], None, true, false).await.unwrap();
     assert!(!replacement.reuse);
     drop(replacement);
     check(&first, "one").await;
@@ -507,6 +512,7 @@ mod tests {
       Some(&relay),
       &[chain],
       None,
+      false,
       false,
     )
     .await
@@ -619,7 +625,7 @@ mod tests {
       .into_iter()
       .map(|(port, name)| (port, listener(port, name)))
       .collect();
-    let groups = runtime_groups(nodes, inputs);
+    let groups = runtime_groups(nodes, inputs, false);
     assert_eq!(groups.len(), 2);
     assert!(groups[0].0.get("dns").is_none());
     assert_eq!(groups[0].1, vec![21000]);

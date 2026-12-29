@@ -1,0 +1,1893 @@
+/* ==========================================================================
+   multi-muse · Muse 多账号工作台（调研后方案）
+   设计语言：暖纸底 / 深林绿强调 / 低饱和石色面板 · 极窄 rail + 账号列 + 舞台
+   - 默认主题（data-theme-plugin="default"）下生效；其他主题插件仍可完全接管
+   - 仅消费 / 派生桌面壳层 Token，不重新赋值受保护布局变量；几何红线由 mm-guard 锁定
+   ========================================================================== */
+
+/* 1. Muse Paper 语义 Token（默认主题 · 亮 / 暗） */
+:root[data-theme-plugin="default"] .desktop-shell.wx-desktop.alma-shell,
+:root:not([data-theme-plugin]) .desktop-shell.wx-desktop.alma-shell {
+  --mm-bg: #f5f2ea;
+  --mm-stage-bg: #f5f2ea;
+  --mm-header-bg: #f5f2ea;
+  --mm-rail-bg: #e4dfd2;
+  --mm-list-bg: #ece8de;
+  --mm-card-bg: #fbfaf6;
+  --mm-surface: #fbfaf6;
+  --mm-input-bg: #f5f2ea;
+  --mm-border: #d9d4c7;
+  --mm-border-strong: #c8c1b0;
+  --mm-text: #20241f;
+  --mm-text-sub: #4c5148;
+  --mm-text-muted: #767b71;
+  --mm-accent: #146655;
+  --mm-accent-hover: #0f5445;
+  --mm-accent-fg: #f4fbf8;
+  --mm-list-hover: rgba(32, 36, 31, 0.045);
+  --mm-list-active: #fbfaf6;
+  --mm-list-active-text: #20241f;
+  --mm-bubble-user: #146655;
+  --mm-bubble-user-text: #f4fbf8;
+  --mm-bubble-ai: #fbfaf6;
+  --mm-drawer-bg: #fbfaf6;
+  --mm-composer-bg: #fbfaf6;
+  --mm-online: #2f9e7a;
+  --muse-panel-2: #e4dfd2;
+  --muse-chip: #f6f4ee;
+  --muse-accent-soft: #e0ede7;
+  --muse-amber: #9a6212;
+  --muse-amber-bg: #f8eeda;
+  --muse-amber-line: #e3c48f;
+  --muse-red: #b4553c;
+  --muse-shadow: 0 1px 2px rgba(32, 36, 31, 0.06), 0 10px 28px rgba(32, 36, 31, 0.07);
+  --alma-warn: #9a6212;
+  --alma-warn-text: #9a6212;
+  --alma-danger: #b4553c;
+  --mm-danger: #b4553c;
+  background: var(--mm-bg);
+  color: var(--mm-text);
+}
+
+:root[data-theme-plugin="default"][data-theme="dark"] .desktop-shell.wx-desktop.alma-shell,
+:root:not([data-theme-plugin])[data-theme="dark"] .desktop-shell.wx-desktop.alma-shell {
+  --mm-bg: #121a17;
+  --mm-stage-bg: #121a17;
+  --mm-header-bg: #121a17;
+  --mm-rail-bg: #1d2a24;
+  --mm-list-bg: #17211d;
+  --mm-card-bg: #1b2722;
+  --mm-surface: #1b2722;
+  --mm-input-bg: #17211d;
+  --mm-border: #2a3a33;
+  --mm-border-strong: #3b5047;
+  --mm-text: #e9efe9;
+  --mm-text-sub: #c3d0c9;
+  --mm-text-muted: #8fa097;
+  --mm-accent: #8fd8bf;
+  --mm-accent-hover: #a8e6d0;
+  --mm-accent-fg: #0d241d;
+  --mm-list-hover: rgba(255, 255, 255, 0.05);
+  --mm-list-active: #1b2722;
+  --mm-list-active-text: #e9efe9;
+  --mm-bubble-user: #8fd8bf;
+  --mm-bubble-user-text: #0d241d;
+  --mm-bubble-ai: #1b2722;
+  --mm-drawer-bg: #1b2722;
+  --mm-composer-bg: #1b2722;
+  --mm-online: #4fbf9a;
+  --muse-panel-2: #1d2a24;
+  --muse-chip: #1f2d27;
+  --muse-accent-soft: #22362e;
+  --muse-amber: #e0b66a;
+  --muse-amber-bg: #2b2415;
+  --muse-amber-line: #5a4827;
+  --muse-red: #e08a74;
+  --muse-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 34px rgba(0, 0, 0, 0.35);
+  --alma-warn: #e0b66a;
+  --alma-warn-text: #e0b66a;
+  --alma-danger: #e08a74;
+  --mm-danger: #e08a74;
+}
+
+.desktop-shell.wx-desktop.alma-shell {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  background: var(--mm-bg);
+  color: var(--mm-text);
+}
+
+/* 2. 极窄主导航 rail（56px，保留在 aside 内） */
+.desktop-shell.wx-desktop.alma-shell .alma-sidebar {
+  padding-left: 56px;
+  background: linear-gradient(to right, var(--mm-rail-bg) 0, var(--mm-rail-bg) 56px, var(--mm-list-bg) 56px, var(--mm-list-bg) 100%);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-modes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 56px;
+  height: auto;
+  margin: 0;
+  padding: 12px 9px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border-right: 1px solid var(--mm-border);
+  background: var(--mm-rail-bg);
+  box-sizing: border-box;
+  z-index: 3;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-modes::before {
+  content: "";
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--mm-accent) 0 12%, transparent 13% 32%,
+      var(--mm-accent) 33% 44%, transparent 45% 62%,
+      var(--mm-accent) 63% 72%, transparent 73%);
+  opacity: 0.92;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-mode,
+.desktop-shell.wx-desktop.alma-shell .alma-sb-rail-tool {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  position: relative;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-mode:hover:not(.active),
+.desktop-shell.wx-desktop.alma-shell .alma-sb-rail-tool:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-mode.active {
+  background: var(--mm-card-bg);
+  color: var(--mm-accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 0 0 1px var(--mm-border);
+  font-weight: 600;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-mode-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-mode-ico svg {
+  width: 19px;
+  height: 19px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-mode-label {
+  display: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-mode-dot {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  border: none;
+  background: var(--muse-red);
+  color: #fff;
+  font-size: 8px;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--mm-rail-bg);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-mode-dot.micro {
+  top: 7px;
+  right: 7px;
+  min-width: 6px;
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  font-size: 0;
+  box-shadow: 0 0 0 1.5px var(--mm-rail-bg);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-rail-spacer {
+  flex: 1 1 auto;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-footer {
+  display: none;
+}
+
+/* 3. 账号列（第一公民） */
+.desktop-shell.wx-desktop.alma-shell .alma-sb-head {
+  background: transparent;
+  border-bottom: none;
+  padding: 8px 10px 0 12px;
+  min-height: 36px;
+  box-sizing: border-box;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-brand {
+  display: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-head-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-head .alma-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-head .alma-icon-btn:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-list-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 10px 5px 12px;
+  min-height: 30px;
+  flex-shrink: 0;
+  background: transparent;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-list-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-list-title {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--mm-text);
+  letter-spacing: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-list-count {
+  font-size: 11px;
+  color: var(--mm-text-muted);
+  background: transparent;
+  padding: 0;
+  font-weight: 500;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-list-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-platform-filter {
+  position: static;
+  padding: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-platform-select-btn {
+  width: auto;
+  max-width: 128px;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--mm-text-muted);
+  font-size: 11.5px;
+  gap: 4px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-platform-select-btn:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-platform-menu {
+  left: 10px;
+  right: 10px;
+  top: calc(100% + 2px);
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 12px;
+  box-shadow: var(--muse-shadow);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-icon-btn.alma-sb-search-toggle {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--mm-text-muted);
+}
+
+/* 搜索框始终可见（方案里的 acc-search） */
+.desktop-shell.wx-desktop.alma-shell .alma-sb-search {
+  padding: 0 10px 8px;
+  margin: 0;
+  background: transparent;
+  flex: 0 0 auto;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-search-box {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--mm-card-bg);
+  border: 1px solid var(--mm-border);
+  border-radius: 9px;
+  padding: 0 9px;
+  box-sizing: border-box;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-search-box .wx-search-icon {
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  flex: 0 0 13px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-search-box .wx-search-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-search-box input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-search-box input::placeholder {
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-search-box .wx-search-clear {
+  border: none;
+  background: transparent;
+  color: var(--mm-text-muted);
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-resume-btn,
+.desktop-shell.wx-desktop.alma-shell .alma-resume-banner {
+  margin: 0 10px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--mm-border);
+  background: var(--mm-card-bg);
+}
+
+/* 账号列表滚动区 */
+.desktop-shell.wx-desktop.alma-shell .wx-list-scroll.account-list.alma-sb-scroll {
+  padding: 2px 10px 10px;
+  background: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mm-border) transparent;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll::-webkit-scrollbar-thumb {
+  background: var(--mm-border);
+  border-radius: 3px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-chat-list.alma-sb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-section-head {
+  padding: 2px 4px 2px;
+  margin: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-section-count {
+  font-size: 10px;
+  color: var(--mm-text-muted);
+  background: transparent;
+  padding: 0;
+}
+
+/* 账号行（.acc-item） */
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: auto;
+  margin: 0;
+  padding: 9px 6px 8px 9px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mm-text);
+  position: relative;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row:hover {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row.active {
+  background: var(--mm-list-active);
+  border-color: var(--mm-border);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  color: var(--mm-list-active-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--mm-accent);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-avatar {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--account-color, #146655);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--mm-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row.active .alma-sb-name {
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-dot.online {
+  background: var(--mm-online);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-dot.limited {
+  background: #c58a2c;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-dot.offline {
+  background: var(--muse-red);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-alert {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-alert.is-warn {
+  color: var(--muse-amber);
+  background: var(--muse-amber-bg);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-alert.is-error {
+  color: var(--muse-red);
+  background: color-mix(in srgb, var(--muse-red) 12%, transparent);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-unread {
+  flex: 0 0 auto;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--mm-accent);
+  color: var(--mm-accent-fg);
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-quota {
+  margin-left: auto;
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  padding: 0;
+  height: auto;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mm-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-quota.low {
+  color: var(--muse-amber);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-quota.critical,
+.desktop-shell.wx-desktop.alma-shell .alma-acc-line1 .alma-sb-quota.limited {
+  color: var(--muse-red);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-quota {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--muse-panel-2);
+  margin: 5px 0;
+  overflow: hidden;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-quota > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--mm-accent);
+  transition: width 0.25s ease;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-quota.low > span {
+  background: #c58a2c;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-quota.full > span {
+  background: var(--muse-red);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--mm-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.45;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-sub .alma-acc-geo {
+  color: var(--mm-text);
+  opacity: 0.78;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-sub.is-bad {
+  color: var(--muse-red);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-tail {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-ops {
+  display: none;
+  position: absolute;
+  right: 34px;
+  top: 5px;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid var(--mm-border);
+  background: var(--mm-card-bg);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  z-index: 2;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row:hover .alma-sb-ops,
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row:focus-within .alma-sb-ops {
+  display: flex;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-ops .alma-sb-op {
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
+  color: var(--mm-text-muted);
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-ops .alma-sb-op:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-gear {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  align-self: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-gear:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+  opacity: 1;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-acc-gear svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 群聊 / 外部智能体沿用行结构 */
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row .alma-sb-lead {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row .alma-sb-sub {
+  font-size: 11px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-sb-scroll .alma-sb-row .alma-sb-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+/* 4. 线路页全屏（rail 保留，账号列隐藏） */
+.desktop-shell.wx-desktop.alma-shell.is-pools-view .alma-sidebar {
+  padding-left: 56px;
+  background: var(--mm-rail-bg);
+}
+
+.desktop-shell.wx-desktop.alma-shell.is-pools-view .alma-sidebar > :not(.alma-sb-modes) {
+  display: none !important;
+}
+
+.desktop-shell.wx-desktop.alma-shell.is-pools-view #alma-sidebar-resizer {
+  display: none !important;
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-stage.wx-stage-pools {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--mm-bg);
+  padding: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px 30px 60px;
+  box-sizing: border-box;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pools-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pools-head-card {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: none;
+  background: transparent;
+  padding: 0 0 4px;
+  margin: 0;
+  box-shadow: none;
+  min-height: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pools-head-card .alma-sb-section-label {
+  font-size: 20px;
+  font-weight: 650;
+  color: var(--mm-text);
+  letter-spacing: -0.3px;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pools-head-card .alma-sb-section-count {
+  font-size: 11px;
+  color: var(--mm-text-muted);
+  font-weight: 500;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-head-sub {
+  font-size: 12px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pools-sub {
+  display: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .muse-pools-prefix-btn {
+  margin-left: auto;
+  border: 1px solid var(--mm-border);
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  border-radius: 9px;
+  padding: 7px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.desktop-shell.wx-desktop.alma-shell .pool-topo {
+  display: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-clash-import-card,
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-account-routing-section {
+  border: 1px solid var(--mm-border);
+  border-radius: 13px;
+  background: var(--mm-card-bg);
+  padding: 13px 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  margin: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-clash-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--mm-bg);
+  border: 1px solid var(--mm-border);
+  margin-bottom: 9px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-clash-tab {
+  border: none;
+  background: transparent;
+  color: var(--mm-text-muted);
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-clash-tab.active {
+  background: var(--mm-card-bg);
+  color: var(--mm-accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-clash-row {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pools-input {
+  border: 1px solid var(--mm-border);
+  background: var(--mm-input-bg);
+  border-radius: 8px;
+  height: 32px;
+  padding: 0 9px;
+  font-size: 12px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-section-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--mm-text-sub);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--mm-border);
+  background: var(--mm-bg);
+  flex-wrap: wrap;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-controls {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-card {
+  border: 1px solid var(--mm-border);
+  border-radius: 13px;
+  background: var(--mm-card-bg);
+  padding: 14px 15px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-card:hover {
+  border-color: var(--mm-border-strong);
+  box-shadow: var(--muse-shadow);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-name {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pool-status {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mm-accent) 40%, var(--mm-border));
+  color: var(--mm-accent);
+  background: var(--muse-accent-soft);
+  font-weight: 500;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-brand-tag {
+  font-size: 10.5px;
+  color: var(--mm-text-muted);
+  background: transparent;
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-card-ops {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-icon-btn {
+  width: auto;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--mm-border);
+  border-radius: 8px;
+  background: var(--mm-card-bg);
+  color: var(--mm-text-sub);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-icon-btn:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-icon-btn.danger:hover {
+  color: var(--muse-red);
+  border-color: color-mix(in srgb, var(--muse-red) 45%, var(--mm-border));
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--mm-text-muted);
+  margin-bottom: 8px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-ipv6-pill {
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  background: var(--muse-chip);
+  color: var(--mm-text-muted);
+  font-size: 10.5px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-ipv6-pill.is-on {
+  color: var(--mm-accent);
+  border-color: color-mix(in srgb, var(--mm-accent) 40%, var(--mm-border));
+  background: var(--muse-accent-soft);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-list {
+  border-top: 1px solid var(--mm-border);
+  margin-top: 4px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--mm-border);
+  font-size: 12.5px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-row:last-child {
+  border-bottom: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-name {
+  font-weight: 560;
+  min-width: 92px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-lat {
+  color: var(--mm-text-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 56px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-used {
+  color: var(--mm-text-muted);
+  font-size: 11.5px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-st {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--mm-border);
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-st.ok {
+  color: var(--mm-accent);
+  border-color: color-mix(in srgb, var(--mm-accent) 40%, var(--mm-border));
+  background: var(--muse-accent-soft);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-st.warn {
+  color: var(--muse-amber);
+  border-color: var(--muse-amber-line);
+  background: var(--muse-amber-bg);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-node-st.bad {
+  color: var(--muse-red);
+  border-color: color-mix(in srgb, var(--muse-red) 40%, var(--mm-border));
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-accounts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-acc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--mm-border);
+  background: var(--muse-chip);
+  border-radius: 999px;
+  padding: 2px 8px 2px 5px;
+  font-size: 11.5px;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-acc-chip::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--mm-accent);
+  opacity: 0.85;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pools-status.ok {
+  color: var(--mm-accent);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pools-status.err {
+  color: var(--muse-red);
+}
+
+/* 5. 舞台顶栏（42px 红线不变，暖纸化 + 胶囊化） */
+.desktop-shell.wx-desktop.alma-shell .wx-stage-header.alma-topbar,
+.desktop-shell.wx-desktop.alma-shell .cue-direct-header,
+.desktop-shell.wx-desktop.alma-shell .wx-stage-drag-bar {
+  background: var(--mm-header-bg);
+  border-bottom: 1px solid var(--mm-border);
+  box-shadow: none;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-stage-header.alma-topbar {
+  padding-right: 12px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-topbar .wx-hdr-btn,
+.desktop-shell.wx-desktop.alma-shell .alma-topbar-actions .wx-hdr-btn {
+  color: var(--mm-text-muted);
+  border-radius: 8px;
+  height: 28px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-topbar .wx-hdr-btn:hover,
+.desktop-shell.wx-desktop.alma-shell .alma-topbar-actions .wx-hdr-btn:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-topbar .stage-research-btn {
+  width: auto;
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  padding: 0 10px;
+  font-size: 11.5px;
+  height: 26px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-topbar .stage-research-btn:hover {
+  color: var(--mm-text);
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-stage-mode-pill,
+.desktop-shell.wx-desktop.alma-shell .wx-stage-route-pill {
+  display: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-hdr-presence {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mm-online);
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-hdr-presence.limited {
+  background: #c58a2c;
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-hdr-presence.offline {
+  background: var(--muse-red);
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-stage-quota-orb-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: transparent;
+  height: 22px;
+  box-sizing: border-box;
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-stage-quota-orb-wrap .wx-quota-ring-svg {
+  display: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-stage-quota-orb-wrap .wx-quota-orb {
+  width: auto;
+  height: auto;
+  background: transparent;
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-stage-quota-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-env-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--mm-border);
+  background: var(--mm-card-bg);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  color: var(--mm-text);
+  height: 26px;
+  box-sizing: border-box;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-env-capsule:hover {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-env-capsule-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #caa23a;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-env-capsule.ok .alma-env-capsule-dot {
+  background: var(--mm-online);
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-env-capsule.unknown .alma-env-capsule-dot {
+  background: #caa23a;
+}
+
+.desktop-shell.wx-desktop.alma-shell .alma-env-capsule-text {
+  font-variant-numeric: tabular-nums;
+  color: var(--mm-text);
+}
+
+/* 6. 账号设置抽屉（右侧 400px，账号 / 代理 / 环境 / 登录态） */
+.desktop-shell.wx-desktop.alma-shell .muse-account-settings-overlay,
+.desktop-shell.wx-desktop.alma-shell .inline-modal.muse-account-settings-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0 !important;
+  background: rgba(32, 36, 31, 0.16) !important;
+  backdrop-filter: none !important;
+  z-index: 80;
+}
+
+:root[data-theme="dark"] .desktop-shell.wx-desktop.alma-shell .muse-account-settings-overlay,
+:root[data-theme="dark"] .desktop-shell.wx-desktop.alma-shell .inline-modal.muse-account-settings-overlay {
+  background: rgba(0, 0, 0, 0.45) !important;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-account-drawer {
+  width: 400px;
+  max-width: 90vw;
+  height: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--mm-drawer-bg);
+  color: var(--mm-text);
+  border-left: 1px solid var(--mm-border);
+  border-radius: 0;
+  box-shadow: -18px 0 44px rgba(0, 0, 0, 0.14);
+  animation: muse-drawer-in 0.2s ease;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 20px 12px;
+  border-bottom: none;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-head-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-avatar {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 50%;
+  background: var(--account-color, var(--mm-accent));
+  color: #fff;
+  font-size: 14px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-title {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-sub {
+  font-size: 11.5px;
+  color: var(--mm-text-muted);
+  margin-top: 2px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-close {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-close:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mm-border) transparent;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 0 4px;
+  border-bottom: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-section-title {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--mm-text-muted);
+  margin: 14px 0 2px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-label {
+  font-size: 11.5px;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-input,
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-body .modal-input,
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-body select,
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-body textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--mm-border);
+  background: var(--mm-bg);
+  color: var(--mm-text);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  outline: none;
+  font-family: inherit;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-body .modal-input:focus,
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-body select:focus,
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-body textarea:focus {
+  border-color: var(--mm-accent);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-hint {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--mm-text-muted);
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-color-swatch {
+  width: 22px;
+  height: 22px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-mode-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 34px 9px 10px;
+  border: 1px solid var(--mm-border);
+  border-radius: 9px;
+  background: var(--mm-bg);
+  color: var(--mm-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-mode-card:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-mode-card.active {
+  border-color: var(--mm-accent);
+  background: var(--muse-accent-soft);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-mode-card-title {
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-mode-card-desc {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--mm-text-muted);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-mode-card-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--mm-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-mode-card.active .muse-mode-card-check {
+  border-color: var(--mm-accent);
+  background: var(--mm-accent);
+  color: var(--mm-accent-fg);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-proxy-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--mm-text-sub);
+  margin: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-proxy-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-action-btn,
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-body .btn {
+  border: 1px solid var(--mm-border);
+  background: var(--mm-card-bg);
+  color: var(--mm-text);
+  border-radius: 9px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-body .btn.primary,
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-footer .btn.primary {
+  border: none;
+  background: var(--mm-accent);
+  color: var(--mm-accent-fg);
+  font-weight: 600;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-proxy-gate {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muse-amber);
+  background: var(--muse-amber-bg);
+  border: 1px solid var(--muse-amber-line);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-proxy-gate.is-ok {
+  color: var(--mm-accent);
+  background: var(--muse-accent-soft);
+  border-color: color-mix(in srgb, var(--mm-accent) 32%, var(--mm-border));
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-card {
+  border: 1px solid var(--mm-border);
+  border-radius: 9px;
+  background: var(--mm-bg);
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-card-label {
+  font-size: 10.5px;
+  color: var(--mm-text-muted);
+  font-weight: 550;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-card-value {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--mm-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-card-value.is-err {
+  color: var(--muse-red);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-card-value.is-warn {
+  color: var(--muse-amber);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-card-sub {
+  font-size: 10px;
+  color: var(--mm-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-toggle-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mm-text);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-toggle-hint {
+  display: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 28px;
+  height: 16px;
+  flex: 0 0 28px;
+  border-radius: 999px;
+  border: 1px solid var(--mm-border);
+  background: var(--muse-panel-2);
+  position: relative;
+  cursor: pointer;
+  margin: 0;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-switch::after {
+  content: "";
+  position: absolute;
+  top: 1.5px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--mm-card-bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-switch:checked {
+  background: var(--mm-accent);
+  border-color: var(--mm-accent);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-switch:checked::after {
+  transform: translateX(11px);
+  background: var(--mm-accent-fg);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-fp-card,
+.desktop-shell.wx-desktop.alma-shell .muse-proxy-result,
+.desktop-shell.wx-desktop.alma-shell .cookie-detail-box {
+  border: 1px solid var(--mm-border);
+  border-radius: 9px;
+  background: var(--mm-bg);
+  padding: 9px 10px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-msg {
+  font-size: 11px;
+  color: var(--muse-amber);
+  background: var(--muse-amber-bg);
+  border-color: var(--muse-amber-line);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-env-msg.ok {
+  color: var(--mm-accent);
+  background: var(--muse-accent-soft);
+  border-color: color-mix(in srgb, var(--mm-accent) 32%, var(--mm-border));
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--mm-border);
+  background: var(--mm-drawer-bg);
+  flex-shrink: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-footer .btn {
+  height: 34px;
+  border-radius: 9px;
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-drawer-footer .btn.primary {
+  flex: 1;
+}
+
+/* 7. 其他弹层：默认主题下保持暖纸质感（复用既有 modal 结构） */
+:root[data-theme-plugin="default"] .desktop-shell.wx-desktop.alma-shell .inline-modal,
+:root:not([data-theme-plugin]) .desktop-shell.wx-desktop.alma-shell .inline-modal {
+  background: rgba(32, 36, 31, 0.16);
+}
+
+:root[data-theme-plugin="default"][data-theme="dark"] .desktop-shell.wx-desktop.alma-shell .inline-modal,
+:root:not([data-theme-plugin])[data-theme="dark"] .desktop-shell.wx-desktop.alma-shell .inline-modal {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+/* 8. 滚动条统一暖色 */
+.desktop-shell.wx-desktop.alma-shell ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.desktop-shell.wx-desktop.alma-shell ::-webkit-scrollbar-thumb {
+  background: var(--mm-border);
+  border-radius: 3px;
+}
+
+.desktop-shell.wx-desktop.alma-shell ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (max-width: 920px) {
+  .desktop-shell.wx-desktop.alma-shell .muse-pools-page {
+    padding: 18px 16px 50px;
+  }
+}
+
+/* 顶栏标题：只展示账号名（去掉面包屑前缀），贴近方案 */
+.desktop-shell.wx-desktop.alma-shell .wx-stage-title-wrap .alma-crumb-root,
+.desktop-shell.wx-desktop.alma-shell .wx-stage-title-wrap .alma-crumb-sep,
+.desktop-shell.wx-desktop.alma-shell .wx-stage-title-wrap > .wx-hdr-presence {
+  display: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .wx-stage-title-wrap .alma-crumb-leaf,
+.desktop-shell.wx-desktop.alma-shell .wx-stage-title-wrap .wx-stage-title {
+  font-size: 13.5px;
+  font-weight: 620;
+  color: var(--mm-text);
+}
+
+/* 账号节点区块：默认折叠，保持方案里的清爽线路页 */
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-account-routing-section {
+  padding: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-account-routing-section > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 11px 14px;
+  margin: 0;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-account-routing-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-summary-hint {
+  font-size: 11px;
+  color: var(--mm-text-muted);
+  margin-left: auto;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-account-routing-section[open] > summary {
+  border-bottom: 1px solid var(--mm-border);
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-account-routing-section > .wx-pool-route-list,
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-account-routing-section > .wx-pools-hint {
+  margin: 10px 14px 12px;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-top {
+  justify-content: flex-start;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-controls {
+  flex: 0 0 auto;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-controls .wx-account-route-trigger,
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-route-controls button {
+  height: 26px;
+  border: 1px solid var(--mm-border);
+  background: var(--mm-card-bg);
+  border-radius: 8px;
+  color: var(--mm-text);
+  font-size: 11.5px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  box-shadow: none;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-icon-btn {
+  flex-direction: row;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.desktop-shell.wx-desktop.alma-shell .muse-pools-page .wx-pool-icon-btn span {
+  font-size: 11px;
+  line-height: 1;
+}

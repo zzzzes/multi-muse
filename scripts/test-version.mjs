@@ -7,8 +7,14 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  CRITICAL_APP_FILES,
+  chooseDmgOutputPath,
+  shouldPreserveExistingSignature,
+} from "./build-desktop.mjs";
 
 const VERSION_SCRIPT = fileURLToPath(new URL("./version.mjs", import.meta.url));
+const BUILD_DESKTOP_SCRIPT = fileURLToPath(new URL("./build-desktop.mjs", import.meta.url));
 const VERSION = "1.2.3";
 
 function writeFixture(root, version = VERSION, manifestUrlBase = "https://github.com/zzzzes/multi-muse") {
@@ -166,4 +172,61 @@ test("--set rejects invalid semver", (t) => {
   const result = runVersion(root, "--set", "not-a-version");
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Invalid semver/);
+});
+
+test("local macOS desktop build preserves rollback DMG and Developer ID signatures", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agentme-build-desktop-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const currentVersion = JSON.parse(
+    fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  ).version;
+  const dmgBundle = `multi-muse_${currentVersion}_aarch64`;
+  const expectedDmg = `${dmgBundle}.dmg`;
+  const standard = chooseDmgOutputPath(dir, dmgBundle);
+  assert.equal(path.basename(standard), expectedDmg);
+  fs.writeFileSync(standard, "rollback");
+  const candidate = chooseDmgOutputPath(
+    dir,
+    dmgBundle,
+    new Date("2026-12-29T12:00:00Z"),
+  );
+  assert.notEqual(path.resolve(candidate), path.resolve(standard), "existing rollback DMG must not be overwritten");
+  const escapedDmgBundle = dmgBundle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  assert.match(
+    path.basename(candidate),
+    new RegExp(`^${escapedDmgBundle}-candidate-20261229T120000Z\\.dmg$`),
+  );
+  assert.equal(fs.readFileSync(standard, "utf8"), "rollback", "rollback DMG content remains untouched");
+  fs.writeFileSync(candidate, "candidate");
+  const secondCandidate = chooseDmgOutputPath(
+    dir,
+    dmgBundle,
+    new Date("2026-12-29T12:00:00Z"),
+  );
+  assert.notEqual(secondCandidate, candidate, "second candidate gets a unique suffix");
+  assert.notEqual(secondCandidate, standard);
+
+  const developerIdInfo = "Authority=Developer ID Application: Example (TEAM123)\nTeamIdentifier=TEAM123";
+  assert.equal(shouldPreserveExistingSignature(developerIdInfo, true), true);
+  assert.equal(shouldPreserveExistingSignature(developerIdInfo, false), false);
+  assert.equal(
+    shouldPreserveExistingSignature("Signature=adhoc\nflags=0x20002(adhoc,linker-signed)", true),
+    false,
+  );
+  assert.equal(shouldPreserveExistingSignature("Executable=...\nSealed Resources=none", true), false);
+
+  assert.ok(CRITICAL_APP_FILES.includes("Contents/MacOS/multi-agent-account-manager"));
+  assert.ok(CRITICAL_APP_FILES.includes("Contents/MacOS/mihomo"));
+  assert.ok(CRITICAL_APP_FILES.includes("Contents/MacOS/xray"));
+  assert.ok(CRITICAL_APP_FILES.includes("Contents/Resources/icon.icns"));
+
+  const source = fs.readFileSync(BUILD_DESKTOP_SCRIPT, "utf8");
+  const signCall = source.indexOf("signFinalMacApp(appPath)");
+  const dmgCall = source.indexOf("createVerifiedMacDmg(appPath");
+  assert.ok(signCall > 0 && dmgCall > signCall, "macOS .app must be signed and verified before DMG creation");
+  assert.match(source, /"--verify",\s*\n\s*"--deep",\s*\n\s*"--strict"/m);
+  assert.ok(source.includes('"--force"') && source.includes('"--sign"') && source.includes('"-"'));
+  assert.ok(source.includes('"verify"') && source.includes('"attach"') && source.includes('"detach"'));
+  assert.ok(source.includes('"-readonly"'));
+  assert.ok(source.includes('"--bundles"') && source.includes('"app"'), "macOS build uses app-only bundle step");
 });

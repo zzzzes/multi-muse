@@ -76,6 +76,19 @@ pub(super) fn config_for(proxies: Vec<Value>) -> Value {
   config
 }
 
+/// 运行时配置：在 `config_for` 基础上显式写入 IPv6 路由开关（默认关闭 → 仅 IPv4，
+/// 防真实 IPv6 绕过代理泄漏；代理池显式开启时才允许 IPv6 出站）。
+pub(super) fn config_for_with_ipv6(proxies: Vec<Value>, ipv6_enabled: bool) -> Value {
+  let mut config = config_for(proxies);
+  if let Some(obj) = config.as_object_mut() {
+    obj.insert("ipv6".to_string(), json!(ipv6_enabled));
+    if let Some(dns) = obj.get_mut("dns").and_then(|v| v.as_object_mut()) {
+      dns.insert("ipv6".to_string(), json!(ipv6_enabled));
+    }
+  }
+  config
+}
+
 impl Batch {
   pub(crate) async fn start(ports: &[u16]) -> Result<Self, String> {
     Self::launch(config(ports), &[]).await

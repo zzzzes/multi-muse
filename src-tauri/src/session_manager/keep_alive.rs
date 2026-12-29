@@ -62,6 +62,7 @@ pub(super) enum KeepAliveScope {
   AllAuthenticated,
   KeepReadyOnly,
   SingleAccount(AccountKey),
+  StartupWarm(Vec<AccountKey>),
 }
 
 pub(super) fn scope_matches_account(
@@ -73,6 +74,7 @@ pub(super) fn scope_matches_account(
     KeepAliveScope::AllAuthenticated => true,
     KeepAliveScope::KeepReadyOnly => keep_ready,
     KeepAliveScope::SingleAccount(target) => target == key,
+    KeepAliveScope::StartupWarm(keys) => keep_ready || keys.contains(key),
   }
 }
 
@@ -271,6 +273,19 @@ impl SessionManager {
     }
   }
 
+  /// 回收暖池里的网页视图前先把真实登录 Cookie 同步进加密保险库。
+  /// 必须在释放 `inner` 锁后调用（内部会重新加锁并检查 10 分钟冷却）。
+  #[cfg(desktop)]
+  pub(super) async fn backup_warm_cookies_before_evict(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    keys: &[AccountKey],
+  ) {
+    for key in keys {
+      self.backup_account_cookies_to_vault(app, key.clone(), false).await;
+    }
+  }
+
   #[cfg(desktop)]
   pub(super) async fn try_self_heal_logged_out_account(
     self: &Arc<Self>,
@@ -379,11 +394,31 @@ impl SessionManager {
       keep_ready: bool,
       keep_ready_gen: u64,
       vm_due: bool,
+      vault_only: bool,
     }
+    let startup_warm = matches!(&scope, KeepAliveScope::StartupWarm(_));
     let (targets, proxy_failed_keys): (Vec<MuseVmTarget>, Vec<(AccountKey, bool, String)>) = {
       let mut locked = self.inner.lock().await;
       let mut out = Vec::new();
       let mut proxy_failed = Vec::new();
+      let isolate_startup_proxy_groups =
+        startup_warm && locked.store.settings.isolate_same_proxy_keep_alive;
+      let keep_ready_proxy_groups: HashSet<(ProviderId, String)> = if isolate_startup_proxy_groups {
+        locked
+          .store
+          .accounts
+          .iter()
+          .filter(|a| {
+            a.provider_id.is_muse()
+              && a.auth_state == AuthState::Authenticated
+              && a.keep_ready
+          })
+          .map(|a| Self::normalized_proxy_group(&locked.store, a))
+          .collect()
+      } else {
+        HashSet::new()
+      };
+      let mut claimed_startup_proxy_groups: HashSet<(ProviderId, String)> = HashSet::new();
       for acc in &locked.store.accounts {
         if !acc.provider_id.is_muse() || acc.auth_state != AuthState::Authenticated {
           continue;
@@ -394,6 +429,14 @@ impl SessionManager {
         };
         if !scope_matches_account(&scope, &key, acc.keep_ready) {
           continue;
+        }
+        if isolate_startup_proxy_groups && !acc.keep_ready {
+          let group = Self::normalized_proxy_group(&locked.store, acc);
+          if keep_ready_proxy_groups.contains(&group)
+            || !claimed_startup_proxy_groups.insert(group)
+          {
+            continue;
+          }
         }
         let proxy_url = match Self::resolve_account_effective_proxy_strict(&locked.store, acc) {
           Ok(p) => p,
@@ -446,6 +489,8 @@ impl SessionManager {
           keep_ready: acc.keep_ready,
           keep_ready_gen,
           vm_due,
+          // 启动新增的冷预热候选只读取本地已落盘 Cookie 保险箱，不触碰 WebView 存储。
+          vault_only: startup_warm && !acc.keep_ready,
         });
       }
       for (k, is_kr, err) in &proxy_failed {
@@ -491,12 +536,8 @@ impl SessionManager {
     let results: Vec<MuseVmOutcome> = stream::iter(targets)
       .map(|t| async move {
         let route_fp = Self::proxy_url_fingerprint(t.proxy_url.as_ref());
-        let base_specs = match self
-          .read_cookie_specs_for_vault(app, &t.key, &t.allowed_hosts, &t.entry_url)
-          .await
-        {
-          Some(specs) => specs,
-          None => match cookie_vault::load_account_cookies(&t.app_data_dir, &t.key) {
+        let base_specs = if t.vault_only {
+          match cookie_vault::load_account_cookies(&t.app_data_dir, &t.key) {
             Some(entry) => entry.cookies,
             None => {
               return MuseVmOutcome {
@@ -509,7 +550,28 @@ impl SessionManager {
                 err: Some("缺少 Muse 登录 Cookie".to_string()),
               };
             }
-          },
+          }
+        } else {
+          match self
+            .read_cookie_specs_for_vault(app, &t.key, &t.allowed_hosts, &t.entry_url)
+            .await
+          {
+            Some(specs) => specs,
+            None => match cookie_vault::load_account_cookies(&t.app_data_dir, &t.key) {
+              Some(entry) => entry.cookies,
+              None => {
+                return MuseVmOutcome {
+                  key: t.key,
+                  keep_ready_gen: t.keep_ready_gen,
+                  route_fp,
+                  vm_ok: t.vm_due.then_some(false),
+                  channel_ok: false,
+                  still_keep_ready: t.keep_ready,
+                  err: Some("缺少 Muse 登录 Cookie".to_string()),
+                };
+              }
+            },
+          }
         };
         let cookie_header = cookie_vault::cookie_specs_to_header(&base_specs, "muse.ai");
         if cookie_header.is_empty() {
@@ -1012,6 +1074,7 @@ mod keep_alive_tests {
       timezone: None,
       locale: None,
       avatar_url: None,
+      custom_avatar: None,
       quota_text: None,
       quota_percent: None,
       quota_detail: None,
@@ -1024,6 +1087,20 @@ mod keep_alive_tests {
       keep_ready_updated_at_ms: None,
       cue_agents: Vec::new(),
       active_cue_agent_uid: None,
+      proxy_mode: None,
+      tags: Vec::new(),
+      color: None,
+      default_role: None,
+      proxy_auto_align: None,
+      proxy_dns_remote: None,
+      proxy_block_ipv6: None,
+      webrtc_guard: None,
+      fingerprint_reset_nonce: None,
+      exit_ip: None,
+      exit_region: None,
+      exit_checked_at_ms: None,
+      exit_latency_ms: None,
+      exit_protocol: None,
     }
   }
 

@@ -1933,7 +1933,9 @@ __MAAM_AUTO_APPROVE_WATCHER__
 #[cfg(desktop)]
 pub(super) const DOM_PAINT_READY_JS: &str = r#"(() => {
   try {
-    if (location.href === 'about:blank') return false;
+    if (location.href === 'about:blank') {
+      return JSON.stringify({ paintReady: false, inputReady: false, blocked: true });
+    }
     if (document.readyState === 'loading') return false;
     const body = document.body;
     if (!body) return false;
@@ -1998,8 +2000,8 @@ pub(super) const DOM_PAINT_READY_JS: &str = r#"(() => {
       if (!s) return true;
       return /^(?:loading|加载中|正在加载|请稍候|please wait|meta|muse|hark)$/i.test(s);
     };
-    const makeResult = (paintReady, inputReady) =>
-      JSON.stringify({ paintReady: Boolean(paintReady), inputReady: Boolean(inputReady) });
+    const makeResult = (paintReady, inputReady, blocked) =>
+      JSON.stringify({ paintReady: Boolean(paintReady), inputReady: Boolean(inputReady), blocked: Boolean(blocked) });
     const hasVisibleInteractive = (sel) => {
       const els = body.querySelectorAll(sel);
       for (let i = 0; i < els.length && i < 60; i++) {
@@ -2045,6 +2047,29 @@ pub(super) const DOM_PAINT_READY_JS: &str = r#"(() => {
       return false;
     };
 
+    const bodyPlainText = (body.innerText || '').trim();
+    const harkUnauthorized = (() => {
+      if (!isHark) return false;
+      const root = document.getElementById('root');
+      const rootText = root ? (root.innerText || '').trim() : '';
+      return rootText.length < 4 && bodyPlainText === 'Unauthorized';
+    })();
+    const hasVisibleErrorAction = (() => {
+      const els = body.querySelectorAll('button, a, [role="button"]');
+      for (let i = 0; i < els.length && i < 40; i++) {
+        const el = els[i];
+        if (!isTrulyVisible(el)) continue;
+        const label = ((el.innerText || el.textContent || (el.getAttribute && el.getAttribute('aria-label')) || '') + '').trim();
+        if (/^(?:重试|Try again|退出|Log out)$/i.test(label)) return true;
+      }
+      return false;
+    })();
+    const explicitErrorScreen = hasVisibleErrorAction && /(?:^|\n|\s)(?:出错了|Something went wrong|Application Error|应用出错)\s*(?:\n|$)/.test(bodyPlainText);
+    const networkErrorScreen = /(?:This site can.t be reached|Safari can.t open the page|无法访问此网站|无法打开该页面|Webpage not available)/i.test(bodyPlainText) && !hasVisibleComposer();
+    if (harkUnauthorized || explicitErrorScreen || networkErrorScreen || (isMuse && /^\/blocked\b/.test(location.pathname))) {
+      return makeResult(false, false, true);
+    }
+
     const composerReady = hasVisibleComposer();
     const loginReady = composerReady ? false : hasVisibleLoginControl();
     let domReady = false;
@@ -2082,8 +2107,14 @@ pub(super) const DOM_PAINT_READY_JS: &str = r#"(() => {
         const hasControl = hasVisibleInteractive(interactiveSel);
         const hasInput = hasVisibleInteractive('input:not([type="hidden"]), textarea, [contenteditable="true"]');
         const hasText = bodyText.length >= 12 && !isLoadingOnlyText(bodyText);
-        domReady = (composerReady || loginReady) || (hasControl && (hasText || hasInput));
-        inputReady = domReady && (composerReady || loginReady);
+        const bodyRect = body.getBoundingClientRect ? body.getBoundingClientRect() : null;
+        const hasVisibleShell = Boolean(
+          bodyRect && bodyRect.height >= 120 &&
+          (bodyText.length > 0 ||
+            hasVisibleInteractive('main, [role="main"], header, nav, section, article, [class*="shell" i], [class*="layout" i], [class*="header" i]'))
+        );
+        domReady = (composerReady || loginReady) || (hasControl && (hasText || hasInput)) || hasVisibleShell;
+        inputReady = composerReady || loginReady;
       } else {
         const hasContentText = bodyText.length >= 20 && !isLoadingOnlyText(bodyText);
         const hasLayoutOrContent = hasVisibleInteractive('main, article, section, form, nav, header, input:not([type="hidden"]), textarea, [contenteditable="true"], button, [role="button"], a[href], img, canvas, video, iframe');
@@ -2099,30 +2130,31 @@ pub(super) const DOM_PAINT_READY_JS: &str = r#"(() => {
       return makeResult(false, false);
     }
 
+    const visHidden = document.visibilityState === 'hidden';
     if (!window.__maamReadySince) {
       window.__maamReadySince = Date.now();
       window.__maamReadyFrames = 0;
-      if (typeof requestAnimationFrame === 'function') {
+      if (!visHidden && typeof requestAnimationFrame === 'function') {
         const step = () => {
           window.__maamReadyFrames = (window.__maamReadyFrames || 0) + 1;
-          if ((window.__maamReadyFrames || 0) < 3) {
-            requestAnimationFrame(step);
-          }
         };
         requestAnimationFrame(step);
+      }
+      if (visHidden || typeof requestAnimationFrame !== 'function') {
+        return makeResult(true, inputReady);
       }
       return makeResult(false, false);
     }
 
     const painted = document.visibilityState === 'hidden'
-      ? (Date.now() - window.__maamReadySince) >= 80
-      : (window.__maamReadyFrames || 0) >= 2 || (Date.now() - window.__maamReadySince) >= 400;
+      ? true
+      : (window.__maamReadyFrames || 0) >= 1 || (Date.now() - window.__maamReadySince) >= 60;
     if (!painted) {
       return makeResult(false, false);
     }
     return makeResult(true, inputReady);
   } catch (_) {
-    return JSON.stringify({ paintReady: false, inputReady: false });
+    return JSON.stringify({ paintReady: false, inputReady: false, blocked: false, probeFailed: true });
   }
 })()"#;
 

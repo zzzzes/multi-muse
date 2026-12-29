@@ -4,6 +4,7 @@ fn dot_callback_state_matches(expected: &str, supplied: Option<&str>) -> bool {
   supplied.map(str::trim) == Some(expected.trim())
 }
 
+#[cfg(any(desktop, target_os = "android"))]
 fn take_cue_callback_entry(
   state: &mut PendingCueLoginState,
   parsed_nonce: Option<&str>,
@@ -2581,11 +2582,20 @@ impl SessionManager {
           return Err(format!("小豆登录代理不可用: {err}"));
         }
       };
+      let auth_has_proxy = resolved_mobile_proxy.is_some();
+      let auth_fp_profile = crate::account_env::fingerprint_profile_for(
+        &account.uuid,
+        account.fingerprint_reset_nonce.unwrap_or(0),
+        current_platform_name(),
+      );
+      let auth_fp_js = crate::account_env::build_fingerprint_init_js(&auth_fp_profile);
       let timezone_init_script = Self::build_mobile_session_init_script(
         locale.as_deref(),
         timezone.as_deref(),
-        resolved_mobile_proxy.is_some(),
+        auth_has_proxy,
         self.auto_approve.load(Ordering::SeqCst),
+        account.webrtc_guard.unwrap_or(auth_has_proxy),
+        Some(auth_fp_js.as_str()),
       );
       let payload = crate::platform::mobile::OpenMobileAccountPayload {
         provider_id: account.provider_id.as_str().to_string(),
@@ -3229,6 +3239,7 @@ mod security_tests {
     assert!(single.latest_nonce.is_none());
   }
 
+  #[cfg(any(desktop, target_os = "android"))]
   #[test]
   fn cue_callback_nonce_rejects_wrong_and_ambiguous_missing_nonce() {
     type Waiter = Option<tokio::sync::oneshot::Sender<Result<ManagerSnapshot, String>>>;

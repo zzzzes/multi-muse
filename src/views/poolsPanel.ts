@@ -1,5 +1,5 @@
 import { escapeHtml, t, tBackend, tHtml } from "../i18n";
-import { ICON_GAUGE, ICON_REFRESH, ICON_SETTINGS, ICON_TRASH } from "../constants/ui";
+import { ICON_GAUGE, ICON_REFRESH, ICON_TRASH } from "../constants/ui";
 import type { ProxyPoolSubLatency } from "../state/uiTypes";
 import type {
   AccountRecord,
@@ -19,7 +19,7 @@ import {
   sidebarAccountName,
   supportsAccountProxy,
 } from "../utils/accountHelpers";
-import { isDesktopOnlyRoute, renderRoutePickerTrigger } from "./routePicker";
+import { getPoolNodeLatency, isDesktopOnlyRoute, renderRoutePickerTrigger } from "./routePicker";
 
 export function routeStatusText(
   state: ManagerSnapshot, acc: AccountRecord, result: { ok: boolean; latencyMs?: number | null; targetBlocked?: boolean } | undefined,
@@ -234,14 +234,69 @@ export function renderPoolsPanel(params: PoolsPanelParams): string {
   const bannerMsg =
     importMode === "clash" && clashError ? { ok: false, text: clashError } : subMessage;
 
+  const relayCfg = state.settings?.relayProxy;
+  const relayEnabled = Boolean(relayCfg?.enabled);
+  let relaySummary = t("未启用（各池直连）");
+  if (relayEnabled) {
+    const rp = relayCfg?.poolId ? pools.find((p) => p.id === relayCfg.poolId) : undefined;
+    if (rp) {
+      const rn = relayCfg?.nodeId ? resolvePoolNodeDisplayName(rp, relayCfg.nodeId) : null;
+      relaySummary = `${rp.name}${rn ? ` · ${rn}` : ` · ${t("自动选线")}`}`;
+    } else if (relayCfg?.manualUrl) {
+      relaySummary = sanitizeProxyDisplay(relayCfg.manualUrl);
+    } else {
+      relaySummary = t("已启用");
+    }
+  }
+  const topologyHtml =
+    mobile || pools.length === 0
+      ? ""
+      : `
+        <div class="pool-topo" id="pools-topology">
+          <div class="pool-topo-head">
+            <span class="pool-topo-title">${tHtml("线路拓扑")}</span>
+            <span class="pool-topo-sub">${tHtml("全局前置 → 代理池（故障转移 / IPv6 开关）→ 绑定账号")}</span>
+          </div>
+          <div class="pool-topo-flow">
+            <div class="pool-topo-node relay ${relayEnabled ? "is-on" : "is-off"}">
+              <span class="pool-topo-kicker">GLOBAL ENTRY</span>
+              <strong class="pool-topo-name">${tHtml("全局前置线路")}</strong>
+              <small class="pool-topo-meta">${escapeHtml(relaySummary)}</small>
+            </div>
+            <div class="pool-topo-link" aria-hidden="true"><span></span></div>
+            <div class="pool-topo-pools">
+              ${filteredPools
+                .map((pool) => {
+                  const bound = boundCountByPool.get(pool.id) ?? [];
+                  const subCount = (pool.subscriptionNodes ?? []).filter((n) => n.enabled && !n.unsupported).length;
+                  const totalNodes = pool.proxies.length + subCount;
+                  const failoverCount = (state.activeRoutes ?? []).filter((r) => r.poolId === pool.id && r.failoverActive).length;
+                  return `
+                    <button class="pool-topo-node pool ${pool.ipv6Enabled ? "is-v6" : ""}" data-topo-open-pool="${escapeHtml(pool.id)}" type="button" title="${tHtml("编辑代理池")}">
+                      <span class="pool-topo-kicker">POOL · ${totalNodes} ${tHtml("节点")}</span>
+                      <strong class="pool-topo-name">${escapeHtml(pool.name)}</strong>
+                      <small class="pool-topo-meta">${pool.ipv6Enabled ? tHtml("IPv6 开") : tHtml("IPv6 关")} · ${tHtml("{0} 账号", bound.length)}${failoverCount > 0 ? ` · ${tHtml("容灾 {0}", failoverCount)}` : ""}${pool.dynamicRotating ? tHtml(" · 动态轮换") : ""}</small>
+                      <span class="pool-topo-accounts">${bound.slice(0, 4).map((a) => `<i title="${escapeHtml(sidebarAccountName(a))}">${escapeHtml(Array.from(sidebarAccountName(a))[0]?.toUpperCase() ?? "?")}</i>`).join("")}${bound.length > 4 ? `<i>+${bound.length - 4}</i>` : ""}</span>
+                    </button>`;
+                })
+                .join("")}
+            </div>
+          </div>
+        </div>
+      `;
+
   return `
     <div class="wx-pools-col alma-sb-pools">
       <div class="alma-sb-section-head wx-pools-head-card">
-        <div class="alma-sb-section-label">${tHtml("代理池路由")}<span class="alma-sb-section-count">${pools.length}</span></div>
+        <div class="muse-pools-head-text">
+          <div class="alma-sb-section-label">${tHtml("路由代理池")}<span class="alma-sb-section-count">${pools.length}</span></div>
+          <div class="muse-pools-head-sub">${tHtml("Mihomo 主 · Xray 兼容 · 不修改系统代理")}</div>
+        </div>
         <span class="alma-sb-section-sub wx-pools-sub">${tHtml("{0} 已登录", loggedInCount)}</span>
-        <button id="proxy-pool-btn" class="wx-pool-icon-btn alma-sb-section-action" title="${tHtml("高级管理与前置线路")}" type="button">${ICON_SETTINGS}</button>
+        <button id="proxy-pool-btn" class="wx-pill-btn muse-pools-prefix-btn" title="${tHtml("高级管理与前置线路")}" type="button">${tHtml("全局前置线路")}</button>
       </div>
 
+      ${topologyHtml}
       ${mobile ? `<div class="wx-pools-hint">${tHtml("手机可使用手动代理或直连。")}</div>` : `
       <div class="wx-clash-import-card">
         <div class="wx-clash-tabs" role="tablist">
@@ -256,10 +311,11 @@ export function renderPoolsPanel(params: PoolsPanelParams): string {
         }
       </div>`}
 
-      <div class="wx-pool-account-routing-section">
-        <div class="wx-pool-section-head">
+      <details class="wx-pool-account-routing-section">
+        <summary class="wx-pool-section-head">
           <span class="wx-pool-section-title">${tHtml("账号节点 ({0})", proxyAccounts.length)}</span>
-        </div>
+          <span class="muse-summary-hint">${tHtml("展开为每个账号指定代理池节点 / 独立代理 / 直连")}</span>
+        </summary>
         ${
           proxyAccounts.length === 0
             ? `<div class="wx-pools-hint">${tHtml("暂无可配置代理的账号")}</div>`
@@ -335,7 +391,7 @@ export function renderPoolsPanel(params: PoolsPanelParams): string {
                   .join("")}
               </div>`
         }
-      </div>
+      </details>
 
       ${
         filteredPools.length === 0
@@ -353,18 +409,75 @@ export function renderPoolsPanel(params: PoolsPanelParams): string {
                   const bound = boundCountByPool.get(pool.id) ?? [];
                   const subCount = (pool.subscriptionNodes ?? []).filter((n) => n.enabled && !n.unsupported).length;
                   const totalNodes = pool.proxies.length + subCount;
+                  const usableSubs = (pool.subscriptionNodes ?? []).filter((n) => {
+                    if (!n.enabled || n.unsupported) return false;
+                    const lat = getPoolNodeLatency(nodeLatencyMap, pool.id, n.id);
+                    return !lat || (lat.ok && !lat.targetBlocked);
+                  }).length;
+                  const usableNodes = pool.proxies.length + usableSubs;
                   const isSpeedTesting = testingPoolId === pool.id;
                   const isRefreshingSub = refreshingSubPoolId === pool.id;
+                  const nodeRows: Array<{ id: string; label: string }> = [
+                    ...pool.proxies.map((raw) => ({ id: `manual:${raw}`, label: sanitizeProxyDisplay(raw) })),
+                    ...(pool.subscriptionNodes ?? [])
+                      .filter((n) => n.enabled && !n.unsupported)
+                      .map((n) => ({ id: n.id, label: n.name })),
+                  ];
+                  const nodeRowsHtml = nodeRows
+                    .slice(0, 6)
+                    .map((node) => {
+                      const lat = getPoolNodeLatency(nodeLatencyMap, pool.id, node.id);
+                      const pinnedNames = bound
+                        .filter((a) => (a.proxyPoolNodeId ?? "").trim() === node.id)
+                        .map((a) => sidebarAccountName(a));
+                      const usedText =
+                        pinnedNames.length > 0
+                          ? pinnedNames.slice(0, 3).join("、") + (pinnedNames.length > 3 ? ` +${pinnedNames.length - 3}` : "")
+                          : bound.length > 0
+                            ? t("池内自动分配")
+                            : t("未绑定");
+                      const latLabel =
+                        lat && lat.ok && !lat.targetBlocked
+                          ? `${lat.latencyMs} ms`
+                          : lat && lat.targetBlocked
+                            ? t("受限")
+                            : lat && !lat.ok
+                              ? t("超时")
+                              : "—";
+                      const stateCls =
+                        lat && lat.ok && !lat.targetBlocked
+                          ? pinnedNames.length >= 2
+                            ? "warn"
+                            : "ok"
+                          : lat
+                            ? lat.targetBlocked
+                              ? "warn"
+                              : "bad"
+                            : "";
+                      const stateLabel =
+                        lat && lat.ok && !lat.targetBlocked
+                          ? pinnedNames.length >= 2
+                            ? t("同出口 {0}", pinnedNames.length)
+                            : t("可用")
+                          : lat && lat.targetBlocked
+                            ? t("目标站受限")
+                            : lat && !lat.ok
+                              ? t("不可用")
+                              : t("未测速");
+                      return `<div class="muse-node-row"><span class="muse-node-name">${escapeHtml(node.label)}</span><span class="muse-node-lat">${escapeHtml(latLabel)}</span><span class="muse-node-used">${escapeHtml(usedText)}</span><span class="muse-node-st ${stateCls}">${escapeHtml(stateLabel)}</span></div>`;
+                    })
+                    .join("");
                   return `
                     <div class="wx-pool-card" data-edit-pool-id="${escapeHtml(pool.id)}">
                       <div class="wx-pool-card-top">
                         <span class="wx-pool-name">${escapeHtml(pool.name)}</span>
-                        <span class="wx-brand-tag">${totalNodes}</span>
+                        <span class="muse-pool-status st ok">${tHtml("运行中")}</span>
+                        <span class="wx-brand-tag">${tHtml("{0} 节点", totalNodes)}</span>
                         <div class="wx-pool-card-ops">
-                          <button class="wx-pool-icon-btn ${isSpeedTesting ? "spinning" : ""}" data-pool-speedtest="${escapeHtml(pool.id)}" title="${tHtml("一键测速并按延迟排序")}" type="button" ${isSpeedTesting || !totalNodes || (mobile && !pool.proxies.length) ? "disabled" : ""}>${ICON_GAUGE}</button>
+                          <button class="wx-pool-icon-btn ${isSpeedTesting ? "spinning" : ""}" data-pool-speedtest="${escapeHtml(pool.id)}" title="${tHtml("一键测速并按延迟排序")}" type="button" ${isSpeedTesting || !totalNodes || (mobile && !pool.proxies.length) ? "disabled" : ""}>${ICON_GAUGE}<span>${tHtml("测速")}</span></button>
                           ${
                             !mobile && pool.subscriptionUrl
-                              ? `<button class="wx-pool-icon-btn ${isRefreshingSub ? "spinning" : ""}" data-pool-refresh-sub="${escapeHtml(pool.id)}" title="${tHtml("一键刷新订阅节点")}" type="button" ${isRefreshingSub ? "disabled" : ""}>${ICON_REFRESH}</button>`
+                              ? `<button class="wx-pool-icon-btn ${isRefreshingSub ? "spinning" : ""}" data-pool-refresh-sub="${escapeHtml(pool.id)}" title="${tHtml("一键刷新订阅节点")}" type="button" ${isRefreshingSub ? "disabled" : ""}>${ICON_REFRESH}<span>${tHtml("刷新")}</span></button>`
                               : ""
                           }
                           <button class="wx-pool-icon-btn danger" data-pool-delete="${escapeHtml(pool.id)}" data-pool-delete-name="${escapeHtml(pool.name)}" title="${tHtml("删除代理池")}" type="button">${ICON_TRASH}</button>
@@ -373,7 +486,10 @@ export function renderPoolsPanel(params: PoolsPanelParams): string {
                       <div class="wx-pool-meta">
                         <span>${escapeHtml(pool.timezone || t("跟随系统"))}</span>
                         <span>${tHtml("{0} 账号", bound.length)}</span>
+                        <span title="${tHtml("节点延迟与可用状态：可用 {0} / 共 {1}", usableNodes, totalNodes)}">${tHtml("可用 {0}/{1}", usableNodes, totalNodes)}</span>
+                        <button class="wx-pool-ipv6-pill ${pool.ipv6Enabled ? "is-on" : ""}" data-pool-toggle-ipv6="${escapeHtml(pool.id)}" type="button" title="${tHtml("IPv6 路由开关（默认关闭：仅 IPv4 出站）")}">${pool.ipv6Enabled ? tHtml("IPv6 开") : tHtml("IPv6 关")}</button>
                       </div>
+                      ${nodeRowsHtml ? `<div class="muse-node-list">${nodeRowsHtml}</div>` : ""}
                       ${
                         bound.length > 0
                           ? `<div class="wx-pool-accounts">${bound

@@ -1,6 +1,7 @@
 import type {
   AccountKey,
   AccountRecord,
+  AccountEnvironmentReport,
   AccountUsageMetricsSummary,
   BrowserBridgeStatus,
   CloudSyncConfigQrResult,
@@ -42,6 +43,26 @@ export type AccountDraft = {
   confirmClear?: boolean;
   lightweightChat?: boolean;
   keepReady?: boolean;
+  /** 显式代理三选一草稿：pool / manual / system。 */
+  proxyModeDraft?: "pool" | "manual" | "system";
+  tagsDraft?: string;
+  colorDraft?: string;
+  proxyAutoAlignDraft?: boolean;
+  proxyDnsRemoteDraft?: boolean;
+  proxyBlockIpv6Draft?: boolean;
+  webrtcGuardDraft?: boolean;
+  /** 当前草稿代理配置是否已通过测活（保存门禁）。 */
+  proxyTestedOk?: boolean;
+  proxyProbeToken?: string | null;
+  /** 本次草稿对应的代理配置签名；草稿变化后自动失效。 */
+  proxyTestedSignature?: string | null;
+  /** 账号设置抽屉：账号环境实测结果与过程态。 */
+  envReport?: AccountEnvironmentReport | null;
+  envTesting?: boolean;
+  envError?: string | null;
+  envAligning?: boolean;
+  envResetting?: boolean;
+  envLoadedKey?: string | null;
 };
 
 export type ProxyPoolNodeTestResult = {
@@ -83,6 +104,7 @@ export type ModalMode =
       timezoneDraft: string;
       bypassTunDraft: boolean;
       dynamicRotatingDraft: boolean;
+      ipv6EnabledDraft?: boolean;
       selectedAccounts: AccountKey[];
       sourceTab: "sub" | "manual";
       subUrlDraft: string;
@@ -281,6 +303,7 @@ export type ModalMode =
       error?: string;
     }
   | { kind: "update" }
+  | { kind: "research" }
   | { kind: "cue-auth"; providerId?: ProviderId; uuid: string }
   | {
       kind: "custom-provider";

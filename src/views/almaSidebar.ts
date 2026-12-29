@@ -108,9 +108,9 @@ const ICON_PLATFORM_CHEVRON = `<svg class="alma-platform-chevron" width="12" hei
 const ICON_PLATFORM_CHECK = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
 
 const MODE_TABS: ReadonlyArray<{ id: RailTabId; label: string; title: string; icon: string }> = [
-  { id: "chats", label: "工作台", title: "消息与对话", icon: ICON_CHAT_BUBBLE },
+  { id: "chats", label: "账号", title: "账号", icon: ICON_CHAT_BUBBLE },
   { id: "groups", label: "群聊", title: "群聊（已创建的多 AI 协同群组）", icon: ICON_CONTACTS_RAIL },
-  { id: "pools", label: "代理池", title: "代理池路由", icon: ICON_POOL_RAIL },
+  { id: "pools", label: "线路", title: "线路 / 代理池", icon: ICON_POOL_RAIL },
   { id: "notes", label: "笔记", title: "全局笔记本（跨端同步 Markdown 备忘与 AI 摘录）", icon: ICON_NOTEBOOK },
 ];
 
@@ -263,6 +263,8 @@ export function renderAlmaSidebar(params: AlmaSidebarRenderParams): string {
         ${modeBtn(MODE_TABS[1], groupsBadge, groupsAlert)}
         ${modeBtn(MODE_TABS[2], 0, false)}
         ${modeBtn(MODE_TABS[3], 0, false)}
+        <span class="alma-sb-rail-spacer" aria-hidden="true"></span>
+        <button id="alma-rail-settings-btn" class="alma-sb-rail-tool" type="button" title="${tHtml("设置")}" aria-label="${tHtml("设置")}">${ICON_SETTINGS}</button>
       </nav>
       <div class="alma-sb-list-head">
         <div class="alma-sb-list-head-left">

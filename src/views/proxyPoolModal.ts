@@ -280,6 +280,11 @@ export function renderProxyPoolModalHtml(
                 <input id="pool-dynamic-rotating-checkbox" type="checkbox" ${ppModal.dynamicRotatingDraft ? "checked" : ""} ${saving ? "disabled" : ""} />
                 <span>${tHtml("动态轮换模式（按请求/连接自动换 IP，适配住宅动态代理；同代理保活不冲突）")}</span>
               </label>
+              <label class="pool-bypass-tun-row">
+                <input id="pool-ipv6-checkbox" type="checkbox" ${ppModal.ipv6EnabledDraft ? "checked" : ""} ${saving ? "disabled" : ""} />
+                <span>${tHtml("启用 IPv6 出口路由（默认关闭：仅 IPv4 出站，防止真实 IPv6 绕过代理泄漏）")}</span>
+              </label>
+              <div class="modal-hint">${tHtml("节点地址支持动态模板：{account} / {session} / {rand}（例如 http://user-session-{session}@host:port）；同地区故障自动转移与全局前置线路可在本页配置。")}</div>
             </div>
             <div class="proxy-pool-col">
               <div class="pool-label-row">

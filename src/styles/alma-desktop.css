@@ -4487,3 +4487,694 @@ body.wx-col-resizing .desktop-shell.wx-desktop .alma-sidebar-resizer::after {
     -webkit-backdrop-filter: none;
   }
 }
+
+/* ==========================================================================
+   Muse 多账号工作台（账号中心）
+   · 极窄主导航 rail（48px，绝对定位在侧栏左侧，不影响 5 条几何红线与折叠归零）
+   · 账号行周额度进度 / 重置时间 / 出口地区 / 行尾齿轮
+   · 顶栏紧凑环境胶囊 + 右上主题切换 + 调研依据
+   · 账号设置抽屉（右侧滑出，复用 modal_active 原生 WebView 让位）
+   ========================================================================== */
+
+/* 1. 极窄 rail + 账号列 */
+.desktop-shell.wx-desktop .alma-sidebar {
+  padding-left: 48px;
+  background: linear-gradient(to right, var(--mm-rail-bg) 0, var(--mm-rail-bg) 48px, var(--mm-list-bg) 48px, var(--mm-list-bg) 100%);
+}.desktop-shell.wx-desktop .alma-sb-modes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 48px;
+  height: auto;
+  margin: 0;
+  padding: 46px 6px 10px;
+  gap: 4px;
+  align-items: center;
+  border-right: 1px solid var(--mm-border);
+  background: var(--mm-rail-bg);
+  box-sizing: border-box;
+  z-index: 2;
+}.desktop-shell.wx-desktop .alma-sb-mode {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 9px;
+  flex: 0 0 36px;
+}.desktop-shell.wx-desktop .alma-sb-mode-label {
+  display: none;
+}.desktop-shell.wx-desktop .alma-sb-mode-dot {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  margin: 0;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 8.5px;
+  line-height: 14px;
+}.desktop-shell.wx-desktop .alma-sb-mode-dot.micro {
+  top: 6px;
+  right: 5px;
+  min-width: 6px;
+  width: 6px;
+  height: 6px;
+}.desktop-shell.wx-desktop .alma-sb-rail-spacer {
+  flex: 1 1 auto;
+  min-height: 8px;
+}.desktop-shell.wx-desktop .alma-sb-rail-tool {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}.desktop-shell.wx-desktop .alma-sb-rail-tool svg {
+  width: 16px;
+  height: 16px;
+}.desktop-shell.wx-desktop .alma-sb-rail-tool:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}
+
+/* 单一齿轮：rail 底部设置按钮为唯一齿轮入口，隐藏底栏重复设置按钮（DOM 保留以兼容既有钩子） */
+.desktop-shell.wx-desktop .alma-sb-footer #settings-btn {
+  display: none;
+}.desktop-shell.wx-desktop .alma-sb-head {
+  padding-left: 12px;
+}.desktop-shell.wx-desktop.is-macos .alma-sb-head,
+.desktop-shell.wx-desktop .alma-sb-head.is-macos {
+  padding-left: 78px;
+}
+
+/* 2. 账号行：周额度进度 + 出口地区 + 行尾齿轮 */
+.desktop-shell.wx-desktop .account-row .exit-region-pill {
+  color: var(--mm-text-sub);
+}.desktop-shell.wx-desktop .account-row .account-row-quota {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--mm-text-muted);
+  font-variant-numeric: tabular-nums;
+}.desktop-shell.wx-desktop .account-row-quota-track {
+  flex: 1 1 auto;
+  min-width: 28px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--mm-input-bg);
+  overflow: hidden;
+}.desktop-shell.wx-desktop .account-row-quota-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mm-accent);
+  transition: width 0.24s ease;
+}.desktop-shell.wx-desktop .account-row-quota.low .account-row-quota-fill,
+.desktop-shell.wx-desktop .account-row-quota.extra .account-row-quota-fill {
+  background: var(--alma-warn);
+}.desktop-shell.wx-desktop .account-row-quota.limited .account-row-quota-fill {
+  background: var(--mm-danger, #d9534f);
+}.desktop-shell.wx-desktop .account-row-quota-pct {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: var(--mm-text-sub);
+}.desktop-shell.wx-desktop .account-row-quota-reset {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .account-row .avatar-wrap {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--account-color, transparent) 70%, transparent);
+  border-radius: 50%;
+}.desktop-shell.wx-desktop .account-row-gear-btn {
+  color: var(--mm-text-muted);
+}
+
+/* 3. 顶栏紧凑环境胶囊 + 右上入口 */
+.desktop-shell.wx-desktop .alma-env-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  max-width: 190px;
+  padding: 0 9px;
+  margin-left: 6px;
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-sub);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}.desktop-shell.wx-desktop .alma-env-capsule:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}.desktop-shell.wx-desktop .alma-env-capsule-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 6px;
+  background: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .alma-env-capsule.ok .alma-env-capsule-dot {
+  background: var(--mm-online);
+}.desktop-shell.wx-desktop .alma-env-capsule.unknown .alma-env-capsule-dot {
+  background: var(--alma-warn);
+}.desktop-shell.wx-desktop .alma-env-capsule-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}.desktop-shell.wx-desktop .stage-research-btn {
+  padding: 0 8px;
+  font-size: 11.5px;
+  color: var(--mm-text-sub);
+}
+
+/* 4. 账号设置抽屉 */
+.desktop-shell.wx-desktop .muse-account-settings-overlay {
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+}.desktop-shell.wx-desktop .muse-account-drawer {
+  width: min(460px, 94vw);
+  height: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--mm-surface, var(--mm-card-bg));
+  color: var(--mm-text);
+  border-left: 1px solid var(--mm-border);
+  box-shadow: -18px 0 48px rgba(0, 0, 0, 0.18);
+  animation: muse-drawer-in 0.2s ease;
+}
+
+@keyframes muse-drawer-in {
+  from { transform: translateX(18px); opacity: 0.6; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.desktop-shell.wx-desktop .muse-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--mm-border);
+  flex-shrink: 0;
+}.desktop-shell.wx-desktop .muse-drawer-head-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}.desktop-shell.wx-desktop .muse-drawer-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--mm-input-bg);
+  color: var(--mm-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 650;
+  font-size: 13px;
+  flex-shrink: 0;
+}.desktop-shell.wx-desktop .muse-drawer-head-text {
+  min-width: 0;
+}.desktop-shell.wx-desktop .muse-drawer-title {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+}.desktop-shell.wx-desktop .muse-drawer-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--mm-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}.desktop-shell.wx-desktop .muse-drawer-close {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}.desktop-shell.wx-desktop .muse-drawer-close:hover {
+  background: var(--mm-list-hover);
+  color: var(--mm-text);
+}.desktop-shell.wx-desktop .muse-drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}.desktop-shell.wx-desktop .muse-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--mm-border);
+}.desktop-shell.wx-desktop .muse-drawer-section:last-of-type {
+  border-bottom: none;
+  padding-bottom: 0;
+}.desktop-shell.wx-desktop .muse-drawer-section-title {
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--mm-text-sub);
+}.desktop-shell.wx-desktop .muse-drawer-section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}.desktop-shell.wx-desktop .muse-drawer-section-title-row .muse-drawer-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}.desktop-shell.wx-desktop .muse-drawer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}.desktop-shell.wx-desktop .muse-drawer-label {
+  font-size: 11px;
+  color: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .muse-drawer-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 12.5px;
+  border-radius: 8px;
+  border: 1px solid var(--mm-border);
+  background: var(--mm-input-bg);
+  color: var(--mm-text);
+  padding: 7px 9px;
+}.desktop-shell.wx-desktop .muse-drawer-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--mm-text-muted);
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mm-text) 3.5%, transparent);
+}.desktop-shell.wx-desktop .muse-color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}.desktop-shell.wx-desktop .muse-color-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--mm-border);
+  background: var(--swatch, transparent);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0;
+}.desktop-shell.wx-desktop .muse-color-swatch.is-none {
+  background:
+    linear-gradient(45deg, transparent 44%, var(--mm-text-muted) 46%, var(--mm-text-muted) 54%, transparent 56%),
+    var(--mm-input-bg);
+  color: var(--mm-text);
+}.desktop-shell.wx-desktop .muse-color-swatch.active {
+  border-color: var(--mm-text);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mm-text) 20%, transparent);
+}.desktop-shell.wx-desktop .muse-mode-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}.desktop-shell.wx-desktop .muse-mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 32px 9px 11px;
+  border: 1px solid var(--mm-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mm-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}.desktop-shell.wx-desktop .muse-mode-card:hover:not(:disabled) {
+  background: var(--mm-list-hover);
+}.desktop-shell.wx-desktop .muse-mode-card.active {
+  border-color: var(--mm-accent);
+  background: color-mix(in srgb, var(--mm-accent) 8%, transparent);
+}.desktop-shell.wx-desktop .muse-mode-card:disabled {
+  opacity: 0.55;
+  cursor: default;
+}.desktop-shell.wx-desktop .muse-mode-card-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}.desktop-shell.wx-desktop .muse-mode-card-desc {
+  font-size: 10.5px;
+  color: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .muse-mode-card-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--mm-border-strong, var(--mm-border));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mm-accent-fg, #fff);
+}.desktop-shell.wx-desktop .muse-mode-card.active .muse-mode-card-check {
+  background: var(--mm-accent);
+  border-color: var(--mm-accent);
+}.desktop-shell.wx-desktop .muse-proxy-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}.desktop-shell.wx-desktop .muse-drawer-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--mm-text-sub);
+  margin: 0;
+}.desktop-shell.wx-desktop .muse-proxy-actions {
+  display: flex;
+  gap: 7px;
+}.desktop-shell.wx-desktop .muse-drawer-action-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+}.desktop-shell.wx-desktop .muse-proxy-result {
+  border: 1px solid var(--mm-border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: color-mix(in srgb, var(--mm-text) 2.5%, transparent);
+}.desktop-shell.wx-desktop .muse-proxy-result.ok {
+  border-color: color-mix(in srgb, var(--mm-online) 45%, var(--mm-border));
+}.desktop-shell.wx-desktop .muse-proxy-result.warn {
+  border-color: color-mix(in srgb, var(--alma-warn) 55%, var(--mm-border));
+}.desktop-shell.wx-desktop .muse-proxy-result.err {
+  border-color: color-mix(in srgb, var(--mm-danger, #d9534f) 55%, var(--mm-border));
+}.desktop-shell.wx-desktop .muse-proxy-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+}.desktop-shell.wx-desktop .muse-proxy-result.ok .muse-proxy-result-badge {
+  color: var(--mm-online);
+}.desktop-shell.wx-desktop .muse-proxy-result.warn .muse-proxy-result-badge {
+  color: var(--alma-warn-text, var(--alma-warn));
+}.desktop-shell.wx-desktop .muse-proxy-result.err .muse-proxy-result-badge {
+  color: var(--mm-danger, #d9534f);
+}.desktop-shell.wx-desktop .muse-proxy-result-latency {
+  font-variant-numeric: tabular-nums;
+  color: var(--mm-text-sub);
+  font-weight: 600;
+}.desktop-shell.wx-desktop .muse-proxy-result-grid,
+.desktop-shell.wx-desktop .muse-env-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}.desktop-shell.wx-desktop .muse-env-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .muse-env-kv strong {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mm-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}.desktop-shell.wx-desktop .muse-proxy-result-msg {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--mm-text-muted);
+  word-break: break-word;
+}.desktop-shell.wx-desktop .muse-proxy-gate {
+  font-size: 11px;
+  color: var(--alma-warn-text, var(--alma-warn));
+  background: color-mix(in srgb, var(--alma-warn) 12%, transparent);
+  border-radius: 7px;
+  padding: 6px 8px;
+}.desktop-shell.wx-desktop .muse-proxy-gate.is-ok {
+  color: var(--mm-online);
+  background: color-mix(in srgb, var(--mm-online) 12%, transparent);
+}.desktop-shell.wx-desktop .muse-env-card {
+  border: 1px solid var(--mm-border);
+  border-radius: 9px;
+  padding: 8px 9px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: transparent;
+}.desktop-shell.wx-desktop .muse-env-card-label {
+  font-size: 10px;
+  color: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .muse-env-card-value {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}.desktop-shell.wx-desktop .muse-env-card-value.is-err {
+  color: var(--mm-danger, #d9534f);
+}.desktop-shell.wx-desktop .muse-env-card-value.is-warn {
+  color: var(--alma-warn-text, var(--alma-warn));
+}.desktop-shell.wx-desktop .muse-env-card-sub {
+  font-size: 10px;
+  color: var(--mm-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}.desktop-shell.wx-desktop .muse-env-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}.desktop-shell.wx-desktop .muse-drawer-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mm-text) 3%, transparent);
+  cursor: pointer;
+}.desktop-shell.wx-desktop .muse-drawer-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}.desktop-shell.wx-desktop .muse-drawer-toggle-label {
+  font-size: 12px;
+  font-weight: 550;
+}.desktop-shell.wx-desktop .muse-drawer-toggle-hint {
+  font-size: 10px;
+  color: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .muse-drawer-switch {
+  flex: 0 0 auto;
+  accent-color: var(--mm-accent);
+}.desktop-shell.wx-desktop .muse-env-time-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}.desktop-shell.wx-desktop .muse-env-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}.desktop-shell.wx-desktop .muse-env-fp-card {
+  border: 1px solid var(--mm-border);
+  border-radius: 10px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: color-mix(in srgb, var(--mm-text) 2%, transparent);
+}.desktop-shell.wx-desktop .muse-env-fp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}.desktop-shell.wx-desktop .muse-env-section-label {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--mm-text-sub);
+}.desktop-shell.wx-desktop .muse-fp-seed {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: var(--mm-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}.desktop-shell.wx-desktop .muse-env-fp-summary {
+  font-size: 11px;
+  color: var(--mm-text-sub);
+}.desktop-shell.wx-desktop .muse-env-fp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}.desktop-shell.wx-desktop .muse-fp-fonts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}.desktop-shell.wx-desktop .muse-fp-fonts-label {
+  font-size: 10px;
+  color: var(--mm-text-muted);
+  margin-right: 2px;
+}.desktop-shell.wx-desktop .muse-fp-chip {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--mm-input-bg);
+  color: var(--mm-text-sub);
+}.desktop-shell.wx-desktop .muse-env-empty-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .muse-env-error,
+.desktop-shell.wx-desktop .muse-env-leak {
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 7px 9px;
+  border-radius: 8px;
+  color: var(--mm-danger, #d9534f);
+  background: color-mix(in srgb, var(--mm-danger, #d9534f) 12%, transparent);
+}.desktop-shell.wx-desktop .muse-env-issues {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}.desktop-shell.wx-desktop .muse-env-issues-title {
+  font-size: 10.5px;
+  color: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .muse-env-issue {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--alma-warn) 14%, transparent);
+  color: var(--alma-warn-text, var(--alma-warn));
+}.desktop-shell.wx-desktop .muse-env-msg {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--mm-text-muted);
+}.desktop-shell.wx-desktop .muse-env-msg.is-bad {
+  color: var(--mm-danger, #d9534f);
+}.desktop-shell.wx-desktop .muse-env-msg.is-ok {
+  color: var(--mm-online);
+}.desktop-shell.wx-desktop .muse-login-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}.desktop-shell.wx-desktop .muse-drawer-danger-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 2px;
+}.desktop-shell.wx-desktop .muse-link-danger {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 11px;
+  color: var(--mm-text-muted);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}.desktop-shell.wx-desktop .muse-link-danger:hover {
+  color: var(--mm-danger, #d9534f);
+}.desktop-shell.wx-desktop .muse-drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--mm-border);
+  flex-shrink: 0;
+  background: var(--mm-surface, var(--mm-card-bg));
+}.desktop-shell.wx-desktop .muse-drawer-footer .btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+/* 5. 线路页 IPv6 开关徽标 */
+.desktop-shell.wx-desktop .wx-pool-ipv6-pill {
+  border: 1px solid var(--mm-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mm-text-muted);
+  font-size: 10px;
+  padding: 1px 7px;
+  cursor: pointer;
+}.desktop-shell.wx-desktop .wx-pool-ipv6-pill.is-on {
+  color: var(--mm-text);
+  border-color: var(--mm-accent);
+  background: color-mix(in srgb, var(--mm-accent) 10%, transparent);
+}
+
+/* 6. 调研依据弹窗 */
+.desktop-shell.wx-desktop .muse-research-card {
+  max-width: 520px;
+}.desktop-shell.wx-desktop .muse-research-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}.desktop-shell.wx-desktop .muse-research-item {
+  padding: 8px 10px;
+  border: 1px solid var(--mm-border, rgba(128, 128, 128, 0.25));
+  border-radius: 9px;
+}.desktop-shell.wx-desktop .muse-research-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}.desktop-shell.wx-desktop .muse-research-repo {
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--mm-text-muted, #6c6c75);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}.desktop-shell.wx-desktop .muse-research-note {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--mm-text-muted, #6c6c75);
+}
+
+@media (max-width: 720px) {
+.desktop-shell.wx-desktop .muse-proxy-result-grid,
+.desktop-shell.wx-desktop .muse-env-grid,
+.desktop-shell.wx-desktop .muse-env-fp-grid,
+.desktop-shell.wx-desktop .muse-env-time-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

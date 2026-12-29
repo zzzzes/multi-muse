@@ -7,7 +7,7 @@
 <p align="center"><a href="README.md">简体中文</a> | <strong>English</strong></p>
 
 <p align="center">Cross-platform isolated multi-account AI workbench built with Tauri 2 and native TypeScript / Vite.<br>
-v2.2.0 · Apache-2.0 · <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+v3.0.1 · Apache-2.0 · <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## Installation
 

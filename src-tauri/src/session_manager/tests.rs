@@ -17,6 +17,7 @@
       timezone: None,
       locale: None,
       avatar_url: None,
+      custom_avatar: None,
       quota_text: None,
       quota_percent: None,
       quota_detail: None,
@@ -29,6 +30,20 @@
       keep_ready_updated_at_ms: None,
       cue_agents: Vec::new(),
       active_cue_agent_uid: None,
+      proxy_mode: None,
+      tags: Vec::new(),
+      color: None,
+      default_role: None,
+      proxy_auto_align: None,
+      proxy_dns_remote: None,
+      proxy_block_ipv6: None,
+      webrtc_guard: None,
+      fingerprint_reset_nonce: None,
+      exit_ip: None,
+      exit_region: None,
+      exit_checked_at_ms: None,
+      exit_latency_ms: None,
+      exit_protocol: None,
     }
   }
 
@@ -3228,6 +3243,7 @@
       subscription_updated_at_ms: None,
       bypass_tun: false,
       dynamic_rotating: false,
+      ipv6_enabled: false,
       updated_at_ms: 1,
     };
 
@@ -3396,15 +3412,304 @@
 
   #[cfg(desktop)]
   #[test]
-  fn early_visibility_requires_input_and_the_same_page() {
-    let start = Url::parse("https://example.test/chat").unwrap();
-    let other = Url::parse("https://example.test/other").unwrap();
+  fn early_visibility_requires_paint_and_allowed_provider_url() {
+    let spec = resolve_provider(&ProviderId::muse()).expect("muse provider spec");
+    let start = Url::parse("https://muse.ai/").unwrap();
+    let spa = Url::parse("https://muse.ai/c/thread-1").unwrap();
+    let login = Url::parse("https://muse.ai/login").unwrap();
+    let external = Url::parse("https://evil.example/").unwrap();
+    let http = Url::parse("http://muse.ai/").unwrap();
+    let blank = Url::parse("about:blank").unwrap();
     let painted = SessionManager::parse_readiness_state_raw(r#"{"paintReady":true}"#);
     let ready = SessionManager::parse_readiness_state_raw(r#"{"inputReady":true}"#);
-    assert!(!painted.ready_before_finish(&start, Some(&start)));
-    assert!(!ready.ready_before_finish(&start, None));
-    assert!(!ready.ready_before_finish(&start, Some(&other)));
-    assert!(ready.ready_before_finish(&start, Some(&start)));
+    let unpainted = super::webview_lifecycle::WebviewReadiness::default();
+    assert!(!unpainted.ready_before_finish(&spec, Some(&start)));
+    assert!(painted.ready_before_finish(&spec, Some(&start)));
+    assert!(
+      painted.ready_before_finish(&spec, Some(&spa)),
+      "painted SPA same-site navigation must be allowed before load finished"
+    );
+    assert!(ready.ready_before_finish(&spec, Some(&login)));
+    assert!(!painted.ready_before_finish(&spec, None));
+    assert!(!painted.ready_before_finish(&spec, Some(&external)));
+    assert!(!painted.ready_before_finish(&spec, Some(&http)));
+    assert!(!painted.ready_before_finish(&spec, Some(&blank)));
+    assert!(ready.ready_before_finish(&spec, Some(&spa)));
+    let blocked = SessionManager::parse_readiness_state_raw(
+      r#"{"paintReady":true,"inputReady":true,"blocked":true}"#,
+    );
+    assert!(!blocked.ready_before_finish(&spec, Some(&start)));
+    let failed_probe = SessionManager::parse_readiness_state_raw(
+      r#"{"paintReady":true,"inputReady":true,"probeFailed":true}"#,
+    );
+    assert!(!failed_probe.ready_before_finish(&spec, Some(&start)));
+  }
+
+  #[cfg(desktop)]
+  #[test]
+  fn early_reveal_on_page_started_allows_redirects_and_rejects_unsafe_states() {
+    let spec = resolve_provider(&ProviderId::muse()).expect("muse provider spec");
+    let same_site = Url::parse("https://muse.ai/c/thread-1").unwrap();
+    let external = Url::parse("https://evil.example/").unwrap();
+    let blank = Url::parse("about:blank").unwrap();
+    let base = super::webview_lifecycle::EarlyRevealPageStartedInput {
+      profile_verified: true,
+      navigation_reached: false,
+      started_gen: 2,
+      slot_present: true,
+      slot_committed: false,
+      slot_matches_key: true,
+      slot_view_instance_id: 7,
+      view_instance_id: 7,
+      spec: &spec,
+      started_url: &same_site,
+    };
+    assert!(
+      SessionManager::should_start_early_reveal_on_page_started(base),
+      "same-site redirect before load finish must keep early reveal alive"
+    );
+    for started_gen in [1u64, 3, 4] {
+      assert!(SessionManager::should_start_early_reveal_on_page_started(
+        super::webview_lifecycle::EarlyRevealPageStartedInput { started_gen, ..base }
+      ));
+    }
+    assert!(!SessionManager::should_start_early_reveal_on_page_started(
+      super::webview_lifecycle::EarlyRevealPageStartedInput { started_gen: 5, ..base }
+    ));
+    assert!(!SessionManager::should_start_early_reveal_on_page_started(
+      super::webview_lifecycle::EarlyRevealPageStartedInput { profile_verified: false, ..base }
+    ));
+    assert!(!SessionManager::should_start_early_reveal_on_page_started(
+      super::webview_lifecycle::EarlyRevealPageStartedInput { navigation_reached: true, ..base }
+    ));
+    assert!(!SessionManager::should_start_early_reveal_on_page_started(
+      super::webview_lifecycle::EarlyRevealPageStartedInput { slot_present: false, ..base }
+    ));
+    assert!(!SessionManager::should_start_early_reveal_on_page_started(
+      super::webview_lifecycle::EarlyRevealPageStartedInput { slot_committed: true, ..base }
+    ));
+    assert!(!SessionManager::should_start_early_reveal_on_page_started(
+      super::webview_lifecycle::EarlyRevealPageStartedInput { slot_matches_key: false, ..base }
+    ));
+    assert!(!SessionManager::should_start_early_reveal_on_page_started(
+      super::webview_lifecycle::EarlyRevealPageStartedInput { slot_view_instance_id: 8, ..base }
+    ));
+    assert!(
+      !SessionManager::should_start_early_reveal_on_page_started(
+        super::webview_lifecycle::EarlyRevealPageStartedInput { started_url: &external, ..base }
+      ),
+      "external origin must never start early reveal"
+    );
+    assert!(
+      !SessionManager::should_start_early_reveal_on_page_started(
+        super::webview_lifecycle::EarlyRevealPageStartedInput { started_url: &blank, ..base }
+      ),
+      "about:blank must never start early reveal"
+    );
+  }
+
+  #[cfg(desktop)]
+  #[test]
+  fn foreground_before_finish_reveal_requires_verified_allowed_url_and_900ms_fallback() {
+    let base = super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+      before_load_finished: true,
+      is_foreground_waiting: true,
+      paint_ready: false,
+      input_ready: false,
+      probe_ok: true,
+      blocked: false,
+      elapsed_ms: 0,
+      profile_verified: true,
+      url_allowed: true,
+    };
+    assert!(
+      !SessionManager::should_reveal_foreground_before_finish(base),
+      "unpainted page must remain covered before the 900ms fallback"
+    );
+    assert!(SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput { paint_ready: true, ..base }
+    ));
+    assert!(SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput { input_ready: true, ..base }
+    ));
+    assert!(SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput { elapsed_ms: 900, ..base }
+    ));
+    assert!(!SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput { elapsed_ms: 899, ..base }
+    ));
+    assert!(!SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+        elapsed_ms: 900,
+        profile_verified: false,
+        ..base
+      }
+    ));
+    assert!(!SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+        elapsed_ms: 900,
+        url_allowed: false,
+        ..base
+      }
+    ));
+    assert!(!SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+        paint_ready: true,
+        profile_verified: false,
+        ..base
+      }
+    ));
+    assert!(!SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput { paint_ready: true, url_allowed: false, ..base }
+    ));
+    assert!(!SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+        before_load_finished: false,
+        paint_ready: true,
+        ..base
+      }
+    ));
+    assert!(!SessionManager::should_reveal_foreground_before_finish(
+      super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+        is_foreground_waiting: false,
+        paint_ready: true,
+        ..base
+      }
+    ));
+    assert!(
+      !SessionManager::should_reveal_foreground_before_finish(
+        super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+          elapsed_ms: 900,
+          probe_ok: false,
+          ..base
+        }
+      ),
+      "failed readiness probe must not be treated as painted"
+    );
+    assert!(
+      !SessionManager::should_reveal_foreground_before_finish(
+        super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+          elapsed_ms: 900,
+          blocked: true,
+          ..base
+        }
+      ),
+      "explicit error page / Hark Unauthorized must never use the timeout reveal"
+    );
+    assert!(
+      !SessionManager::should_reveal_foreground_before_finish(
+        super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+          elapsed_ms: 900,
+          url_allowed: false,
+          ..base
+        }
+      ),
+      "about:blank and external pages remain blocked"
+    );
+    assert!(
+      SessionManager::should_reveal_foreground_before_finish(
+        super::webview_lifecycle::RevealForegroundBeforeFinishInput {
+          elapsed_ms: 900,
+          probe_ok: true,
+          blocked: false,
+          ..base
+        }
+      ),
+      "a successful slow probe still allows graduated reveal after the threshold"
+    );
+  }
+
+  #[cfg(desktop)]
+  #[test]
+  fn in_place_reload_requires_live_verified_same_account_committed_slot() {
+    let base = super::webview_lifecycle::InPlaceReloadDesktopInput {
+      warm_entry_exists: true,
+      webview_alive: true,
+      profile_verified: true,
+      has_page_error: false,
+      timezone_at_load: Some("Asia/Tokyo"),
+      locale_at_load: Some("ja-JP"),
+      account_timezone: Some("Asia/Tokyo"),
+      account_locale: Some("ja-JP"),
+      active_slot_committed: true,
+      active_slot_matches_key: true,
+    };
+    assert!(SessionManager::can_in_place_reload_desktop_account(base));
+    let none_matches = super::webview_lifecycle::InPlaceReloadDesktopInput {
+      timezone_at_load: None,
+      locale_at_load: None,
+      account_timezone: None,
+      account_locale: None,
+      ..base
+    };
+    assert!(SessionManager::can_in_place_reload_desktop_account(none_matches));
+    for rejected in [
+      super::webview_lifecycle::InPlaceReloadDesktopInput { warm_entry_exists: false, ..base },
+      super::webview_lifecycle::InPlaceReloadDesktopInput { webview_alive: false, ..base },
+      super::webview_lifecycle::InPlaceReloadDesktopInput { profile_verified: false, ..base },
+      super::webview_lifecycle::InPlaceReloadDesktopInput { has_page_error: true, ..base },
+      super::webview_lifecycle::InPlaceReloadDesktopInput { timezone_at_load: Some("America/Los_Angeles"), ..base },
+      super::webview_lifecycle::InPlaceReloadDesktopInput { locale_at_load: Some("en-US"), ..base },
+      super::webview_lifecycle::InPlaceReloadDesktopInput { account_timezone: None, ..base },
+      super::webview_lifecycle::InPlaceReloadDesktopInput { account_locale: Some("en-US"), ..base },
+      super::webview_lifecycle::InPlaceReloadDesktopInput { active_slot_committed: false, ..base },
+      super::webview_lifecycle::InPlaceReloadDesktopInput { active_slot_matches_key: false, ..base },
+    ] {
+      assert!(
+        !SessionManager::can_in_place_reload_desktop_account(rejected),
+        "in-place reload must reject mismatched/unverified/error states"
+      );
+    }
+  }
+
+  #[test]
+  fn account_needs_singbox_runtime_detects_pool_and_relay() {
+    let mut acc = make_test_account(ProviderId::muse(), "singbox-acc", "A");
+    assert!(!SessionManager::account_needs_singbox_runtime(&acc));
+    acc.proxy_pool_id = Some("   ".into());
+    assert!(!SessionManager::account_needs_singbox_runtime(&acc));
+    acc.proxy_pool_id = Some(" pool-1 ".into());
+    assert!(SessionManager::account_needs_singbox_runtime(&acc));
+    acc.proxy_pool_id = None;
+    acc.proxy_via_relay = true;
+    assert!(SessionManager::account_needs_singbox_runtime(&acc));
+    acc.proxy_via_relay = false;
+    acc.proxy_url = Some("http://127.0.0.1:7890".into());
+    assert!(!SessionManager::account_needs_singbox_runtime(&acc));
+  }
+
+  #[cfg(desktop)]
+  #[tokio::test]
+  async fn unready_mihomo_defers_prewarm_without_polluting_failure_state() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-singbox-prewarm-{}", Uuid::new_v4()));
+    let mgr = Arc::new(SessionManager::new(temp_dir.clone()));
+    let mut acc = make_test_account(
+      ProviderId::muse(),
+      "00000000-0000-4000-8000-0000000e0001",
+      "等待Mihomo",
+    );
+    acc.auth_state = AuthState::Authenticated;
+    acc.proxy_pool_id = Some("pool-1".into());
+    {
+      let mut locked = mgr.inner.lock().await;
+      locked.store.accounts = vec![acc.clone()];
+    }
+    assert!(SessionManager::account_needs_singbox_runtime(&acc));
+    assert!(mgr.should_defer_prewarm_for_singbox(&acc));
+    assert!(!mgr.wait_for_singbox_ready(5).await, "unready Mihomo must time out");
+    {
+      let locked = mgr.inner.lock().await;
+      assert!(locked.prewarm_failed.is_empty(), "Mihomo wait must not mark prewarm_failed");
+      assert!(locked.keep_ready_errors.is_empty(), "Mihomo wait must not mark keep_ready_errors");
+      assert!(locked.keep_ready_waiting_reasons.is_empty());
+      assert!(locked.warm_pool.is_empty());
+    }
+    mgr.singbox_ready.store(true, Ordering::Release);
+    mgr.singbox_ready_notify.notify_waiters();
+    assert!(!mgr.should_defer_prewarm_for_singbox(&acc));
+    assert!(mgr.wait_for_singbox_ready(5).await, "ready Mihomo proceeds without deferral");
+    drop(mgr);
+    let _ = std::fs::remove_dir_all(&temp_dir);
   }
 
   #[test]
@@ -3414,6 +3719,8 @@
       super::webview_lifecycle::WebviewReadiness {
         paint_ready: false,
         input_ready: false,
+        probe_ok: true,
+        blocked: false,
       }
     );
     assert_eq!(
@@ -3421,6 +3728,8 @@
       super::webview_lifecycle::WebviewReadiness {
         paint_ready: true,
         input_ready: false,
+        probe_ok: true,
+        blocked: false,
       }
     );
     assert_eq!(
@@ -3428,7 +3737,35 @@
       super::webview_lifecycle::WebviewReadiness {
         paint_ready: true,
         input_ready: true,
+        probe_ok: true,
+        blocked: false,
       }
+    );
+    assert_eq!(
+      SessionManager::parse_readiness_state_raw(
+        r#"{"paintReady":false,"inputReady":false,"blocked":true}"#
+      ),
+      super::webview_lifecycle::WebviewReadiness {
+        paint_ready: false,
+        input_ready: false,
+        probe_ok: true,
+        blocked: true,
+      }
+    );
+    assert_eq!(
+      SessionManager::parse_readiness_state_raw(
+        r#"{"paintReady":false,"inputReady":false,"probeFailed":true}"#
+      ),
+      super::webview_lifecycle::WebviewReadiness {
+        paint_ready: false,
+        input_ready: false,
+        probe_ok: false,
+        blocked: false,
+      }
+    );
+    assert_eq!(
+      SessionManager::parse_readiness_state_raw("not-json"),
+      super::webview_lifecycle::WebviewReadiness::default()
     );
   }
 
@@ -3942,6 +4279,7 @@
       subscription_updated_at_ms: Some(100),
       bypass_tun: true,
       dynamic_rotating: false,
+      ipv6_enabled: false,
       updated_at_ms: 100,
     };
 
@@ -4055,6 +4393,7 @@
       subscription_updated_at_ms: None,
       bypass_tun: true,
       dynamic_rotating: false,
+      ipv6_enabled: false,
       updated_at_ms: 100,
     };
     let mut acc = make_test_account(ProviderId::muse(), "uuid-fo-1", "FO");
@@ -4183,6 +4522,7 @@
       updated_at_ms: 0,
       bypass_tun: true,
       dynamic_rotating: false,
+      ipv6_enabled: false,
     };
     let pools = [pool];
 
@@ -4310,6 +4650,7 @@
       updated_at_ms: 0,
       bypass_tun: true,
       dynamic_rotating: false,
+      ipv6_enabled: false,
     };
     store.proxy_pools.push(pool);
     let mut a1 = make_test_account(ProviderId::muse(), "00000000-0000-4000-8000-000000000921", "A1");
@@ -4644,6 +4985,7 @@
       updated_at_ms: 0,
       bypass_tun: false,
       dynamic_rotating: false,
+      ipv6_enabled: false,
     };
 
     let upd = SessionManager::build_builtin_browser_pool_route_update(
@@ -4890,6 +5232,7 @@
       updated_at_ms: 0,
       bypass_tun: false,
       dynamic_rotating: false,
+      ipv6_enabled: false,
     });
     store.settings.builtin_browser_proxy_mode = "pool:empty_pool".to_string();
     assert!(SessionManager::resolve_builtin_browser_proxy_locked(&store, None).is_err());
@@ -4974,6 +5317,93 @@
       serde_json::from_value(serde_json::json!({ "minimizeToTray": false })).unwrap();
     assert!(missing_field.isolate_same_proxy_keep_alive);
     assert!(!missing_field.minimize_to_tray);
+  }
+
+  #[test]
+  fn memory_pressure_policy_settings_and_cap_matrix() {
+    use crate::memory_pressure::{
+      should_reclaim_for_pressure, warm_pool_cap_for_policy, MemoryPressure, MemoryPressurePolicy,
+    };
+
+    assert_eq!(
+      AppSettings::default().memory_pressure_policy,
+      crate::storage::DEFAULT_MEMORY_PRESSURE_POLICY
+    );
+    assert_eq!(AppSettings::default().memory_pressure_policy, "critical_only");
+    let from_empty: AppSettings = serde_json::from_value(serde_json::json!({})).unwrap();
+    assert_eq!(from_empty.memory_pressure_policy, "critical_only");
+    let explicit: AppSettings =
+      serde_json::from_value(serde_json::json!({ "memoryPressurePolicy": "auto" })).unwrap();
+    assert_eq!(explicit.memory_pressure_policy, "auto");
+    let roundtrip: AppSettings =
+      serde_json::from_str(&serde_json::to_string(&explicit).unwrap()).unwrap();
+    assert_eq!(roundtrip.memory_pressure_policy, "auto");
+
+    let auto_settings = AppSettings {
+      max_warm_desktop_views: 12,
+      memory_pressure_policy: String::from("auto"),
+      ..Default::default()
+    };
+    assert_eq!(SessionManager::effective_max_warm_views(&auto_settings), 12);
+    assert_eq!(
+      MemoryPressurePolicy::from_str_lossy(&auto_settings.memory_pressure_policy),
+      MemoryPressurePolicy::Auto
+    );
+
+    // 纯策略矩阵（不读写全局内存压力状态，避免并行单测竞争）。
+    assert_eq!(
+      warm_pool_cap_for_policy(12, MemoryPressure::Warning, MemoryPressurePolicy::CriticalOnly),
+      12
+    );
+    assert_eq!(
+      warm_pool_cap_for_policy(12, MemoryPressure::Warning, MemoryPressurePolicy::Auto),
+      3
+    );
+    assert_eq!(
+      warm_pool_cap_for_policy(12, MemoryPressure::Warning, MemoryPressurePolicy::Off),
+      12
+    );
+    assert_eq!(
+      warm_pool_cap_for_policy(12, MemoryPressure::Critical, MemoryPressurePolicy::CriticalOnly),
+      1
+    );
+    assert_eq!(
+      warm_pool_cap_for_policy(12, MemoryPressure::Critical, MemoryPressurePolicy::Off),
+      12
+    );
+    assert!(!should_reclaim_for_pressure(
+      MemoryPressure::Warning,
+      MemoryPressurePolicy::CriticalOnly
+    ));
+    assert!(should_reclaim_for_pressure(
+      MemoryPressure::Warning,
+      MemoryPressurePolicy::Auto
+    ));
+    assert!(should_reclaim_for_pressure(
+      MemoryPressure::Critical,
+      MemoryPressurePolicy::CriticalOnly
+    ));
+    assert!(!should_reclaim_for_pressure(
+      MemoryPressure::Critical,
+      MemoryPressurePolicy::Off
+    ));
+
+    // Off 策略下运行上限恒等于用户配置（继续受 1..=24 规范化约束），不受当前系统压力影响。
+    #[cfg(desktop)]
+    {
+      let off_settings = AppSettings {
+        max_warm_desktop_views: 12,
+        memory_pressure_policy: String::from("off"),
+        ..Default::default()
+      };
+      assert_eq!(SessionManager::runtime_warm_pool_cap(&off_settings), 12);
+      let high_off = AppSettings {
+        max_warm_desktop_views: 99,
+        memory_pressure_policy: String::from("off"),
+        ..Default::default()
+      };
+      assert_eq!(SessionManager::runtime_warm_pool_cap(&high_off), 24);
+    }
   }
 
   #[test]
@@ -5073,6 +5503,1472 @@
     assert!(!SessionManager::snapshot_from_locked(&locked).warm_accounts.contains(&key));
     locked.warm_pool.insert(key.clone(), make_entry(Some("ja-JP".to_string())));
     assert!(SessionManager::snapshot_from_locked(&locked).warm_accounts.contains(&key));
+    drop(locked);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[cfg(desktop)]
+  fn make_test_warm_entry(
+    key: &AccountKey,
+    view_instance_id: u64,
+    paint_ready: bool,
+    last_used_ms: u64,
+  ) -> WarmDesktopEntry {
+    WarmDesktopEntry {
+      account_key: key.clone(),
+      timezone_at_load: None,
+      locale_at_load: None,
+      view_instance_id,
+      webview_label: format!("account-{view_instance_id}"),
+      popup_label: None,
+      paint_ready,
+      input_ready: paint_ready,
+      paint_ready_flag: Arc::new(AtomicBool::new(paint_ready)),
+      input_ready_flag: Arc::new(AtomicBool::new(paint_ready)),
+      staged_painted: paint_ready,
+      navigation_reached: paint_ready,
+      load_gen: Arc::new(AtomicU64::new(1)),
+      last_url: None,
+      captured_identity_hint: None,
+      watcher_running: false,
+      probe_notify: Arc::new(tokio::sync::Notify::new()),
+      identity_probe: Arc::default(),
+      last_used_ms,
+      warmed_at_ms: last_used_ms,
+      reply_pending_until_ms: 0,
+      alive_flag: Arc::new(AtomicBool::new(true)),
+      suspended: AtomicBool::new(false),
+      last_bounds: std::sync::Mutex::new(None),
+      input_frozen: AtomicBool::new(false),
+      profile_verified: true,
+      is_hidden: AtomicBool::new(false),
+      direct_control_active: AtomicBool::new(false),
+      auto_control_active: AtomicBool::new(false),
+      memory_low: AtomicBool::new(false),
+    }
+  }
+
+  #[cfg(desktop)]
+  #[tokio::test]
+  async fn lightweight_single_and_batch_keep_warm_pool_entries() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-lw-warm-{}", Uuid::new_v4()));
+    let mgr = SessionManager::new(temp_dir.clone());
+    let mut locked = mgr.inner.lock().await;
+    let key_a = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000a0001".to_string(),
+    };
+    let key_b = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000a0002".to_string(),
+    };
+    let mut acc_a = make_test_account(ProviderId::muse(), &key_a.uuid, "A");
+    acc_a.auth_state = AuthState::Authenticated;
+    let mut acc_b = make_test_account(ProviderId::muse(), &key_b.uuid, "B");
+    acc_b.auth_state = AuthState::Authenticated;
+    locked.store.accounts = vec![acc_a, acc_b];
+    locked.warm_pool.insert(key_a.clone(), make_test_warm_entry(&key_a, 11, true, 1));
+    locked.warm_pool.insert(key_b.clone(), make_test_warm_entry(&key_b, 12, true, 2));
+    SessionManager::set_sanitized_pending_open_url_locked(
+      &mut locked,
+      &key_a,
+      "https://muse.ai/c/pending-a",
+      1,
+    );
+    SessionManager::set_sanitized_pending_open_url_locked(
+      &mut locked,
+      &key_b,
+      "https://muse.ai/c/pending-b",
+      1,
+    );
+
+    // Single-account enable: warm entry stays alive, thread URL recorded, last_used refreshed.
+    let dirty = SessionManager::keep_warm_entry_for_lightweight_locked(
+      &mut locked,
+      &key_a,
+      Some("https://muse.ai/c/thread-a"),
+      500,
+    );
+    assert!(dirty);
+    assert!(
+      locked.warm_pool.contains_key(&key_a),
+      "single lightweight toggle must keep warm webview"
+    );
+    assert_eq!(locked.warm_pool.get(&key_a).unwrap().webview_label, "account-11");
+    assert_eq!(locked.warm_pool.get(&key_a).unwrap().last_used_ms, 500);
+    assert!(!locked.pending_open_urls.contains_key(&key_a));
+    let chat_a = locked
+      .store
+      .cue_direct_chats
+      .iter()
+      .find(|c| c.account_uuid == key_a.uuid)
+      .unwrap();
+    assert_eq!(chat_a.thread_url.as_deref(), Some("https://muse.ai/c/thread-a"));
+
+    // Batch enable: both entries stay alive after the batch helper runs.
+    locked.store.accounts[0].lightweight_chat = true;
+    locked.store.accounts[1].lightweight_chat = true;
+    let batch_urls = vec![
+      (
+        key_a.clone(),
+        Some("https://muse.ai/c/thread-a".to_string()),
+      ),
+      (
+        key_b.clone(),
+        Some("https://muse.ai/c/thread-b".to_string()),
+      ),
+    ];
+    SessionManager::keep_warm_entries_for_lightweight_batch_locked(&mut locked, &batch_urls, 900);
+    assert!(locked.warm_pool.contains_key(&key_a));
+    assert!(locked.warm_pool.contains_key(&key_b));
+    assert_eq!(locked.warm_pool.get(&key_b).unwrap().last_used_ms, 900);
+    let chat_b = locked
+      .store
+      .cue_direct_chats
+      .iter()
+      .find(|c| c.account_uuid == key_b.uuid)
+      .unwrap();
+    assert_eq!(chat_b.thread_url.as_deref(), Some("https://muse.ai/c/thread-b"));
+    drop(locked);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[cfg(desktop)]
+  #[tokio::test]
+  async fn native_direct_hidden_warm_entry_is_reclaimable_by_cap_idle_and_same_proxy() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-warm-evict-{}", Uuid::new_v4()));
+    let mgr = SessionManager::new(temp_dir.clone());
+    let mut locked = mgr.inner.lock().await;
+    let now = now_ms();
+    let idle_ms = 30 * 60 * 1000;
+    let key_a = AccountKey {
+      provider_id: ProviderId::dot(),
+      uuid: "00000000-0000-4000-8000-0000000b0001".to_string(),
+    };
+    let key_b = AccountKey {
+      provider_id: ProviderId::dot(),
+      uuid: "00000000-0000-4000-8000-0000000b0002".to_string(),
+    };
+    let key_c = AccountKey {
+      provider_id: ProviderId::dot(),
+      uuid: "00000000-0000-4000-8000-0000000b0003".to_string(),
+    };
+    let mut acc_a = make_test_account(ProviderId::dot(), &key_a.uuid, "DirectA");
+    acc_a.auth_state = AuthState::Authenticated;
+    acc_a.proxy_url = Some("http://127.0.0.1:7890".to_string());
+    let mut acc_b = make_test_account(ProviderId::dot(), &key_b.uuid, "DirectB");
+    acc_b.auth_state = AuthState::Authenticated;
+    acc_b.proxy_url = Some("http://127.0.0.1:7890".to_string());
+    let mut acc_c = make_test_account(ProviderId::dot(), &key_c.uuid, "DirectC");
+    acc_c.auth_state = AuthState::Authenticated;
+    acc_c.proxy_url = Some("http://127.0.0.1:7890".to_string());
+    locked.store.accounts = vec![acc_a, acc_b, acc_c];
+    locked.active_slot = Some(ActiveSessionSlot {
+      account_key: key_a.clone(),
+      view_instance_id: 21,
+      switch_seq: 1,
+      committed: true,
+    });
+    locked
+      .warm_pool
+      .insert(key_a.clone(), make_test_warm_entry(&key_a, 21, true, now - idle_ms - 1));
+    locked
+      .warm_pool
+      .insert(key_b.clone(), make_test_warm_entry(&key_b, 22, true, now - idle_ms - 1));
+    locked
+      .warm_pool
+      .insert(key_c.clone(), make_test_warm_entry(&key_c, 23, true, now - idle_ms - 10));
+    let needs_auth = HashSet::new();
+
+    // Capacity policy prefers ordinary background entries and only then the
+    // active account's hidden native-direct warm page.
+    let cap_victims = SessionManager::select_warm_pool_victims(&locked, None, 2, &needs_auth);
+    assert_eq!(cap_victims, vec![key_c.clone(), key_b.clone()]);
+    let cap_with_active = SessionManager::select_warm_pool_victims(&locked, None, 3, &needs_auth);
+    assert_eq!(cap_with_active.last(), Some(&key_a));
+    assert!(SessionManager::warm_entry_evictable(&locked, &key_a, &needs_auth));
+
+    // Idle reclaim recognizes the active native-direct hidden page.
+    let idle_victims = SessionManager::select_idle_warm_victims(&locked, now, idle_ms, &needs_auth);
+    assert!(idle_victims.contains(&key_a));
+
+    // Same-proxy isolation sees the active native-direct hidden page as evictable.
+    let same_proxy = SessionManager::same_proxy_warm_victims_locked(&locked, &key_b);
+    assert!(same_proxy.contains(&key_a));
+
+    // Active protocol/web work still protects a native-direct hidden page.
+    if let Some(entry) = locked.warm_pool.get_mut(&key_a) {
+      entry.reply_pending_until_ms = now + 60_000;
+    }
+    assert!(!SessionManager::warm_entry_evictable(&locked, &key_a, &needs_auth));
+    drop(locked);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[cfg(desktop)]
+  #[tokio::test]
+  async fn desktop_muse_web_entry_stays_protected_even_with_legacy_flag() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-warm-muse-web-{}", Uuid::new_v4()));
+    let mgr = SessionManager::new(temp_dir.clone());
+    let mut locked = mgr.inner.lock().await;
+    let now = now_ms();
+    let key_a = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000b0011".to_string(),
+    };
+    let key_b = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000b0012".to_string(),
+    };
+    let mut acc_a = make_test_account(ProviderId::muse(), &key_a.uuid, "MuseA");
+    acc_a.auth_state = AuthState::Authenticated;
+    acc_a.lightweight_chat = true;
+    acc_a.proxy_url = Some("http://127.0.0.1:7890".to_string());
+    let mut acc_b = make_test_account(ProviderId::muse(), &key_b.uuid, "MuseB");
+    acc_b.auth_state = AuthState::Authenticated;
+    acc_b.proxy_url = Some("http://127.0.0.1:7890".to_string());
+    assert!(
+      !SessionManager::uses_native_direct_stage(&acc_a),
+      "desktop Muse legacy flag must not switch to native direct stage"
+    );
+    locked.store.accounts = vec![acc_a, acc_b];
+    locked.active_slot = Some(ActiveSessionSlot {
+      account_key: key_a.clone(),
+      view_instance_id: 31,
+      switch_seq: 1,
+      committed: true,
+    });
+    locked.warm_pool.insert(
+      key_a.clone(),
+      make_test_warm_entry(&key_a, 31, true, now - 60 * 60 * 1000),
+    );
+    locked.warm_pool.insert(
+      key_b.clone(),
+      make_test_warm_entry(&key_b, 32, true, now - 60 * 60 * 1000),
+    );
+    let needs_auth = HashSet::new();
+    assert!(
+      !SessionManager::warm_entry_evictable(&locked, &key_a, &needs_auth),
+      "active Muse web stage must stay protected"
+    );
+    let victims = SessionManager::select_warm_pool_victims(&locked, None, 2, &needs_auth);
+    assert_eq!(victims, vec![key_b.clone()]);
+    let same_proxy = SessionManager::same_proxy_warm_victims_locked(&locked, &key_b);
+    assert!(!same_proxy.contains(&key_a));
+    drop(locked);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  fn sample_imported_cookie(
+    name: &str,
+    value: &str,
+    domain: &str,
+    max_age_secs: Option<i64>,
+  ) -> platform::ImportedCookieSpec {
+    platform::ImportedCookieSpec {
+      name: name.to_string(),
+      value: value.to_string(),
+      domain: domain.to_string(),
+      path: "/".to_string(),
+      secure: true,
+      http_only: true,
+      same_site: Some("lax".to_string()),
+      max_age_secs,
+    }
+  }
+
+  #[test]
+  fn mac_protocol_cookie_resolution_prefers_live_then_unexpired_vault_and_is_account_scoped() {
+    let now = 100_000_000u64;
+    let live = SessionManager::resolve_protocol_cookie_header_sources(
+      Ok("sid=live".to_string()),
+      Some(crate::cookie_vault::VaultAccountEntry {
+        saved_at_ms: now - 1000,
+        cookies: vec![sample_imported_cookie("sid", "vault-old", ".muse.ai", Some(3600))],
+      }),
+      "muse.ai",
+      now,
+    );
+    assert_eq!(live.result, Ok("sid=live".to_string()));
+    assert_eq!(live.source, super::direct_chat::MacProtocolCookieSource::Live);
+    assert!(live.backup_from_live);
+    assert!(live.write_back_specs.is_none());
+
+    // Live store empty -> unexpired vault entry used and valid specs requested for write-back.
+    let fallback = SessionManager::resolve_protocol_cookie_header_sources(
+      Ok(String::new()),
+      Some(crate::cookie_vault::VaultAccountEntry {
+        saved_at_ms: now - 1000,
+        cookies: vec![
+          sample_imported_cookie("sid", "vault-valid", ".muse.ai", Some(3600)),
+          sample_imported_cookie("stale", "expired", ".muse.ai", Some(1)),
+        ],
+      }),
+      "muse.ai",
+      now,
+    );
+    assert_eq!(fallback.result, Ok("sid=vault-valid".to_string()));
+    assert_eq!(fallback.source, super::direct_chat::MacProtocolCookieSource::Vault);
+    assert!(!fallback.backup_from_live);
+    let write_back = fallback.write_back_specs.expect("valid vault specs for write-back");
+    assert_eq!(write_back.len(), 1);
+    assert_eq!(write_back[0].name, "sid");
+
+    // All vault entries expired -> Missing (Ok empty), never stale data.
+    let expired = SessionManager::resolve_protocol_cookie_header_sources(
+      Ok(String::new()),
+      Some(crate::cookie_vault::VaultAccountEntry {
+        saved_at_ms: now - 7_200_000,
+        cookies: vec![sample_imported_cookie("sid", "vault-old", ".muse.ai", Some(3600))],
+      }),
+      "muse.ai",
+      now,
+    );
+    assert_eq!(expired.result, Ok(String::new()));
+    assert_eq!(expired.source, super::direct_chat::MacProtocolCookieSource::Missing);
+    assert!(expired.write_back_specs.is_none());
+
+    // Live read error with valid vault -> vault fallback without live write-back.
+    let err_fallback = SessionManager::resolve_protocol_cookie_header_sources(
+      Err("读取失败".to_string()),
+      Some(crate::cookie_vault::VaultAccountEntry {
+        saved_at_ms: now - 1000,
+        cookies: vec![sample_imported_cookie("sid", "vault-valid", ".muse.ai", Some(3600))],
+      }),
+      "muse.ai",
+      now,
+    );
+    assert_eq!(err_fallback.result, Ok("sid=vault-valid".to_string()));
+    assert_eq!(err_fallback.source, super::direct_chat::MacProtocolCookieSource::Vault);
+    assert!(err_fallback.write_back_specs.is_none());
+
+    // Live read error with no valid vault remains an explicit read error.
+    let err_only = SessionManager::resolve_protocol_cookie_header_sources(
+      Err("读取失败".to_string()),
+      None,
+      "muse.ai",
+      now,
+    );
+    assert_eq!(err_only.result, Err("读取失败".to_string()));
+    assert_eq!(err_only.source, super::direct_chat::MacProtocolCookieSource::ReadError);
+
+    // Session-only vault cookies (no max_age) remain usable.
+    let session_only = SessionManager::resolve_protocol_cookie_header_sources(
+      Ok(String::new()),
+      Some(crate::cookie_vault::VaultAccountEntry {
+        saved_at_ms: now - 86_400_000,
+        cookies: vec![sample_imported_cookie("sid", "session-valid", ".muse.ai", None)],
+      }),
+      "muse.ai",
+      now,
+    );
+    assert_eq!(session_only.result, Ok("sid=session-valid".to_string()));
+
+    // Cross-account isolation through the real encrypted vault lookup.
+    let dir = std::env::temp_dir().join(format!("maam-cookie-scope-{}", Uuid::new_v4()));
+    let key_a = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000c0001".to_string(),
+    };
+    let key_b = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000c0002".to_string(),
+    };
+    let key_missing = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000c0003".to_string(),
+    };
+    crate::cookie_vault::upsert_account_cookies(
+      &dir,
+      &key_a,
+      vec![sample_imported_cookie("sid", "alice-session", ".muse.ai", Some(3600))],
+    )
+    .unwrap();
+    crate::cookie_vault::upsert_account_cookies(
+      &dir,
+      &key_b,
+      vec![sample_imported_cookie("sid", "bob-session", ".muse.ai", Some(3600))],
+    )
+    .unwrap();
+    let res_a = SessionManager::resolve_protocol_cookie_header_sources(
+      Ok(String::new()),
+      crate::cookie_vault::load_account_cookies(&dir, &key_a),
+      "muse.ai",
+      now_ms(),
+    );
+    let res_b = SessionManager::resolve_protocol_cookie_header_sources(
+      Ok(String::new()),
+      crate::cookie_vault::load_account_cookies(&dir, &key_b),
+      "muse.ai",
+      now_ms(),
+    );
+    let res_missing = SessionManager::resolve_protocol_cookie_header_sources(
+      Ok(String::new()),
+      crate::cookie_vault::load_account_cookies(&dir, &key_missing),
+      "muse.ai",
+      now_ms(),
+    );
+    assert_eq!(res_a.result, Ok("sid=alice-session".to_string()));
+    assert_eq!(res_b.result, Ok("sid=bob-session".to_string()));
+    assert_eq!(res_missing.result, Ok(String::new()));
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn direct_needs_auth_retry_only_when_refreshed_cookie_changes_once() {
+    let muse = ProviderId::muse();
+    let hark = ProviderId::hark();
+    assert_eq!(
+      SessionManager::direct_retry_cookie_after_needs_auth(
+        &muse,
+        "sid=old",
+        &Ok("sid=new".to_string()),
+        false,
+      ),
+      Some("sid=new".to_string())
+    );
+    assert_eq!(
+      SessionManager::direct_retry_cookie_after_needs_auth(
+        &hark,
+        "sid=old",
+        &Ok("sid=hark-new".to_string()),
+        false,
+      ),
+      Some("sid=hark-new".to_string())
+    );
+    assert_eq!(
+      SessionManager::direct_retry_cookie_after_needs_auth(
+        &muse,
+        "sid=old",
+        &Ok("sid=old".to_string()),
+        false,
+      ),
+      None
+    );
+    assert_eq!(
+      SessionManager::direct_retry_cookie_after_needs_auth(&muse, "sid=old", &Ok("  ".to_string()), false),
+      None
+    );
+    assert_eq!(
+      SessionManager::direct_retry_cookie_after_needs_auth(
+        &muse,
+        "sid=old",
+        &Err("read failed".to_string()),
+        false,
+      ),
+      None
+    );
+    assert_eq!(
+      SessionManager::direct_retry_cookie_after_needs_auth(
+        &muse,
+        "sid=old",
+        &Ok("sid=new".to_string()),
+        true,
+      ),
+      None
+    );
+    assert_eq!(
+      SessionManager::direct_retry_cookie_after_needs_auth(
+        &ProviderId::cue(),
+        "sid=old",
+        &Ok("sid=new".to_string()),
+        false,
+      ),
+      None
+    );
+  }
+
+  #[test]
+  fn proxy_exit_guard_rejects_unreachable_private_and_leaked_exits() {
+    let direct = Some(("198.51.100.7".to_string(), None));
+    assert!(SessionManager::evaluate_proxy_exit_guard_probes(None, direct.clone())
+      .unwrap_err()
+      .contains("无法连通"));
+    assert!(SessionManager::evaluate_proxy_exit_guard_probes(
+      Some(("10.0.0.8".to_string(), None)),
+      direct.clone(),
+    )
+    .unwrap_err()
+    .contains("内网/保留地址"));
+    assert!(SessionManager::evaluate_proxy_exit_guard_probes(
+      Some(("127.0.0.1".to_string(), None)),
+      Some(("127.0.0.1".to_string(), None)),
+    )
+    .unwrap_err()
+    .contains("内网/保留地址"));
+    assert!(SessionManager::evaluate_proxy_exit_guard_probes(
+      Some(("1.1.1.1".to_string(), None)),
+      Some(("1.1.1.1".to_string(), None)),
+    )
+    .unwrap_err()
+    .contains("IP 泄漏"));
+    assert!(SessionManager::evaluate_proxy_exit_guard_probes(
+      Some(("1.1.1.1".to_string(), None)),
+      direct,
+    )
+    .is_ok());
+    assert!(SessionManager::evaluate_proxy_exit_guard_probes(
+      Some(("1.1.1.1".to_string(), None)),
+      None,
+    )
+    .is_ok());
+  }
+
+  #[tokio::test]
+  async fn proxy_exit_guard_probes_run_concurrently() {
+    use std::time::Duration;
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let barrier_for_probe = Arc::clone(&barrier);
+    let pair = tokio::time::timeout(
+      Duration::from_secs(2),
+      SessionManager::probe_exit_pair_with(
+        "http://127.0.0.1:7890".to_string(),
+        move |addr| {
+          let barrier = Arc::clone(&barrier_for_probe);
+          async move {
+            tokio::time::timeout(Duration::from_secs(1), barrier.wait())
+              .await
+              .expect("both exit probes must start before either completes");
+            Some((
+              if addr.is_empty() {
+                "198.51.100.7".to_string()
+              } else {
+                "1.1.1.1".to_string()
+              },
+              None,
+            ))
+          }
+        },
+      ),
+    )
+    .await
+    .expect("concurrent probe pair finishes");
+    let (proxy, direct) = pair;
+    assert_eq!(proxy.unwrap().0, "1.1.1.1");
+    assert_eq!(direct.unwrap().0, "198.51.100.7");
+  }
+
+  #[cfg(desktop)]
+  #[test]
+  fn same_committed_native_stage_reuses_without_waking_warm_pool_webview() {
+    let key = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000d0001".to_string(),
+    };
+    let entry = make_test_warm_entry(&key, 7, true, 1);
+    let input = super::webview_lifecycle::SameCommittedDesktopSlotInput {
+      is_native_stage: true,
+      slot_committed: true,
+      slot_matches_key: true,
+      // Native single-chat allocates a new vid when switching between accounts.
+      slot_view_instance_id: 99,
+      warm_webview_alive: true,
+      // Native reuse must not depend on the hidden webpage's paint state.
+      warm_paint_ready: false,
+      warm_view_instance_id: entry.view_instance_id,
+      warm_timezone_at_load: entry.timezone_at_load.as_deref(),
+      warm_locale_at_load: entry.locale_at_load.as_deref(),
+      warm_label: Some(entry.webview_label.as_str()),
+      account_timezone: None,
+      account_locale: None,
+      proxy_exit_guard_ok: false,
+    };
+    assert!(
+      SessionManager::can_reuse_same_committed_desktop_slot(input),
+      "native direct chat committed slot should reuse same_committed"
+    );
+    assert_eq!(
+      SessionManager::same_committed_desktop_wake_label(
+        true,
+        false,
+        Some(entry.webview_label.as_str()),
+      ),
+      None,
+      "native direct chat must never wake the hidden warm_pool webpage"
+    );
+  }
+
+  #[cfg(desktop)]
+  #[test]
+  fn same_committed_webpage_rejects_view_paint_timezone_locale_and_guard_mismatches() {
+    let key = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000d0002".to_string(),
+    };
+    let mut entry = make_test_warm_entry(&key, 7, true, 1);
+    entry.timezone_at_load = Some("Asia/Tokyo".to_string());
+    entry.locale_at_load = Some("ja-JP".to_string());
+    let valid = super::webview_lifecycle::SameCommittedDesktopSlotInput {
+      is_native_stage: false,
+      slot_committed: true,
+      slot_matches_key: true,
+      slot_view_instance_id: 7,
+      warm_webview_alive: true,
+      warm_paint_ready: true,
+      warm_view_instance_id: 7,
+      warm_timezone_at_load: Some("Asia/Tokyo"),
+      warm_locale_at_load: Some("ja-JP"),
+      warm_label: Some(entry.webview_label.as_str()),
+      account_timezone: Some("Asia/Tokyo"),
+      account_locale: Some("ja-JP"),
+      proxy_exit_guard_ok: true,
+    };
+    assert!(
+      SessionManager::can_reuse_same_committed_desktop_slot(valid),
+      "webpage slot with matching readiness/timezone/locale and passed exit guard can reuse"
+    );
+    assert_eq!(
+      SessionManager::same_committed_desktop_wake_label(false, false, valid.warm_label),
+      Some(entry.webview_label.clone()),
+      "webpage reuse still wakes foreground when modal is not active"
+    );
+
+    // 1) slot.view_instance_id != entry.view_instance_id -> not same_committed; falls back to InstantWarm
+    let vid_mismatch = super::webview_lifecycle::SameCommittedDesktopSlotInput {
+      slot_view_instance_id: 8,
+      ..valid
+    };
+    assert!(!SessionManager::can_reuse_same_committed_desktop_slot(vid_mismatch));
+    assert_eq!(
+      SessionManager::desktop_warm_entry_action(
+        Some(&entry),
+        true,
+        Some("Asia/Tokyo"),
+        Some("ja-JP"),
+      ),
+      super::webview_lifecycle::DesktopWarmEntryAction::InstantWarm,
+      "vid mismatch drops same_committed and falls back to InstantWarm (refreshing active_view_id/watcher)"
+    );
+
+    // 2) entry.paint_ready == false -> not same_committed; falls back to AwaitWarmLoading
+    entry.paint_ready = false;
+    let not_painted = super::webview_lifecycle::SameCommittedDesktopSlotInput {
+      warm_paint_ready: false,
+      ..valid
+    };
+    assert!(!SessionManager::can_reuse_same_committed_desktop_slot(not_painted));
+    assert_eq!(
+      SessionManager::desktop_warm_entry_action(
+        Some(&entry),
+        true,
+        Some("Asia/Tokyo"),
+        Some("ja-JP"),
+      ),
+      super::webview_lifecycle::DesktopWarmEntryAction::AwaitWarmLoading,
+      "unpainted warm entry drops same_committed and falls back to AwaitWarmLoading"
+    );
+
+    // 3) timezone_at_load changed -> not same_committed; recreate cold page
+    entry.paint_ready = true;
+    let tz_changed = super::webview_lifecycle::SameCommittedDesktopSlotInput {
+      account_timezone: Some("America/Los_Angeles"),
+      ..valid
+    };
+    assert!(!SessionManager::can_reuse_same_committed_desktop_slot(tz_changed));
+    assert_eq!(
+      SessionManager::desktop_warm_entry_action(
+        Some(&entry),
+        true,
+        Some("America/Los_Angeles"),
+        Some("ja-JP"),
+      ),
+      super::webview_lifecycle::DesktopWarmEntryAction::RecreateCold,
+      "timezone change must recreate the cached webpage"
+    );
+
+    // 4) locale_at_load changed -> not same_committed; recreate cold page
+    let locale_changed = super::webview_lifecycle::SameCommittedDesktopSlotInput {
+      account_locale: Some("en-US"),
+      ..valid
+    };
+    assert!(!SessionManager::can_reuse_same_committed_desktop_slot(locale_changed));
+    assert_eq!(
+      SessionManager::desktop_warm_entry_action(
+        Some(&entry),
+        true,
+        Some("Asia/Tokyo"),
+        Some("en-US"),
+      ),
+      super::webview_lifecycle::DesktopWarmEntryAction::RecreateCold,
+      "locale change must recreate the cached webpage"
+    );
+  }
+
+  #[cfg(desktop)]
+  #[tokio::test]
+  async fn instant_warm_reuse_clears_stale_pending_open_url() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-instant-warm-url-{}", Uuid::new_v4()));
+    let mgr = SessionManager::new(temp_dir.clone());
+    let key = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000d0003".to_string(),
+    };
+    let mut locked = mgr.inner.lock().await;
+    SessionManager::set_sanitized_pending_open_url_locked(
+      &mut locked,
+      &key,
+      "https://muse.ai/c/stale-thread",
+      now_ms(),
+    );
+    SessionManager::clear_pending_open_url_for_warm_reuse_locked(&mut locked, &key);
+    assert!(
+      !locked.pending_open_urls.contains_key(&key),
+      "InstantWarm reuse must clear stale pending_open_urls so later cold creation does not jump to an old thread URL"
+    );
+    drop(locked);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[cfg(desktop)]
+  #[test]
+  fn switching_from_lightweight_chat_back_to_webpage_still_requires_proxy_exit_guard() {
+    let key = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000d0004".to_string(),
+    };
+    let entry = make_test_warm_entry(&key, 9, true, 1);
+    let base = super::webview_lifecycle::SameCommittedDesktopSlotInput {
+      is_native_stage: false,
+      slot_committed: true,
+      slot_matches_key: true,
+      slot_view_instance_id: 9,
+      warm_webview_alive: true,
+      warm_paint_ready: true,
+      warm_view_instance_id: 9,
+      warm_timezone_at_load: None,
+      warm_locale_at_load: None,
+      warm_label: Some(entry.webview_label.as_str()),
+      account_timezone: None,
+      account_locale: None,
+      proxy_exit_guard_ok: false,
+    };
+    assert!(
+      !SessionManager::can_reuse_same_committed_desktop_slot(base),
+      "switching from single-chat back to webpage must not take same_committed before ensure_proxy_exit_guard"
+    );
+    assert!(
+      SessionManager::can_reuse_same_committed_desktop_slot(
+        super::webview_lifecycle::SameCommittedDesktopSlotInput {
+          proxy_exit_guard_ok: true,
+          ..base
+        }
+      ),
+      "once the proxy exit guard passes, the same webpage slot satisfies reuse conditions"
+    );
+  }
+
+  #[cfg(any(target_os = "macos", test))]
+  #[test]
+  fn live_cookie_hit_skips_vault_loader_callback() {
+    let now = 100_000_000u64;
+    let calls = std::cell::Cell::new(0u32);
+    let live = SessionManager::resolve_protocol_cookie_with_lazy_vault(
+      Ok("sid=live".to_string()),
+      || {
+        calls.set(calls.get() + 1);
+        Some(crate::cookie_vault::VaultAccountEntry {
+          saved_at_ms: now - 1000,
+          cookies: vec![sample_imported_cookie("sid", "vault-valid", ".muse.ai", Some(3600))],
+        })
+      },
+      "muse.ai",
+      now,
+    );
+    assert_eq!(
+      calls.get(),
+      0,
+      "live store cookie hit must not invoke the cookie vault loader"
+    );
+    assert_eq!(live.result, Ok("sid=live".to_string()));
+    assert_eq!(live.source, super::direct_chat::MacProtocolCookieSource::Live);
+    assert!(live.backup_from_live);
+
+    let fallback = SessionManager::resolve_protocol_cookie_with_lazy_vault(
+      Ok(String::new()),
+      || {
+        calls.set(calls.get() + 1);
+        Some(crate::cookie_vault::VaultAccountEntry {
+          saved_at_ms: now - 1000,
+          cookies: vec![sample_imported_cookie("sid", "vault-valid", ".muse.ai", Some(3600))],
+        })
+      },
+      "muse.ai",
+      now,
+    );
+    assert_eq!(calls.get(), 1, "empty live store should lazily read the vault");
+    assert_eq!(fallback.source, super::direct_chat::MacProtocolCookieSource::Vault);
+    assert_eq!(fallback.result, Ok("sid=vault-valid".to_string()));
+    assert!(fallback.write_back_specs.is_some());
+  }
+
+  #[cfg(any(target_os = "macos", test))]
+  #[test]
+  fn vault_cookie_write_back_only_triggers_after_protocol_ok() {
+    let specs = vec![sample_imported_cookie("sid", "vault-valid", ".muse.ai", Some(3600))];
+    let ok_outcome = crate::protocol_client::ProtocolOutcome::Ok("ok");
+    let selected = SessionManager::mac_cookie_write_back_specs_for_outcome(
+      Some(specs.clone()),
+      &ok_outcome,
+    )
+    .expect("vault fallback specs should be written back after ProtocolOutcome::Ok");
+    assert_eq!(selected, specs);
+    assert!(
+      SessionManager::mac_cookie_write_back_specs_for_outcome(None, &ok_outcome).is_none(),
+      "live store reads must not trigger vault write-back"
+    );
+
+    let needs_auth =
+      crate::protocol_client::ProtocolOutcome::<&str>::NeedsAuth("unauthorized".to_string());
+    assert!(
+      SessionManager::mac_cookie_write_back_specs_for_outcome(Some(specs.clone()), &needs_auth)
+        .is_none(),
+      "NeedsAuth must never write stale vault cookies back to WKWebsiteDataStore"
+    );
+
+    let fallback =
+      crate::protocol_client::ProtocolOutcome::<&str>::FallbackWebView("fallback".to_string());
+    assert!(
+      SessionManager::mac_cookie_write_back_specs_for_outcome(Some(specs), &fallback).is_none(),
+      "FallbackWebView must not write vault cookies back before server validation"
+    );
+  }
+  #[cfg(desktop)]
+  #[test]
+  fn desktop_native_direct_stage_excludes_muse_hark_and_preserves_pure_native() {
+    let mut muse = make_test_account(ProviderId::muse(), "stage-muse", "Muse");
+    muse.auth_state = AuthState::Authenticated;
+    muse.lightweight_chat = true;
+    let mut hark = make_test_account(ProviderId::hark(), "stage-hark", "Hark");
+    hark.auth_state = AuthState::Authenticated;
+    hark.lightweight_chat = true;
+    let mut cue_authed = make_test_account(ProviderId::cue(), "stage-cue", "Cue");
+    cue_authed.auth_state = AuthState::Authenticated;
+    let mut cue_logged_out = make_test_account(ProviderId::cue(), "stage-cue-out", "CueOut");
+    cue_logged_out.auth_state = AuthState::LoggedOut;
+    let dot = make_test_account(ProviderId::dot(), "stage-dot", "Dot");
+    let xiaodou = make_test_account(ProviderId::xiaodou(), "stage-xiaodou", "Xiaodou");
+    let api = make_test_account(ProviderId::api(), "stage-api", "API");
+    let cli = make_test_account(ProviderId::cli(), "stage-cli", "CLI");
+    let momo = make_test_account(ProviderId::momo(), "stage-momo", "Momo");
+
+    assert!(!SessionManager::uses_native_direct_stage(&muse));
+    assert!(!SessionManager::uses_native_direct_stage(&hark));
+    assert!(SessionManager::uses_native_direct_stage(&cue_authed));
+    assert!(!SessionManager::uses_native_direct_stage(&cue_logged_out));
+    assert!(SessionManager::uses_native_direct_stage(&dot));
+    assert!(SessionManager::uses_native_direct_stage(&xiaodou));
+    assert!(SessionManager::uses_native_direct_stage(&api));
+    assert!(SessionManager::uses_native_direct_stage(&cli));
+    assert!(!SessionManager::uses_native_direct_stage(&momo));
+  }
+
+  #[cfg(desktop)]
+  #[test]
+  fn desktop_rejects_enabling_muse_hark_lightweight_chat_but_allows_zeroing() {
+    let muse_err = SessionManager::ensure_lightweight_chat_allowed(&ProviderId::muse(), true)
+      .expect_err("desktop Muse enable must be rejected");
+    assert!(muse_err.contains("原版网页") && muse_err.contains("不再提供单聊切换"));
+    let hark_err = SessionManager::ensure_lightweight_chat_allowed(&ProviderId::hark(), true)
+      .expect_err("desktop Hark enable must be rejected");
+    assert!(hark_err.contains("原版网页") && hark_err.contains("不再提供单聊切换"));
+    assert!(SessionManager::ensure_lightweight_chat_allowed(&ProviderId::muse(), false).is_ok());
+    assert!(SessionManager::ensure_lightweight_chat_allowed(&ProviderId::hark(), false).is_ok());
+    assert!(SessionManager::ensure_lightweight_chat_allowed(&ProviderId::dot(), true).is_ok());
+
+    let mut muse = make_test_account(ProviderId::muse(), "zero-muse", "Muse");
+    muse.lightweight_chat = true;
+    let mut hark = make_test_account(ProviderId::hark(), "zero-hark", "Hark");
+    hark.lightweight_chat = true;
+    let mut dot = make_test_account(ProviderId::dot(), "zero-dot", "Dot");
+    dot.lightweight_chat = true;
+    let mut accounts = vec![muse, hark, dot];
+    let changed = SessionManager::zero_desktop_muse_hark_lightweight_chat(&mut accounts);
+    assert_eq!(changed.len(), 2);
+    assert!(!accounts[0].lightweight_chat);
+    assert!(!accounts[1].lightweight_chat);
+    assert!(accounts[2].lightweight_chat, "Dot pure-native flag must be preserved");
+  }
+
+  #[cfg(desktop)]
+  #[tokio::test]
+  async fn desktop_startup_migrates_legacy_muse_hark_flags_and_persists() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-lw-migrate-{}", Uuid::new_v4()));
+    let store_path = temp_dir.join("accounts.json");
+    let mut muse = make_test_account(ProviderId::muse(), "00000000-0000-4000-8000-0000000c0001", "Muse");
+    muse.auth_state = AuthState::Authenticated;
+    muse.lightweight_chat = true;
+    let mut hark = make_test_account(ProviderId::hark(), "00000000-0000-4000-8000-0000000c0002", "Hark");
+    hark.auth_state = AuthState::Authenticated;
+    hark.lightweight_chat = true;
+    let mut dot = make_test_account(ProviderId::dot(), "00000000-0000-4000-8000-0000000c0003", "Dot");
+    dot.auth_state = AuthState::Authenticated;
+    dot.lightweight_chat = true;
+    let mut store = AccountsStoreFile {
+      version: crate::storage::STORE_VERSION,
+      accounts: vec![muse, hark, dot],
+      ..Default::default()
+    };
+    store.last_committed = None;
+    save_store_atomic(&store_path, &store).unwrap();
+
+    let mgr = SessionManager::new(temp_dir.clone());
+    {
+      let locked = mgr.inner.lock().await;
+      assert!(!locked.store.accounts[0].lightweight_chat);
+      assert!(!locked.store.accounts[1].lightweight_chat);
+      assert!(locked.store.accounts[2].lightweight_chat);
+    }
+    let reloaded = load_or_migrate_store(&store_path).store;
+    assert!(!reloaded.accounts[0].lightweight_chat, "startup migration must persist Muse flag zero");
+    assert!(!reloaded.accounts[1].lightweight_chat, "startup migration must persist Hark flag zero");
+    assert!(reloaded.accounts[2].lightweight_chat);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[cfg(desktop)]
+  #[test]
+  fn startup_muse_vm_warm_keys_follow_candidate_history_cap_and_auth() {
+    let mut store = AccountsStoreFile::default();
+    let mut push = |provider: ProviderId, uuid: &str, auth: AuthState| {
+      let mut acc = make_test_account(provider, uuid, uuid);
+      acc.auth_state = auth;
+      store.accounts.push(acc);
+      AccountKey {
+        provider_id: store.accounts.last().unwrap().provider_id.clone(),
+        uuid: uuid.to_string(),
+      }
+    };
+    let candidate = push(ProviderId::muse(), "vm-candidate", AuthState::Authenticated);
+    let history_old = push(ProviderId::muse(), "vm-history-old", AuthState::Authenticated);
+    let history_recent = push(ProviderId::muse(), "vm-history-recent", AuthState::Authenticated);
+    let logged_out = push(ProviderId::muse(), "vm-logged-out", AuthState::LoggedOut);
+    let account_order = push(ProviderId::muse(), "vm-account-order", AuthState::Authenticated);
+    let hark = push(ProviderId::hark(), "vm-hark", AuthState::Authenticated);
+
+    let warm_history = WarmHistory(VecDeque::from([
+      history_old.clone(),
+      logged_out.clone(),
+      hark.clone(),
+      history_recent.clone(),
+    ]));
+    let keys = SessionManager::collect_startup_muse_vm_warm_keys(
+      &store,
+      &warm_history,
+      Some(&candidate),
+      3,
+    );
+    assert_eq!(
+      keys,
+      vec![candidate.clone(), history_recent.clone(), history_old.clone()],
+      "candidate first, then recent authenticated Muse history, capped at 3"
+    );
+    assert!(!keys.contains(&logged_out));
+    assert!(!keys.contains(&hark));
+
+    let keys4 = SessionManager::collect_startup_muse_vm_warm_keys(
+      &store,
+      &warm_history,
+      Some(&candidate),
+      4,
+    );
+    assert_eq!(
+      keys4,
+      vec![
+        candidate.clone(),
+        history_recent.clone(),
+        history_old.clone(),
+        account_order.clone(),
+      ],
+      "account order fills remaining slots after history"
+    );
+    let keys2 = SessionManager::collect_startup_muse_vm_warm_keys(
+      &store,
+      &warm_history,
+      Some(&candidate),
+      2,
+    );
+    assert_eq!(keys2, vec![candidate.clone(), history_recent.clone()]);
+    let deduped = SessionManager::collect_startup_muse_vm_warm_keys(
+      &store,
+      &warm_history,
+      Some(&history_recent),
+      3,
+    );
+    assert_eq!(
+      deduped,
+      vec![history_recent.clone(), history_old.clone(), candidate.clone()],
+      "candidate already in history must not duplicate; account order fills the rest"
+    );
+    assert!(!deduped.contains(&account_order));
+    assert!(SessionManager::collect_startup_muse_vm_warm_keys(&store, &warm_history, None, 0).is_empty());
+  }
+
+  #[cfg(desktop)]
+  #[test]
+  fn direct_startup_account_muse_a_does_not_request_mihomo_subset() {
+    let mut store = AccountsStoreFile::default();
+    let mut acc = make_test_account(ProviderId::muse(), "direct-muse-a", "测试账号 A");
+    acc.auth_state = AuthState::Authenticated;
+    store.accounts.push(acc);
+    let key = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "direct-muse-a".to_string(),
+    };
+    assert!(
+      SessionManager::collect_startup_singbox_subset(&store, Some(&key)).is_none(),
+      "direct first account must not wait for or start Mihomo at startup"
+    );
+    assert!(SessionManager::collect_startup_singbox_subset(&store, None).is_none());
+  }
+
+  #[cfg(desktop)]
+  #[tokio::test]
+  async fn reload_guard_gate_and_plan_block_stale_loading_and_guard_failures() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-reload-race-{}", Uuid::new_v4()));
+    let mgr = Arc::new(SessionManager::new(temp_dir.clone()));
+    let key_a = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000e1001".to_string(),
+    };
+    let key_b = AccountKey {
+      provider_id: ProviderId::hark(),
+      uuid: "00000000-0000-4000-8000-0000000e1002".to_string(),
+    };
+    let mut acc_a = make_test_account(ProviderId::muse(), &key_a.uuid, "A");
+    acc_a.auth_state = AuthState::Authenticated;
+    let mut acc_b = make_test_account(ProviderId::hark(), &key_b.uuid, "B");
+    acc_b.auth_state = AuthState::Authenticated;
+    {
+      let mut locked = mgr.inner.lock().await;
+      locked.store.accounts = vec![acc_a, acc_b];
+      locked.active_slot = Some(ActiveSessionSlot {
+        account_key: key_a.clone(),
+        view_instance_id: 11,
+        switch_seq: 5,
+        committed: true,
+      });
+      locked
+        .warm_pool
+        .insert(key_a.clone(), make_test_warm_entry(&key_a, 11, true, 1));
+    }
+    mgr.current_seq.store(5, Ordering::SeqCst);
+
+    // Slow refresh A -> switch B while the exit guard is awaiting.
+    let seq_for_guard = Arc::clone(&mgr.current_seq);
+    let still_current = SessionManager::reload_guard_seq_gate(
+      &mgr.current_seq,
+      5,
+      async move {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        seq_for_guard.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+      },
+    )
+    .await
+    .expect("simulated guard succeeds");
+    assert!(!still_current, "newer switch during guard must supersede the refresh");
+    assert_eq!(mgr.current_seq.load(Ordering::SeqCst), 6);
+    let mut locked = mgr.inner.lock().await;
+    assert!(locked.warm_pool.contains_key(&key_a), "stale refresh must not close warm page");
+    assert_eq!(
+      locked.active_slot.as_ref().map(|s| (s.view_instance_id, s.committed)),
+      Some((11, true)),
+      "stale refresh must not hide or rewrite the active slot"
+    );
+    assert_eq!(
+      SessionManager::plan_desktop_reload_locked(&mut locked, &mgr.current_seq, &key_a, 5, true),
+      DesktopReloadPlan::Superseded,
+      "a stale request can never plan in-place/recreate work"
+    );
+    assert_eq!(mgr.current_seq.load(Ordering::SeqCst), 6);
+
+    // Exit guard failure must not disturb the foreground page or consume a sequence.
+    mgr.current_seq.store(5, Ordering::SeqCst);
+    let failed = SessionManager::reload_guard_seq_gate(
+      &mgr.current_seq,
+      5,
+      async {
+        tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+        Err("出口校验未通过".to_string())
+      },
+    )
+    .await;
+    assert!(failed.is_err());
+    assert_eq!(mgr.current_seq.load(Ordering::SeqCst), 5);
+    assert!(locked.warm_pool.contains_key(&key_a));
+    assert_eq!(
+      locked.active_slot.as_ref().map(|s| s.view_instance_id),
+      Some(11)
+    );
+
+    // Consecutive normal refreshes plan in-place without bumping seq or replacing the page.
+    for _ in 0..3 {
+      assert_eq!(
+        SessionManager::plan_desktop_reload_locked(&mut locked, &mgr.current_seq, &key_a, 5, true),
+        DesktopReloadPlan::InPlace {
+          webview_label: "account-11".to_string()
+        }
+      );
+      assert_eq!(mgr.current_seq.load(Ordering::SeqCst), 5);
+      assert_eq!(locked.warm_pool.get(&key_a).unwrap().view_instance_id, 11);
+      assert_eq!(locked.warm_pool.get(&key_a).unwrap().webview_label, "account-11");
+    }
+
+    // Refresh while target B is still loading must not interrupt it.
+    locked.active_slot = Some(ActiveSessionSlot {
+      account_key: key_b.clone(),
+      view_instance_id: 12,
+      switch_seq: 6,
+      committed: false,
+    });
+    mgr.current_seq.store(6, Ordering::SeqCst);
+    assert_eq!(
+      SessionManager::plan_desktop_reload_locked(&mut locked, &mgr.current_seq, &key_b, 6, true),
+      DesktopReloadPlan::WaitingForTargetLoad
+    );
+    assert_eq!(mgr.current_seq.load(Ordering::SeqCst), 6);
+    assert!(locked.warm_pool.contains_key(&key_a));
+
+    // A real foreground rebuild consumes exactly one sequence; stale replays do not bump it.
+    locked.active_slot = Some(ActiveSessionSlot {
+      account_key: key_a.clone(),
+      view_instance_id: 11,
+      switch_seq: 6,
+      committed: true,
+    });
+    locked.warm_pool.get_mut(&key_a).unwrap().profile_verified = false;
+    assert_eq!(
+      SessionManager::plan_desktop_reload_locked(&mut locked, &mgr.current_seq, &key_a, 6, true),
+      DesktopReloadPlan::RebuildActive {
+        next_seq: 7,
+        had_warm: true
+      }
+    );
+    assert_eq!(mgr.current_seq.load(Ordering::SeqCst), 7);
+    assert_eq!(
+      SessionManager::plan_desktop_reload_locked(&mut locked, &mgr.current_seq, &key_a, 6, true),
+      DesktopReloadPlan::Superseded
+    );
+    assert_eq!(mgr.current_seq.load(Ordering::SeqCst), 7);
+
+    // Refreshing a background account closes only its warm page, never bumps foreground seq.
+    mgr.current_seq.store(9, Ordering::SeqCst);
+    locked.active_slot = Some(ActiveSessionSlot {
+      account_key: key_b.clone(),
+      view_instance_id: 12,
+      switch_seq: 9,
+      committed: true,
+    });
+    assert_eq!(
+      SessionManager::plan_desktop_reload_locked(&mut locked, &mgr.current_seq, &key_a, 9, true),
+      DesktopReloadPlan::CloseBackground { had_warm: true }
+    );
+    assert_eq!(mgr.current_seq.load(Ordering::SeqCst), 9);
+    assert_eq!(
+      locked.active_slot.as_ref().map(|s| (&s.account_key, s.view_instance_id)),
+      Some((&key_b, 12))
+    );
+    drop(locked);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[test]
+  fn direct_thread_resume_sanitizer_keeps_only_safe_minimal_identifier() {
+    let muse = ProviderId::muse();
+    let hark = ProviderId::hark();
+    let cue = ProviderId::cue();
+    let xiaodou = ProviderId::xiaodou();
+    let dot = ProviderId::dot();
+    assert_eq!(
+      SessionManager::sanitize_direct_thread_url(
+        &muse,
+        "https://muse.ai/c/abc-123_1?token=secret#frag"
+      )
+      .as_deref(),
+      Some("https://muse.ai/c/abc-123_1")
+    );
+    assert_eq!(
+      SessionManager::sanitize_direct_thread_url(&muse, "https://www.muse.ai/chat/Conv_1/")
+        .as_deref(),
+      Some("https://www.muse.ai/chat/Conv_1")
+    );
+    assert_eq!(
+      SessionManager::sanitize_direct_thread_url(&muse, "https://muse.ai:443/c/port-ok")
+        .as_deref(),
+      Some("https://muse.ai/c/port-ok")
+    );
+    for (provider, url) in [
+      (&hark, "https://app.hark.com/chat/h-1"),
+      (&cue, "https://cue.im/app/c-1"),
+      (&cue, "https://www.manus.im/task/t-1"),
+      (&xiaodou, "https://www.doubao.com/chat/123"),
+      (&dot, "https://chatgpt.com/dots/dot-1"),
+      (&dot, "https://chatgpt.com/c/c-1"),
+    ] {
+      assert!(
+        SessionManager::sanitize_direct_thread_url(provider, url).is_some(),
+        "safe provider URL should be accepted: {url}"
+      );
+    }
+    for (provider, url) in [
+      (&muse, "http://muse.ai/c/http"),
+      (&muse, "https://user:pass@muse.ai/c/cred"),
+      (&muse, "https://muse.ai:8443/c/port"),
+      (&muse, "https://evil.muse.ai/c/sub"),
+      (&muse, "https://muse.ai.evil.example/c/x"),
+      (&muse, "https://muse.ai/login"),
+      (&muse, "https://muse.ai/c/login"),
+      (&muse, "https://muse.ai/c/token"),
+      (&muse, "https://muse.ai/c/a%2Fb"),
+      (&muse, "https://muse.ai/c/a/extra"),
+      (&muse, "https://muse.ai/c/.."),
+      (&muse, "javascript:alert(1)"),
+      (&muse, "about:blank"),
+      (&hark, "https://muse.ai/c/wrong-provider"),
+      (&hark, "https://evil.hark.com/chat/h-1"),
+      (&hark, "https://app.hark.com/Unauthorized"),
+      (&hark, "https://app.hark.com/chat/login"),
+      (&cue, "https://cue.im/login?from=desktop"),
+      (&cue, "https://cue.im/app/c-1/extra"),
+      (&xiaodou, "https://www.doubao.com/chat/%2e%2e"),
+      (&dot, "https://chatgpt.com.evil.example/dots/x"),
+      (&dot, "https://chatgpt.com/dots/session"),
+    ] {
+      assert_eq!(
+        SessionManager::sanitize_direct_thread_url(provider, url),
+        None,
+        "unsafe resume URL must be rejected: {url}"
+      );
+    }
+    let too_long = format!("https://muse.ai/c/{}", "a".repeat(129));
+    assert_eq!(SessionManager::sanitize_direct_thread_url(&muse, &too_long), None);
+  }
+
+  #[cfg(desktop)]
+  #[tokio::test]
+  async fn route_rebuild_capture_and_pending_navigation_are_verified_same_account_and_expire() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-resume-url-{}", Uuid::new_v4()));
+    let mgr = Arc::new(SessionManager::new(temp_dir.clone()));
+    let key_a = AccountKey {
+      provider_id: ProviderId::muse(),
+      uuid: "00000000-0000-4000-8000-0000000e2001".to_string(),
+    };
+    let key_b = AccountKey {
+      provider_id: ProviderId::hark(),
+      uuid: "00000000-0000-4000-8000-0000000e2002".to_string(),
+    };
+    let mut acc_a = make_test_account(ProviderId::muse(), &key_a.uuid, "A");
+    acc_a.auth_state = AuthState::Authenticated;
+    let mut acc_b = make_test_account(ProviderId::hark(), &key_b.uuid, "B");
+    acc_b.auth_state = AuthState::Authenticated;
+    let dot_acc = make_test_account(
+      ProviderId::dot(),
+      "00000000-0000-4000-8000-0000000e2003",
+      "Dot",
+    );
+    let mut locked = mgr.inner.lock().await;
+    locked.store.accounts = vec![acc_a, acc_b.clone()];
+    locked
+      .warm_pool
+      .insert(key_a.clone(), make_test_warm_entry(&key_a, 21, true, 1));
+    locked
+      .warm_pool
+      .insert(key_b.clone(), make_test_warm_entry(&key_b, 22, true, 1));
+    locked.active_slot = Some(ActiveSessionSlot {
+      account_key: key_a.clone(),
+      view_instance_id: 21,
+      switch_seq: 7,
+      committed: true,
+    });
+    assert!(!SessionManager::route_change_rebuilds_desktop_webview(
+      false, false, false, &acc_b
+    ));
+    assert!(SessionManager::route_change_rebuilds_desktop_webview(
+      true, false, false, &acc_b
+    ));
+    assert!(!SessionManager::route_change_rebuilds_desktop_webview(
+      true, false, false, &dot_acc
+    ));
+    let captured = SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_a,
+      7,
+      Some("https://muse.ai/c/conv-1?token=secret#frag"),
+    );
+    assert_eq!(captured.as_deref(), Some("https://muse.ai/c/conv-1"));
+    assert!(SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_a,
+      6,
+      Some("https://muse.ai/c/conv-1"),
+    )
+    .is_none());
+    assert!(SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_b,
+      7,
+      Some("https://app.hark.com/chat/h-1"),
+    )
+    .is_none());
+    locked.active_slot.as_mut().unwrap().committed = false;
+    assert!(SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_a,
+      7,
+      Some("https://muse.ai/c/conv-1"),
+    )
+    .is_none());
+    locked.active_slot.as_mut().unwrap().committed = true;
+    locked.active_slot.as_mut().unwrap().view_instance_id = 99;
+    assert!(SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_a,
+      7,
+      Some("https://muse.ai/c/conv-1"),
+    )
+    .is_none());
+    locked.active_slot.as_mut().unwrap().view_instance_id = 21;
+    locked.warm_pool.get_mut(&key_a).unwrap().profile_verified = false;
+    assert!(SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_a,
+      7,
+      Some("https://muse.ai/c/conv-1"),
+    )
+    .is_none());
+    locked.warm_pool.get_mut(&key_a).unwrap().profile_verified = true;
+    locked.warm_pool.get_mut(&key_a).unwrap().paint_ready = false;
+    assert!(SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_a,
+      7,
+      Some("https://muse.ai/c/conv-1"),
+    )
+    .is_none());
+    locked.warm_pool.get_mut(&key_a).unwrap().paint_ready = true;
+    locked.account_page_errors.insert(key_a.clone(), "错误页".to_string());
+    assert!(SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_a,
+      7,
+      Some("https://muse.ai/c/conv-1"),
+    )
+    .is_none());
+    locked.account_page_errors.remove(&key_a);
+    assert!(SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_a,
+      7,
+      Some("https://evil.example/c/x"),
+    )
+    .is_none());
+    assert!(SessionManager::capture_route_rebuild_resume_url_locked(
+      &locked,
+      &key_a,
+      7,
+      Some("https://user:pass@muse.ai/c/x"),
+    )
+    .is_none());
+    assert!(locked.store.cue_direct_chats.is_empty(), "resume URL is never persisted to store");
+
+    let spec_a = resolve_provider(&ProviderId::muse()).expect("muse spec");
+    let spec_b = resolve_provider(&ProviderId::hark()).expect("hark spec");
+    assert!(SessionManager::set_sanitized_pending_open_url_locked(
+      &mut locked,
+      &key_a,
+      "https://muse.ai/c/conv-1?foo=1",
+      1000,
+    ));
+    assert!(SessionManager::set_sanitized_pending_open_url_locked(
+      &mut locked,
+      &key_b,
+      "https://app.hark.com/chat/h-1",
+      1000,
+    ));
+    let target_a = SessionManager::take_pending_open_url_for_navigation_locked(
+      &mut locked,
+      &key_a,
+      &spec_a,
+      1100,
+    );
+    assert_eq!(target_a, "https://muse.ai/c/conv-1");
+    assert!(!locked.pending_open_urls.contains_key(&key_a));
+    assert!(locked.pending_open_urls.contains_key(&key_b));
+    let target_b = SessionManager::take_pending_open_url_for_navigation_locked(
+      &mut locked,
+      &key_b,
+      &spec_b,
+      1100,
+    );
+    assert_eq!(target_b, "https://app.hark.com/chat/h-1");
+    assert!(!locked.pending_open_urls.contains_key(&key_b));
+    let fallback_again = SessionManager::take_pending_open_url_for_navigation_locked(
+      &mut locked,
+      &key_b,
+      &spec_b,
+      1100,
+    );
+    assert_eq!(fallback_again, spec_b.info.entry_url);
+
+    assert!(SessionManager::set_sanitized_pending_open_url_locked(
+      &mut locked,
+      &key_a,
+      "https://muse.ai/c/expires",
+      2000,
+    ));
+    let expired = SessionManager::take_pending_open_url_for_navigation_locked(
+      &mut locked,
+      &key_a,
+      &spec_a,
+      2001 + PENDING_OPEN_URL_TTL_MS,
+    );
+    assert_eq!(expired, spec_a.info.entry_url, "expired URL must fall back to entry");
+    assert!(!locked.pending_open_urls.contains_key(&key_a));
+    assert!(!SessionManager::set_sanitized_pending_open_url_locked(
+      &mut locked,
+      &key_a,
+      "https://evil.example/c/x",
+      3000,
+    ));
+    assert!(!locked.pending_open_urls.contains_key(&key_a));
+    assert!(!SessionManager::set_sanitized_pending_open_url_locked(
+      &mut locked,
+      &key_b,
+      "https://muse.ai/c/cross-provider",
+      3000,
+    ));
+    assert!(!locked.pending_open_urls.contains_key(&key_b));
+    drop(locked);
+
+    // Delayed stale open: a newer switch during the delay aborts and clears pending URL.
+    {
+      let mut locked = mgr.inner.lock().await;
+      assert!(SessionManager::set_sanitized_pending_open_url_locked(
+        &mut locked,
+        &key_a,
+        "https://muse.ai/c/delayed",
+        now_ms(),
+      ));
+    }
+    let mgr_delayed = Arc::clone(&mgr);
+    let key_delayed = key_a.clone();
+    let delayed_abort = tokio::spawn(async move {
+      tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+      mgr_delayed.current_seq.fetch_add(1, Ordering::SeqCst);
+      let mut locked = mgr_delayed.inner.lock().await;
+      locked.pending_open_urls.remove(&key_delayed);
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    delayed_abort.await.expect("delayed abort task");
+    let mut locked = mgr.inner.lock().await;
+    let after_abort = SessionManager::take_pending_open_url_for_navigation_locked(
+      &mut locked,
+      &key_a,
+      &spec_a,
+      now_ms(),
+    );
+    assert_eq!(after_abort, spec_a.info.entry_url);
+    assert!(!locked.pending_open_urls.contains_key(&key_a));
     drop(locked);
     let _ = std::fs::remove_dir_all(&temp_dir);
   }

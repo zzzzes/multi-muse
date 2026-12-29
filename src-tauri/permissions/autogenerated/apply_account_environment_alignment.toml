@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-apply-account-environment-alignment"
+description = "Enables the apply_account_environment_alignment command without any pre-configured scope."
+commands.allow = ["apply_account_environment_alignment"]
+
+[[permission]]
+identifier = "deny-apply-account-environment-alignment"
+description = "Denies the apply_account_environment_alignment command without any pre-configured scope."
+commands.deny = ["apply_account_environment_alignment"]

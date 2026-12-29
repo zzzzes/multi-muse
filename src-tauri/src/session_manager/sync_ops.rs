@@ -777,11 +777,25 @@ impl SessionManager {
             existing.avatar_url = incoming.avatar_url;
           }
           if incoming.lightweight_chat && !existing.lightweight_chat {
-            existing.lightweight_chat = true;
-            lightweight_changed_keys.push(AccountKey {
-              provider_id: existing.provider_id.clone(),
-              uuid: existing.uuid.clone(),
-            });
+            #[cfg(desktop)]
+            let desktop_fixed_web =
+              existing.provider_id.is_muse() || existing.provider_id.is_hark();
+            #[cfg(desktop)]
+            if !desktop_fixed_web {
+              existing.lightweight_chat = true;
+              lightweight_changed_keys.push(AccountKey {
+                provider_id: existing.provider_id.clone(),
+                uuid: existing.uuid.clone(),
+              });
+            }
+            #[cfg(not(desktop))]
+            {
+              existing.lightweight_chat = true;
+              lightweight_changed_keys.push(AccountKey {
+                provider_id: existing.provider_id.clone(),
+                uuid: existing.uuid.clone(),
+              });
+            }
           }
           let prev_kr = existing.keep_ready;
           match (incoming.keep_ready_updated_at_ms, existing.keep_ready_updated_at_ms) {
@@ -867,6 +881,10 @@ impl SessionManager {
           }
           rec.timezone = tz_valid;
           rec.locale = locale_valid;
+          #[cfg(desktop)]
+          if rec.provider_id.is_muse() || rec.provider_id.is_hark() {
+            rec.lightweight_chat = false;
+          }
           rec.auth_state = AuthState::Unknown;
           rec.cookie_expires_at_ms = None;
           rec.cookie_session_only = false;
@@ -890,6 +908,13 @@ impl SessionManager {
           locked.account_edit_revisions.insert(new_ek.clone(), edit_rev);
           locked.store.accounts.push(rec);
           added_accounts += 1;
+        }
+      }
+
+      #[cfg(desktop)]
+      for key in Self::zero_desktop_muse_hark_lightweight_chat(&mut locked.store.accounts) {
+        if !lightweight_changed_keys.contains(&key) {
+          lightweight_changed_keys.push(key);
         }
       }
 
@@ -1209,35 +1234,18 @@ impl SessionManager {
           if !ready_for_lightweight {
             continue;
           }
-          if let Some(entry) = locked.warm_pool.remove(key) {
-            if let Some(wv) = app.get_webview(&entry.webview_label) {
-              if let Ok(cur_url) = wv.url() {
-                if Self::is_direct_thread_url(&key.provider_id, cur_url.as_str()) {
-                  let url_str = cur_url.to_string();
-                  if let Some(chat) = locked.store.cue_direct_chats.iter_mut().find(|c| {
-                    c.provider_id.as_ref().unwrap_or(&ProviderId::cue()) == &key.provider_id
-                      && c.account_uuid == key.uuid
-                  }) {
-                    if chat.thread_url.as_deref() != Some(url_str.as_str()) {
-                      chat.thread_url = Some(url_str);
-                    }
-                  } else {
-                    locked.store.cue_direct_chats.push(CueDirectChatRecord {
-                      provider_id: Some(key.provider_id.clone()),
-                      account_uuid: key.uuid.clone(),
-                      thread_url: Some(url_str),
-                      last_remote_event_id: None,
-                      active_topic_id: None,
-                      active_topic_title: None,
-                      archived_topics: Vec::new(),
-                      messages: Vec::new(),
-                    });
-                  }
-                }
-              }
-            }
-            Self::close_warm_entry(app, entry);
-          }
+          let cur_url = locked
+            .warm_pool
+            .get(key)
+            .and_then(|entry| app.get_webview(&entry.webview_label))
+            .and_then(|wv| wv.url().ok())
+            .map(|u| u.to_string());
+          Self::keep_warm_entry_for_lightweight_locked(
+            &mut locked,
+            key,
+            cur_url.as_deref(),
+            now_ms(),
+          );
           if locked
             .active_slot
             .as_ref()
@@ -1285,6 +1293,7 @@ impl SessionManager {
 
       if merged_proxy_pools > 0 || !proxy_changed_keys.is_empty() || relay_proxy_imported {
         self.proxy_config_version.fetch_add(1, Ordering::AcqRel);
+        super::account_env_ops::invalidate_direct_exit_ip_cache();
       }
 
       let save_rev = self.bump_store_disk_revision();

@@ -20,6 +20,9 @@ pub struct LocalClashProfileInfo {
   pub source_app: String,
   pub node_count: usize,
   pub modified_ms: u64,
+  /// 是否为本地 Clash 当前生效的配置档案（profiles.yaml 的 current 指向）。
+  #[serde(default)]
+  pub is_current: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -1550,15 +1553,40 @@ fn collect_local_clash_search_dirs() -> Vec<(String, std::path::PathBuf)> {
 }
 
 #[cfg(any(desktop, test))]
-pub(crate) fn parse_clash_verge_profile_index(yaml_content: &str) -> HashMap<String, String> {
-  let mut names = HashMap::new();
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ClashVergeProfileIndex {
+  pub names: HashMap<String, String>,
+  pub current_file: Option<String>,
+}
+
+#[cfg(any(desktop, test))]
+pub(crate) fn parse_clash_verge_profile_index(yaml_content: &str) -> ClashVergeProfileIndex {
+  let mut index = ClashVergeProfileIndex::default();
   let Ok(root) = serde_yaml::from_str::<serde_yaml::Value>(yaml_content) else {
-    return names;
+    return index;
   };
+  let current_uid = root
+    .get("current")
+    .and_then(|v| v.as_str())
+    .map(str::trim)
+    .filter(|s| !s.is_empty());
   let Some(items) = root.get("items").and_then(|v| v.as_sequence()) else {
-    return names;
+    return index;
   };
   for item in items {
+    if let (Some(cur), Some(uid)) = (
+      current_uid,
+      item.get("uid").and_then(|v| v.as_str()).map(str::trim),
+    ) {
+      if cur.eq_ignore_ascii_case(uid) {
+        index.current_file = item
+          .get("file")
+          .and_then(|v| v.as_str())
+          .map(str::trim)
+          .filter(|s| !s.is_empty())
+          .map(|s| s.to_ascii_lowercase());
+      }
+    }
     let Some(name) = item
       .get("name")
       .and_then(|v| v.as_str())
@@ -1574,9 +1602,9 @@ pub(crate) fn parse_clash_verge_profile_index(yaml_content: &str) -> HashMap<Str
       .filter(|s| !s.is_empty())
     {
       let lower_file = file_name.to_ascii_lowercase();
-      names.insert(lower_file.clone(), name.to_string());
+      index.names.insert(lower_file.clone(), name.to_string());
       if let Some(stem) = Path::new(file_name).file_stem().and_then(|s| s.to_str()) {
-        names.insert(stem.to_ascii_lowercase(), name.to_string());
+        index.names.insert(stem.to_ascii_lowercase(), name.to_string());
       }
     }
     if let Some(uid) = item
@@ -1585,14 +1613,14 @@ pub(crate) fn parse_clash_verge_profile_index(yaml_content: &str) -> HashMap<Str
       .map(str::trim)
       .filter(|s| !s.is_empty())
     {
-      names.insert(uid.to_ascii_lowercase(), name.to_string());
+      index.names.insert(uid.to_ascii_lowercase(), name.to_string());
     }
   }
-  names
+  index
 }
 
 #[cfg(desktop)]
-fn load_clash_verge_profile_names(dir: &Path) -> HashMap<String, String> {
+fn load_clash_verge_profile_names(dir: &Path) -> ClashVergeProfileIndex {
   let mut candidates = vec![dir.join("profiles.yaml"), dir.join("profiles.yml")];
   if let Some(parent) = dir.parent() {
     candidates.push(parent.join("profiles.yaml"));
@@ -1601,12 +1629,12 @@ fn load_clash_verge_profile_names(dir: &Path) -> HashMap<String, String> {
   for cand in candidates {
     if let Ok(content) = std::fs::read_to_string(&cand) {
       let parsed = parse_clash_verge_profile_index(&content);
-      if !parsed.is_empty() {
+      if !parsed.names.is_empty() {
         return parsed;
       }
     }
   }
-  HashMap::new()
+  ClashVergeProfileIndex::default()
 }
 
 #[cfg(desktop)]
@@ -1703,7 +1731,7 @@ pub async fn discover_local_clash_sources(
           continue;
         }
         scanned_paths += 1;
-        let profile_names = load_clash_verge_profile_names(&dir);
+        let profile_index = load_clash_verge_profile_names(&dir);
         let Ok(entries) = std::fs::read_dir(&dir) else {
           continue;
         };
@@ -1767,9 +1795,14 @@ pub async fn discover_local_clash_sources(
                   .and_then(|s| s.to_str())
                   .unwrap_or(fname)
                   .to_ascii_lowercase();
-                let display_name = profile_names
+                let is_current = profile_index
+                  .current_file
+                  .as_deref()
+                  .is_some_and(|f| f.eq_ignore_ascii_case(fname));
+                let display_name = profile_index
+                  .names
                   .get(&lower_name)
-                  .or_else(|| profile_names.get(&stem_lower))
+                  .or_else(|| profile_index.names.get(&stem_lower))
                   .cloned()
                   .unwrap_or_else(|| {
                     path
@@ -1785,6 +1818,7 @@ pub async fn discover_local_clash_sources(
                     source_app: source_app.clone(),
                     node_count: nodes.len(),
                     modified_ms,
+                    is_current,
                   },
                   is_clash_runtime_cache_filename(&lower_name),
                 ));
@@ -1804,7 +1838,12 @@ pub async fn discover_local_clash_sources(
         .filter(|(info, is_runtime)| !*is_runtime || !apps_with_dedicated_profiles.contains(&info.source_app))
         .map(|(info, _)| info)
         .collect();
-      profiles.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms).then_with(|| a.name.cmp(&b.name)));
+      profiles.sort_by(|a, b| {
+        b.is_current
+          .cmp(&a.is_current)
+          .then_with(|| b.modified_ms.cmp(&a.modified_ms))
+          .then_with(|| a.name.cmp(&b.name))
+      });
       profiles.truncate(20);
       (profiles, scanned_paths, discovered_controllers)
     })
@@ -3465,8 +3504,9 @@ mod desktop_runtime {
       None
     };
 
+    let allow_ipv6 = pools.iter().any(|p| p.ipv6_enabled);
     let mut plan = mihomo_runtime::Plan::prepare(
-      &flat_items, relay_spec.as_ref(), &chained_specs, bypass_iface.as_deref(), true,
+      &flat_items, relay_spec.as_ref(), &chained_specs, bypass_iface.as_deref(), true, allow_ipv6,
     ).await?;
     let mut next_map: HashMap<String, Vec<PoolLocalNode>> = HashMap::new();
     // Keep the original pool order when both engines serve the same pool.
@@ -3529,7 +3569,7 @@ mod desktop_runtime {
       landing_url: landing_url.to_string(),
     };
     let plan = mihomo_runtime::Plan::prepare(
-      &[], Some(relay_spec), &[chain_spec], bypass_iface.as_deref(), false,
+      &[], Some(relay_spec), &[chain_spec], bypass_iface.as_deref(), false, false,
     ).await?;
     let local = plan.routes.chains.get("probe").ok_or("链式代理尚未就绪")?;
     check_chain_target(relay_spec, entry_url, local.as_str()).await
@@ -4351,6 +4391,7 @@ default            192.168.1.1        UGScg                 en0
       subscription_updated_at_ms: None,
       bypass_tun: true,
       dynamic_rotating: false,
+      ipv6_enabled: false,
       updated_at_ms: 0,
     };
     let relay_cfg = crate::storage::RelayProxyConfig {
@@ -4454,6 +4495,7 @@ secret: "my-clash-secret"
       subscription_updated_at_ms: None,
       bypass_tun: true,
       dynamic_rotating: false,
+      ipv6_enabled: false,
       updated_at_ms: 0,
     };
     let mut pinned = HashSet::new();
@@ -4480,6 +4522,7 @@ secret: "my-clash-secret"
       subscription_updated_at_ms: None,
       bypass_tun: true,
       dynamic_rotating: false,
+      ipv6_enabled: false,
       updated_at_ms: 0,
     };
     let deleted_manual = crate::storage::RelayProxyConfig {
@@ -4538,10 +4581,12 @@ items:
     name: "备用高速节点"
     file: LJ9lfQFfb6EU.yaml
 "#;
-    let map = parse_clash_verge_profile_index(yaml);
+    let parsed = parse_clash_verge_profile_index(yaml);
+    let map = &parsed.names;
     assert_eq!(map.get("ryz4ija0ilos.yaml").map(String::as_str), Some("主力机场 · 专线"));
     assert_eq!(map.get("ryz4ija0ilos").map(String::as_str), Some("主力机场 · 专线"));
     assert_eq!(map.get("lj9lfqffb6eu.yaml").map(String::as_str), Some("备用高速节点"));
+    assert_eq!(parsed.current_file.as_deref(), Some("ryz4ija0ilos.yaml"));
   }
 
   #[test]
@@ -4571,6 +4616,7 @@ items:
       updated_at_ms: 0,
       bypass_tun: true,
       dynamic_rotating: false,
+      ipv6_enabled: false,
     };
     let relay = crate::storage::RelayProxyConfig {
       enabled: true,

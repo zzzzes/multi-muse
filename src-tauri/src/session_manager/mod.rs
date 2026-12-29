@@ -26,6 +26,7 @@ use crate::storage::{
   DirectApprovalRequest, DirectChatTopic, ExternalAgentKind, ExternalAgentRecord, GroupChatRecord,
   GroupMediaAttachment, GroupMemberRole, GroupReplyStatus, GroupSharedSkill, GroupWorkflowMode,
   NoteRecord, PromptTemplate, ProxyPool, QuotaDetail, SubscriptionNode,
+  PROXY_MODE_POOL, PROXY_MODE_SYSTEM,
   CUSTOM_REPLY_SOUND_FILE_SENTINEL,
 };
 use serde::Serialize;
@@ -113,6 +114,7 @@ static BUILTIN_BROWSER_PROXY_MODE_CACHE: std::sync::OnceLock<std::sync::RwLock<S
   std::sync::OnceLock::new();
 
 
+mod account_env_ops;
 mod auth_flows;
 mod direct_chat;
 mod group_chat;
@@ -129,6 +131,8 @@ mod webview_lifecycle;
 mod webview_scripts;
 #[cfg(test)]
 mod tests;
+
+pub use account_env_ops::{AccountEnvironmentResponse, AccountWorkspacePatch};
 
 #[allow(unused_imports)]
 use webview_scripts::*;
@@ -648,6 +652,24 @@ impl WarmHistory {
   }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PendingOpenUrl {
+  url: String,
+  expires_at_ms: u64,
+}
+
+#[cfg(desktop)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum DesktopReloadPlan {
+  Superseded,
+  WaitingForTargetLoad,
+  InPlace { webview_label: String },
+  CloseBackground { had_warm: bool },
+  RebuildActive { next_seq: u64, had_warm: bool },
+}
+
+const PENDING_OPEN_URL_TTL_MS: u64 = 30_000;
+
 struct InnerState {
   store_path: PathBuf,
   app_data_dir: PathBuf,
@@ -750,7 +772,7 @@ struct InnerState {
   active_group_id: Option<String>,
   lan_sync_cancel: Option<tokio::sync::oneshot::Sender<()>>,
   active_relay_drop: Option<crate::sync_bundle::ActiveRelayDrop>,
-  pending_open_urls: HashMap<AccountKey, String>,
+  pending_open_urls: HashMap<AccountKey, PendingOpenUrl>,
   protocol_capture_enabled: bool,
   self_hosted_sync_status: crate::self_hosted_sync::SelfHostedSyncStatus,
 }
@@ -1365,6 +1387,11 @@ impl SessionManager {
         healed_task_names = true;
       }
     }
+    #[cfg(desktop)]
+    if !Self::zero_desktop_muse_hark_lightweight_chat(&mut loaded.store.accounts).is_empty() {
+      // 旧版本残留的 Muse / Hark 单聊标记在桌面端统一归零，避免升级后进入单聊舞台。
+      healed_task_names = true;
+    }
     if let Some(ref inline_sound) = loaded.store.settings.reply_sound_custom_data_url {
       if inline_sound.starts_with("data:audio/")
         && write_offloaded_custom_reply_sound(&app_data_dir, inline_sound).is_ok()
@@ -1765,7 +1792,7 @@ impl SessionManager {
                 && a.uuid == base.uuid
                 && a.auth_state == AuthState::Authenticated
             }) {
-              if require_webview && acc.lightweight_chat {
+              if require_webview && Self::uses_native_direct_stage(acc) {
                 return;
               }
               let Ok(proxy) = Self::resolve_account_effective_proxy_strict(&locked.store, acc) else {
@@ -1945,7 +1972,7 @@ impl SessionManager {
             else {
               continue;
             };
-            if acc.lightweight_chat {
+            if Self::uses_native_direct_stage(acc) {
               continue;
             }
             let suppress_notify = only_when_background && window_focused && active_key == Some(key);
@@ -3645,6 +3672,55 @@ impl SessionManager {
     None
   }
 
+  #[cfg(desktop)]
+  fn collect_startup_muse_vm_warm_keys(
+    store: &AccountsStoreFile,
+    warm_history: &WarmHistory,
+    startup_candidate: Option<&AccountKey>,
+    limit: usize,
+  ) -> Vec<AccountKey> {
+    if limit == 0 {
+      return Vec::new();
+    }
+    let is_ready_muse = |key: &AccountKey| {
+      key.provider_id.is_muse()
+        && store.accounts.iter().any(|acc| {
+          acc.provider_id == key.provider_id
+            && acc.uuid == key.uuid
+            && acc.auth_state == AuthState::Authenticated
+            && resolve_provider(&acc.provider_id).is_some_and(|spec| spec.info.enabled)
+        })
+    };
+    let mut keys: Vec<AccountKey> = Vec::new();
+    let add_key = |keys: &mut Vec<AccountKey>, key: AccountKey| {
+      if keys.len() < limit && !keys.contains(&key) && is_ready_muse(&key) {
+        keys.push(key);
+      }
+    };
+    if let Some(candidate) = startup_candidate {
+      add_key(&mut keys, candidate.clone());
+    }
+    for key in warm_history.0.iter().rev() {
+      if keys.len() >= limit {
+        break;
+      }
+      add_key(&mut keys, key.clone());
+    }
+    for acc in &store.accounts {
+      if keys.len() >= limit {
+        break;
+      }
+      add_key(
+        &mut keys,
+        AccountKey {
+          provider_id: acc.provider_id.clone(),
+          uuid: acc.uuid.clone(),
+        },
+      );
+    }
+    keys
+  }
+
   fn reserve_startup_switch(&self) -> Option<u64> {
     let next = INITIAL_SWITCH_SEQ + 1;
     self.current_seq.compare_exchange(INITIAL_SWITCH_SEQ, next, Ordering::SeqCst, Ordering::SeqCst)
@@ -3652,6 +3728,13 @@ impl SessionManager {
   }
 
   pub async fn run_startup_tasks(self: &Arc<Self>, app: &AppHandle) {
+    #[cfg(desktop)]
+    {
+      // 启动入口立即异步预热本机直连 IP，首号切号出口校验可直接命中缓存。
+      tauri::async_runtime::spawn(async {
+        account_env_ops::warm_direct_exit_ip_cache().await;
+      });
+    }
     self.retry_pending_cleanups(app).await;
     #[cfg_attr(not(mobile), allow(unused_mut))]
     let mut candidate = {
@@ -3846,18 +3929,37 @@ impl SessionManager {
       }
     });
 
+    #[cfg(desktop)]
+    let startup_candidate_for_vm = candidate.clone();
     let mgr_startup_muse = Arc::clone(self);
     let app_startup_muse = app.clone();
     tauri::async_runtime::spawn(async move {
       tokio::time::sleep(tokio::time::Duration::from_millis(120)).await;
-      let needs_singbox = {
+      let (vm_scope, needs_singbox) = {
         let locked = mgr_startup_muse.inner.lock().await;
-        locked.store.accounts.iter().any(|a| {
+        #[cfg(desktop)]
+        let startup_keys = Self::collect_startup_muse_vm_warm_keys(
+          &locked.store,
+          &locked.warm_history,
+          startup_candidate_for_vm.as_ref(),
+          3,
+        );
+        #[cfg(not(desktop))]
+        let startup_keys: Vec<AccountKey> = Vec::new();
+        #[cfg(desktop)]
+        let scope = keep_alive::KeepAliveScope::StartupWarm(startup_keys.clone());
+        #[cfg(not(desktop))]
+        let scope = keep_alive::KeepAliveScope::KeepReadyOnly;
+        let needs_singbox = locked.store.accounts.iter().any(|a| {
           a.provider_id.is_muse()
             && a.auth_state == AuthState::Authenticated
-            && a.keep_ready
-            && (a.proxy_pool_id.is_some() || a.proxy_via_relay)
-        })
+            && (a.keep_ready
+              || startup_keys.iter().any(|key| {
+                key.provider_id == a.provider_id && key.uuid == a.uuid
+              }))
+            && Self::account_needs_singbox_runtime(a)
+        });
+        (scope, needs_singbox)
       };
       if needs_singbox && !mgr_startup_muse.singbox_ready.load(Ordering::Acquire) {
         let _ = tokio::time::timeout(
@@ -3869,7 +3971,7 @@ impl SessionManager {
       let _ = mgr_startup_muse
         .run_muse_vm_keep_alive_tick_with_scope(
           &app_startup_muse,
-          keep_alive::KeepAliveScope::KeepReadyOnly,
+          vm_scope,
           true,
           true,
         )
@@ -3939,6 +4041,7 @@ impl SessionManager {
         let woke_from_sleep = now.saturating_sub(last_tick_wall_ms) > 120_000;
         last_tick_wall_ms = now;
         if woke_from_sleep {
+          account_env_ops::invalidate_direct_exit_ip_cache();
           let wake_snap = {
             let mut locked = mgr_periodic.inner.lock().await;
             let mut any_changed = false;
@@ -4026,8 +4129,16 @@ impl SessionManager {
               mgr_pressure.schedule_retry_waiting_keep_ready_accounts(&app_pressure);
             }
           } else {
-            mgr_pressure.reclaim_for_memory_pressure(&app_pressure).await;
-            mgr_pressure.discard_idle_builtin_tabs(&app_pressure, None).await;
+            let policy = {
+              let locked = mgr_pressure.inner.lock().await;
+              crate::memory_pressure::MemoryPressurePolicy::from_str_lossy(
+                &locked.store.settings.memory_pressure_policy,
+              )
+            };
+            if crate::memory_pressure::should_reclaim_for_pressure(level, policy) {
+              mgr_pressure.reclaim_for_memory_pressure(&app_pressure).await;
+              mgr_pressure.discard_idle_builtin_tabs(&app_pressure, None).await;
+            }
           }
           if let Some(out_of_sight) = platform::is_main_window_out_of_sight(&app_pressure).await {
             if set_main_window_out_of_sight(out_of_sight) {
@@ -4059,10 +4170,8 @@ impl SessionManager {
       {
         let initial_delay_ms = if cfg!(windows) {
           if had_startup_candidate { 350 } else { 150 }
-        } else if had_startup_candidate {
-          180
         } else {
-          100
+          120
         };
         tokio::time::sleep(std::time::Duration::from_millis(initial_delay_ms)).await;
 
@@ -4083,7 +4192,7 @@ impl SessionManager {
                 || a.provider_id.is_cue()
                 || a.provider_id.is_xiaodou()
                 || a.provider_id.is_dot()
-                || a.lightweight_chat
+                || Self::uses_native_direct_stage(a)
                 || !resolve_provider(&a.provider_id).is_some_and(|s| s.info.enabled)
               {
                 continue;
@@ -4099,7 +4208,7 @@ impl SessionManager {
                 && !locked.keep_ready_waiting_reasons.contains_key(&k)
               {
                 has_kr = true;
-                if a.proxy_pool_id.is_some() || a.proxy_via_relay {
+                if Self::account_needs_singbox_runtime(a) {
                   needs_sb = true;
                 }
               }
@@ -4157,11 +4266,10 @@ impl SessionManager {
             break;
           }
           if kr_needs_singbox && !mgr_prewarm.singbox_ready.load(Ordering::Acquire) {
-            let _ = tokio::time::timeout(
-              std::time::Duration::from_millis(600),
-              mgr_prewarm.singbox_ready_notify.notified(),
-            )
-            .await;
+            // Mihomo 尚未就绪：先等启动同步完成；超时则跳过本轮，绝不写入失败状态。
+            if !mgr_prewarm.wait_for_singbox_ready(4500).await {
+              break;
+            }
           }
           if fg_loading || in_flight >= MAX_CONCURRENT_PREWARMS {
             tokio::time::sleep(std::time::Duration::from_millis(120)).await;
@@ -4173,9 +4281,38 @@ impl SessionManager {
         }
 
         let extra_rounds = if cfg!(windows) { 2 } else { 3 };
-        let round_delay_ms = if cfg!(windows) { 900 } else { 350 };
+        let round_delay_ms = if cfg!(windows) { 900 } else { 220 };
         for _ in 0..extra_rounds {
           tokio::time::sleep(std::time::Duration::from_millis(round_delay_ms)).await;
+          let pending_needs_singbox = {
+            let locked = mgr_prewarm.inner.lock().await;
+            locked.store.accounts.iter().any(|a| {
+              if a.provider_id.is_cue()
+                || a.provider_id.is_xiaodou()
+                || a.provider_id.is_dot()
+                || Self::uses_native_direct_stage(a)
+                || !(a.auth_state == AuthState::Authenticated || a.keep_ready)
+                || !resolve_provider(&a.provider_id).is_some_and(|s| s.info.enabled)
+                || !Self::account_needs_singbox_runtime(a)
+              {
+                return false;
+              }
+              let k = AccountKey {
+                provider_id: a.provider_id.clone(),
+                uuid: a.uuid.clone(),
+              };
+              !locked.warm_pool.contains_key(&k)
+                && !locked.prewarm_failed.contains(&k)
+                && !locked.keep_ready_errors.contains_key(&k)
+                && !locked.keep_ready_waiting_reasons.contains_key(&k)
+            })
+          };
+          if pending_needs_singbox
+            && !mgr_prewarm.singbox_ready.load(Ordering::Acquire)
+            && !mgr_prewarm.wait_for_singbox_ready(4500).await
+          {
+            continue;
+          }
           mgr_prewarm.prewarm_next_cold_account(&app_prewarm).await;
         }
       }
@@ -4693,27 +4830,147 @@ impl SessionManager {
   }
 
   #[cfg(desktop)]
-  fn evict_same_proxy_group_warm_entries(
-    app: &AppHandle,
-    locked: &mut InnerState,
+  fn active_slot_is_hidden_native_direct(locked: &InnerState, key: &AccountKey) -> bool {
+    if locked.active_slot.as_ref().map(|s| &s.account_key) != Some(key) {
+      return false;
+    }
+    locked
+      .store
+      .accounts
+      .iter()
+      .any(|a| a.provider_id == key.provider_id && a.uuid == key.uuid && Self::uses_native_direct_stage(a))
+  }
+
+  /// 暖池条目是否允许被容量上限 / 空闲 / 同代理隔离回收。
+  /// 通常当前活跃槽受保护，但原生单聊模式下后台保留的网页只是隐藏保温缓存，
+  /// 不应因为 active_slot == Some(key) 就永久豁免（优先淘汰其它条目，最后才淘汰它）。
+  #[cfg(desktop)]
+  fn warm_entry_evictable(
+    locked: &InnerState,
+    key: &AccountKey,
+    needs_auth_members: &HashSet<AccountKey>,
+  ) -> bool {
+    if Self::has_active_work(locked, key)
+      || needs_auth_members.contains(key)
+      || Self::is_account_keep_ready_locked(locked, key)
+    {
+      return false;
+    }
+    let is_active = locked.active_slot.as_ref().map(|s| &s.account_key) == Some(key);
+    !is_active || Self::active_slot_is_hidden_native_direct(locked, key)
+  }
+
+  #[cfg(desktop)]
+  fn select_warm_pool_victims(
+    locked: &InnerState,
+    protect: Option<&AccountKey>,
+    max_remove: usize,
+    needs_auth_members: &HashSet<AccountKey>,
+  ) -> Vec<AccountKey> {
+    if max_remove == 0 {
+      return Vec::new();
+    }
+    let mut candidates: Vec<(bool, u64, u64, AccountKey)> = locked
+      .warm_pool
+      .iter()
+      .filter(|(k, _)| {
+        Some(*k) != protect && Self::warm_entry_evictable(locked, k, needs_auth_members)
+      })
+      .map(|(k, entry)| {
+        (
+          Self::active_slot_is_hidden_native_direct(locked, k),
+          entry.last_used_ms,
+          entry.view_instance_id,
+          k.clone(),
+        )
+      })
+      .collect();
+    candidates.sort_by_key(|(active_hidden, last_used, view_id, _)| {
+      (*active_hidden, *last_used, *view_id)
+    });
+    candidates
+      .into_iter()
+      .take(max_remove)
+      .map(|(_, _, _, k)| k)
+      .collect()
+  }
+
+  #[cfg(desktop)]
+  fn select_idle_warm_victims(
+    locked: &InnerState,
+    now: u64,
+    idle_ms: u64,
+    needs_auth_members: &HashSet<AccountKey>,
+  ) -> Vec<AccountKey> {
+    let mut candidates: Vec<(bool, u64, AccountKey)> = locked
+      .warm_pool
+      .iter()
+      .filter(|(k, entry)| {
+        entry.paint_ready
+          && WarmHistory::idle_expired(entry.last_used_ms, entry.warmed_at_ms, now, idle_ms, false)
+          && Self::warm_entry_evictable(locked, k, needs_auth_members)
+      })
+      .map(|(k, entry)| {
+        (
+          Self::active_slot_is_hidden_native_direct(locked, k),
+          entry.last_used_ms,
+          k.clone(),
+        )
+      })
+      .collect();
+    candidates.sort_by_key(|(active_hidden, last_used, _)| (*active_hidden, *last_used));
+    candidates.into_iter().map(|(_, _, k)| k).collect()
+  }
+
+  #[cfg(desktop)]
+  fn same_proxy_warm_victims_locked(
+    locked: &InnerState,
     keep_key: &AccountKey,
-  ) {
+  ) -> Vec<AccountKey> {
     let target_group = Self::proxy_group_for_key(locked, keep_key);
     let needs_auth_members = Self::group_needs_auth_members(locked);
-    let victims: Vec<AccountKey> = locked
+    locked
       .warm_pool
       .keys()
       .filter(|k| {
         *k != keep_key
           && Self::proxy_group_for_key(locked, k) == target_group
-          && locked.active_slot.as_ref().map(|s| &s.account_key) != Some(*k)
+          && Self::warm_entry_evictable(locked, k, &needs_auth_members)
+      })
+      .cloned()
+      .collect()
+  }
+
+  /// 切到原生单聊账号时，原先处于前台的网页账号会变成后台隐藏保温页，
+  /// 因此同代理驱逐名单也要包含它（用于关闭前备份 Cookie）。
+  #[cfg(desktop)]
+  fn same_proxy_warm_victims_for_native_switch_locked(
+    locked: &InnerState,
+    keep_key: &AccountKey,
+  ) -> Vec<AccountKey> {
+    let target_group = Self::proxy_group_for_key(locked, keep_key);
+    let needs_auth_members = Self::group_needs_auth_members(locked);
+    locked
+      .warm_pool
+      .keys()
+      .filter(|k| {
+        *k != keep_key
+          && Self::proxy_group_for_key(locked, k) == target_group
           && !Self::has_active_work(locked, k)
           && !needs_auth_members.contains(*k)
           && !Self::is_account_keep_ready_locked(locked, k)
       })
       .cloned()
-      .collect();
-    for victim in victims {
+      .collect()
+  }
+
+  #[cfg(desktop)]
+  fn evict_same_proxy_group_warm_entries(
+    app: &AppHandle,
+    locked: &mut InnerState,
+    keep_key: &AccountKey,
+  ) {
+    for victim in Self::same_proxy_warm_victims_locked(locked, keep_key) {
       if let Some(entry) = locked.warm_pool.remove(&victim) {
         Self::close_warm_entry(app, entry);
       }
@@ -4727,24 +4984,13 @@ impl SessionManager {
     protect: Option<&AccountKey>,
     max_len: usize,
   ) {
+    if locked.warm_pool.len() <= max_len {
+      return;
+    }
     let needs_auth_members = Self::group_needs_auth_members(locked);
-
-    while locked.warm_pool.len() > max_len {
-      let victim_key = locked
-        .warm_pool
-        .iter()
-        .filter(|(k, _)| {
-          Some(*k) != protect
-            && locked.active_slot.as_ref().map(|s| &s.account_key) != Some(*k)
-            && !Self::has_active_work(locked, k)
-            && !needs_auth_members.contains(*k)
-            && !Self::is_account_keep_ready_locked(locked, k)
-        })
-        .min_by_key(|(_, entry)| (entry.last_used_ms, entry.view_instance_id))
-        .map(|(k, _)| k.clone());
-      let Some(victim) = victim_key else {
-        break;
-      };
+    let max_remove = locked.warm_pool.len() - max_len;
+    let victims = Self::select_warm_pool_victims(locked, protect, max_remove, &needs_auth_members);
+    for victim in victims {
       if let Some(entry) = locked.warm_pool.remove(&victim) {
         Self::close_warm_entry(app, entry);
         locked.reclaimed_at.insert(victim, now_ms());
@@ -4769,32 +5015,57 @@ impl SessionManager {
   /// 只用于预热和回收；校验「保持就绪」设置时仍用 `effective_max_warm_views`。
   #[cfg(desktop)]
   fn runtime_warm_pool_cap(settings: &AppSettings) -> usize {
-    crate::memory_pressure::warm_pool_cap(
+    crate::memory_pressure::warm_pool_cap_for_policy(
       Self::effective_max_warm_views(settings),
       crate::memory_pressure::current(),
+      crate::memory_pressure::MemoryPressurePolicy::from_str_lossy(&settings.memory_pressure_policy),
     )
   }
 
   /// 系统内存紧张时，按最近使用时间回收后台账号网页，直到降到收紧后的上限。
-  /// 当前账号、群聊进行中的成员、需要登录和「保持就绪」的账号不回收。
+  /// 当前网页账号、群聊进行中的成员、需要登录和「保持就绪」的账号不回收；
+  /// 当前处于原生单聊模式的隐藏网页只作为保温缓存，优先其它条目之后可被回收。
   #[cfg(desktop)]
-  async fn reclaim_for_memory_pressure(&self, app: &AppHandle) {
-    let snap_opt = {
-      let mut locked = self.inner.lock().await;
+  async fn reclaim_for_memory_pressure(self: &Arc<Self>, app: &AppHandle) {
+    let victims = {
+      let locked = self.inner.lock().await;
       let cap = Self::runtime_warm_pool_cap(&locked.store.settings);
       let before = locked.warm_pool.len();
       if before <= cap {
         return;
       }
-      Self::evict_warm_pool_if_needed(app, &mut locked, None, cap);
-      let after = locked.warm_pool.len();
-      if after == before {
+      let needs_auth_members = Self::group_needs_auth_members(&locked);
+      Self::select_warm_pool_victims(&locked, None, before - cap, &needs_auth_members)
+    };
+    if victims.is_empty() {
+      return;
+    }
+    self.backup_warm_cookies_before_evict(app, &victims).await;
+    let snap_opt = {
+      let mut locked = self.inner.lock().await;
+      let needs_auth_members = Self::group_needs_auth_members(&locked);
+      let before = locked.warm_pool.len();
+      let mut reclaimed = 0usize;
+      for victim in victims {
+        if !locked.warm_pool.contains_key(&victim)
+          || !Self::warm_entry_evictable(&locked, &victim, &needs_auth_members)
+        {
+          continue;
+        }
+        if let Some(entry) = locked.warm_pool.remove(&victim) {
+          Self::close_warm_entry(app, entry);
+          locked.reclaimed_at.insert(victim, now_ms());
+          reclaimed += 1;
+        }
+      }
+      if reclaimed == 0 {
         return;
       }
+      let after = locked.warm_pool.len();
       crate::applog!(
         "[memory] pressure {}: reclaimed {} background account webviews ({} -> {})",
         crate::memory_pressure::current().label(),
-        before - after,
+        reclaimed,
         before,
         after
       );
@@ -4806,41 +5077,60 @@ impl SessionManager {
   }
 
   #[cfg(desktop)]
-  async fn reclaim_idle_desktop_webviews(&self, app: &AppHandle) {
+  async fn reclaim_idle_desktop_webviews(self: &Arc<Self>, app: &AppHandle) {
     let now = now_ms();
-    let snap_opt = {
-      let mut locked = self.inner.lock().await;
+    let plan: Vec<(AccountKey, bool)> = {
+      let locked = self.inner.lock().await;
       let idle_reclaim_mins = locked.store.settings.idle_reclaim_mins;
       let isolate_same_proxy = locked.store.settings.isolate_same_proxy_keep_alive;
-      if locked.warm_pool.is_empty() || (idle_reclaim_mins == 0 && !isolate_same_proxy
-        && locked.warm_pool.len() <= Self::runtime_warm_pool_cap(&locked.store.settings)) {
+      let cap = Self::runtime_warm_pool_cap(&locked.store.settings);
+      if locked.warm_pool.is_empty()
+        || (idle_reclaim_mins == 0
+          && !isolate_same_proxy
+          && locked.warm_pool.len() <= cap)
+      {
         return;
       }
-      // Busy accounts can temporarily exceed the cap. Revisit them when their work ends.
-      let before = locked.warm_pool.len();
-      let cap = Self::runtime_warm_pool_cap(&locked.store.settings);
-      if before > cap {
-        Self::evict_warm_pool_if_needed(app, &mut locked, None, cap);
-      }
       let needs_auth_members = Self::group_needs_auth_members(&locked);
-      let mut closed_any = locked.warm_pool.len() < before;
+      let mut planned_set: HashSet<AccountKey> = HashSet::new();
+      let mut plan: Vec<(AccountKey, bool)> = Vec::new();
+      let mut sim_len = locked.warm_pool.len();
+
+      // Busy accounts can temporarily exceed the cap. Revisit them when their work ends.
+      if sim_len > cap {
+        for victim in
+          Self::select_warm_pool_victims(&locked, None, sim_len - cap, &needs_auth_members)
+        {
+          if planned_set.insert(victim.clone()) {
+            plan.push((victim, true));
+            sim_len = sim_len.saturating_sub(1);
+          }
+        }
+      }
 
       if isolate_same_proxy {
-        let mut all_entries: Vec<(AccountKey, u64)> = locked
+        let mut all_entries: Vec<(bool, u64, AccountKey)> = locked
           .warm_pool
           .iter()
           .filter(|(k, entry)| {
             entry.paint_ready
-              && locked.active_slot.as_ref().map(|s| &s.account_key) != Some(*k)
-              && !Self::has_active_work(&locked, k)
-              && !needs_auth_members.contains(*k)
-              && !Self::is_account_keep_ready_locked(&locked, k)
+              && !planned_set.contains(*k)
+              && Self::warm_entry_evictable(&locked, k, &needs_auth_members)
           })
-          .map(|(k, entry)| (k.clone(), entry.last_used_ms))
+          .map(|(k, entry)| {
+            (
+              Self::active_slot_is_hidden_native_direct(&locked, k),
+              entry.last_used_ms,
+              k.clone(),
+            )
+          })
           .collect();
-        all_entries.sort_by_key(|(_, last_used)| *last_used);
+        all_entries.sort_by_key(|(active_hidden, last_used, _)| (*active_hidden, *last_used));
         let mut group_counts: HashMap<(ProviderId, String), usize> = HashMap::new();
         for k in locked.warm_pool.keys() {
+          if planned_set.contains(k) {
+            continue;
+          }
           *group_counts
             .entry(Self::proxy_group_for_key(&locked, k))
             .or_insert(0) += 1;
@@ -4853,7 +5143,7 @@ impl SessionManager {
           }
         }
         let mut duplicate_victims: Vec<AccountKey> = Vec::new();
-        for (victim, _) in &all_entries {
+        for (_, _, victim) in &all_entries {
           let group = Self::proxy_group_for_key(&locked, victim);
           if group_counts.get(&group).copied().unwrap_or(0) > 1 {
             duplicate_victims.push(victim.clone());
@@ -4863,43 +5153,60 @@ impl SessionManager {
           }
         }
         for victim in duplicate_victims {
-          if let Some(entry) = locked.warm_pool.remove(&victim) {
-            Self::close_warm_entry(app, entry);
-            closed_any = true;
+          if planned_set.insert(victim.clone()) {
+            plan.push((victim, false));
+            sim_len = sim_len.saturating_sub(1);
           }
         }
       }
 
       if idle_reclaim_mins > 0 {
         let idle_ms = (idle_reclaim_mins as u64) * 60_000;
-        let mut candidates: Vec<(AccountKey, u64, u64)> = locked
-          .warm_pool
-          .iter()
-          .filter(|(k, entry)| {
-            entry.paint_ready
-              && WarmHistory::idle_expired(entry.last_used_ms, entry.warmed_at_ms, now, idle_ms, false)
-              && locked.active_slot.as_ref().map(|s| &s.account_key) != Some(*k)
-              && !Self::has_active_work(&locked, k)
-              && !needs_auth_members.contains(*k)
-              && !Self::is_account_keep_ready_locked(&locked, k)
-          })
-          .map(|(k, entry)| (k.clone(), entry.last_used_ms, entry.warmed_at_ms))
-          .collect();
-        candidates.sort_by_key(|(_, last_used, _)| *last_used);
-        let keep_recent = locked.warm_history.target(4)
-          .min(cap)
-          .min(locked.warm_pool.len());
-        for (victim, last_used, warmed_at) in candidates {
-          if locked.warm_pool.len() <= keep_recent
+        let keep_recent = locked.warm_history.target(4).min(cap).min(sim_len);
+        for victim in Self::select_idle_warm_victims(&locked, now, idle_ms, &needs_auth_members) {
+          if planned_set.contains(&victim) {
+            continue;
+          }
+          let Some(entry) = locked.warm_pool.get(&victim) else {
+            continue;
+          };
+          let last_used = entry.last_used_ms;
+          let warmed_at = entry.warmed_at_ms;
+          if sim_len <= keep_recent
             && !WarmHistory::idle_expired(last_used, warmed_at, now, idle_ms, true)
           {
             continue;
           }
-          if let Some(entry) = locked.warm_pool.remove(&victim) {
-            Self::close_warm_entry(app, entry);
-            locked.reclaimed_at.insert(victim, now);
-            closed_any = true;
+          if planned_set.insert(victim.clone()) {
+            plan.push((victim, true));
+            sim_len = sim_len.saturating_sub(1);
           }
+        }
+      }
+      plan
+    };
+
+    if plan.is_empty() {
+      return;
+    }
+    let victim_keys: Vec<AccountKey> = plan.iter().map(|(k, _)| k.clone()).collect();
+    self.backup_warm_cookies_before_evict(app, &victim_keys).await;
+    let snap_opt = {
+      let mut locked = self.inner.lock().await;
+      let needs_auth_members = Self::group_needs_auth_members(&locked);
+      let mut closed_any = false;
+      for (victim, record_reclaimed) in plan {
+        if !locked.warm_pool.contains_key(&victim)
+          || !Self::warm_entry_evictable(&locked, &victim, &needs_auth_members)
+        {
+          continue;
+        }
+        if let Some(entry) = locked.warm_pool.remove(&victim) {
+          Self::close_warm_entry(app, entry);
+          if record_reclaimed {
+            locked.reclaimed_at.insert(victim, now);
+          }
+          closed_any = true;
         }
       }
       locked
@@ -5898,6 +6205,7 @@ impl SessionManager {
           timezone,
           locale,
           avatar_url: None,
+          custom_avatar: None,
           quota_text: None,
           quota_percent: None,
           quota_detail: None,
@@ -5914,6 +6222,20 @@ impl SessionManager {
           keep_ready_updated_at_ms: None,
           cue_agents: Vec::new(),
           active_cue_agent_uid: None,
+          proxy_mode: None,
+          tags: Vec::new(),
+          color: None,
+          default_role: None,
+          proxy_auto_align: None,
+          proxy_dns_remote: None,
+          proxy_block_ipv6: None,
+          webrtc_guard: None,
+          fingerprint_reset_nonce: None,
+          exit_ip: None,
+          exit_region: None,
+          exit_checked_at_ms: None,
+          exit_latency_ms: None,
+          exit_protocol: None,
         };
         Self::validate_candidate_account_proxy_binding(&locked.store, &new_record)?;
         let mut candidate_store = locked.store.clone();
@@ -6050,7 +6372,7 @@ impl SessionManager {
   }
 
   #[allow(clippy::too_many_arguments)]
-  pub async fn test_account_proxy(
+  pub(super) async fn test_account_proxy_raw(
     &self,
     app: &AppHandle,
     raw_provider: &str,
@@ -6295,6 +6617,7 @@ impl SessionManager {
       }
 
       if let Some(lw) = lightweight_chat {
+        Self::ensure_lightweight_chat_allowed(&provider_id, lw)?;
         if lw != updated.lightweight_chat
           && !provider_id.is_hark()
           && !provider_id.is_muse()
@@ -6488,6 +6811,7 @@ impl SessionManager {
       }
       if proxy_changed {
         self.proxy_config_version.fetch_add(1, Ordering::AcqRel);
+        account_env_ops::invalidate_direct_exit_ip_cache();
       }
       let save_rev = self.bump_store_disk_revision();
       (next_keep_ready_gen, edit_rev, save_rev)
@@ -6546,6 +6870,23 @@ impl SessionManager {
       }
     }
 
+    #[cfg(desktop)]
+    if lightweight_changed && updated.lightweight_chat {
+      let pre_evict_keys = {
+        let locked = self.inner.lock().await;
+        if locked.store.settings.isolate_same_proxy_keep_alive {
+          Self::same_proxy_warm_victims_locked(&locked, &key)
+        } else {
+          Vec::new()
+        }
+      };
+      if !pre_evict_keys.is_empty() {
+        self
+          .backup_warm_cookies_before_evict(app, &pre_evict_keys)
+          .await;
+      }
+    }
+
     let mut locked = self.inner.lock().await;
     let Some(index) = locked
       .store
@@ -6568,38 +6909,26 @@ impl SessionManager {
 
     #[cfg(desktop)]
     if lightweight_changed && final_acc.lightweight_chat {
-      if let Some(entry) = locked.warm_pool.remove(&key) {
-        if let Some(wv) = app.get_webview(&entry.webview_label) {
-          if let Ok(cur_url) = wv.url() {
-            if Self::is_direct_thread_url(&provider_id, cur_url.as_str()) {
-              let url_str = cur_url.to_string();
-              if let Some(chat) = locked.store.cue_direct_chats.iter_mut().find(|c| {
-                c.provider_id.as_ref().unwrap_or(&ProviderId::cue()) == &provider_id
-                  && c.account_uuid == uuid
-              }) {
-                chat.thread_url = Some(url_str);
-              } else {
-                locked.store.cue_direct_chats.push(CueDirectChatRecord {
-                  provider_id: Some(provider_id.clone()),
-                  account_uuid: uuid.clone(),
-                  thread_url: Some(url_str),
-                  last_remote_event_id: None,
-                  active_topic_id: None,
-                  active_topic_title: None,
-                  archived_topics: Vec::new(),
-                  messages: Vec::new(),
-                });
-              }
-              self.schedule_debounced_store_save();
-            }
-          }
-        }
-        Self::close_warm_entry(app, entry);
+      let cur_url = locked
+        .warm_pool
+        .get(&key)
+        .and_then(|entry| app.get_webview(&entry.webview_label))
+        .and_then(|wv| wv.url().ok())
+        .map(|u| u.to_string());
+      if Self::keep_warm_entry_for_lightweight_locked(
+        &mut locked,
+        &key,
+        cur_url.as_deref(),
+        now_ms(),
+      ) {
+        self.schedule_debounced_store_save();
+      }
+      if locked.store.settings.isolate_same_proxy_keep_alive {
+        Self::evict_same_proxy_group_warm_entries(app, &mut locked, &key);
       }
       if was_active && is_authed {
         Self::apply_desktop_layout_locked(app, &locked);
       }
-      locked.pending_open_urls.remove(&key);
     } else if lightweight_changed && !final_acc.lightweight_chat {
       if let Some(thread_url) = locked
         .store
@@ -6612,14 +6941,50 @@ impl SessionManager {
         .and_then(|c| c.thread_url.clone())
         .filter(|tu| Self::is_direct_thread_url(&provider_id, tu))
       {
-        locked.pending_open_urls.insert(key.clone(), thread_url);
+        Self::set_sanitized_pending_open_url_locked(
+          &mut locked,
+          &key,
+          &thread_url,
+          now_ms(),
+        );
       }
     }
 
     #[cfg(desktop)]
-    if (proxy_changed || timezone_changed || locale_changed || (lightweight_changed && !final_acc.lightweight_chat))
-      && !Self::uses_native_direct_stage(&final_acc)
-    {
+    if Self::route_change_rebuilds_desktop_webview(
+      proxy_changed,
+      timezone_changed,
+      locale_changed,
+      &final_acc,
+    ) {
+      if was_active {
+        let current_seq = self.current_seq.load(Ordering::SeqCst);
+        let active_view_id = locked
+          .active_slot
+          .as_ref()
+          .map(|slot| slot.view_instance_id)
+          .unwrap_or(0);
+        let cur_url = locked
+          .warm_pool
+          .get(&key)
+          .filter(|entry| entry.view_instance_id == active_view_id)
+          .and_then(|entry| app.get_webview(&entry.webview_label))
+          .and_then(|wv| wv.url().ok())
+          .map(|u| u.to_string());
+        let resume_url = Self::capture_route_rebuild_resume_url_locked(
+          &locked,
+          &key,
+          current_seq,
+          cur_url.as_deref(),
+        );
+        if let Some(url) = resume_url {
+          Self::set_sanitized_pending_open_url_locked(&mut locked, &key, &url, now_ms());
+        } else {
+          locked.pending_open_urls.remove(&key);
+        }
+      } else {
+        locked.pending_open_urls.remove(&key);
+      }
       locked.prewarm_failed.remove(&key);
       if let Some(entry) = locked.warm_pool.remove(&key) {
         Self::close_warm_entry(app, entry);
@@ -6643,10 +7008,19 @@ impl SessionManager {
         Self::apply_desktop_layout_locked(app, &locked);
       }
     } else if proxy_changed {
+      locked.pending_open_urls.remove(&key);
       if let Some(entry) = locked.warm_pool.remove(&key) {
         Self::close_warm_entry(app, entry);
       }
       Self::apply_desktop_layout_locked(app, &locked);
+    } else if lightweight_changed && !final_acc.lightweight_chat && was_active {
+      let next_seq = self.current_seq.fetch_add(1, Ordering::SeqCst) + 1;
+      self.hide_foreground_slot(app, next_seq, &mut locked).await;
+      locked.notice = None;
+      drop(locked);
+      drop(_proxy_guard);
+      drop(_account_edit_guard);
+      return self.switch_account_internal(app, key, true).await;
     }
 
     if let Some(slot) = &locked.active_slot {
@@ -6678,6 +7052,20 @@ impl SessionManager {
     drop(_proxy_guard);
     drop(_account_edit_guard);
 
+    if lightweight_changed && final_acc.lightweight_chat {
+      Self::invalidate_account_cookie_cache(&key);
+      if is_authed {
+        let mgr_cookie = Arc::clone(self);
+        let app_cookie = app.clone();
+        let key_cookie = key.clone();
+        tauri::async_runtime::spawn(async move {
+          mgr_cookie
+            .backup_account_cookies_to_vault(&app_cookie, key_cookie, true)
+            .await;
+        });
+      }
+    }
+
     if final_acc.keep_ready && (keep_ready_changed || lightweight_changed || proxy_changed) {
       self.spawn_single_account_keep_ready_warmup(app, final_acc, next_keep_ready_gen);
     } else if keep_ready_changed && !final_acc.keep_ready {
@@ -6698,7 +7086,10 @@ impl SessionManager {
 
   #[cfg(desktop)]
   fn pool_route_changed(old: &ProxyPool, new: &ProxyPool, pinned: Option<&str>) -> bool {
-    if old.bypass_tun != new.bypass_tun || old.dynamic_rotating != new.dynamic_rotating {
+    if old.bypass_tun != new.bypass_tun
+      || old.dynamic_rotating != new.dynamic_rotating
+      || old.ipv6_enabled != new.ipv6_enabled
+    {
       return true;
     }
     let Some(id) = pinned.filter(|s| !s.is_empty()) else {
@@ -6725,6 +7116,7 @@ impl SessionManager {
     subscription_nodes: Option<Vec<SubscriptionNode>>,
     bypass_tun: bool,
     dynamic_rotating: bool,
+    ipv6_enabled: bool,
   ) -> Result<ManagerSnapshot, String> {
     let name = raw_name.trim();
     if name.is_empty() {
@@ -6788,6 +7180,12 @@ impl SessionManager {
         .filter(|s| !s.is_empty())
         .map(ToString::to_string)
         .unwrap_or_else(|| Uuid::new_v4().to_string());
+      let old_pool = locked
+        .store
+        .proxy_pools
+        .iter()
+        .find(|p| p.id == resolved_id)
+        .cloned();
       let pool = ProxyPool {
         id: resolved_id.clone(),
         name: name.to_string(),
@@ -6799,8 +7197,13 @@ impl SessionManager {
         subscription_updated_at_ms: sub_updated_ms,
         bypass_tun,
         dynamic_rotating,
+        ipv6_enabled,
         updated_at_ms: now_ms(),
       };
+      let node_id_remap = old_pool
+        .as_ref()
+        .map(|old| account_env_ops::remap_pool_node_ids(old, &pool))
+        .unwrap_or_default();
       let mut candidate_store = locked.store.clone();
       if let Some(pos) = candidate_store.proxy_pools.iter().position(|p| p.id == resolved_id) {
         candidate_store.proxy_pools[pos] = pool.clone();
@@ -6826,11 +7229,15 @@ impl SessionManager {
             acc.proxy_pool_id = Some(resolved_id.clone());
             acc.proxy_pool_node_id = None;
             acc.proxy_url = None;
+            acc.proxy_via_relay = false;
+            acc.proxy_mode = Some(PROXY_MODE_POOL.to_string());
             if acc.timezone.is_none() {
               acc.timezone = timezone.clone();
             }
           } else if let Some(ref pinned_id) = acc.proxy_pool_node_id {
-            if !node_exists_in_pool(pinned_id) {
+            if let Some(new_id) = node_id_remap.get(pinned_id) {
+              acc.proxy_pool_node_id = Some(new_id.clone());
+            } else if !node_exists_in_pool(pinned_id) {
               // Item 04: Preserve the pinned node binding instead of silently resetting to auto.
               invalid_pinned_aliases.push(acc.alias.clone());
             }
@@ -6838,6 +7245,14 @@ impl SessionManager {
         } else if was_bound {
           acc.proxy_pool_id = None;
           acc.proxy_pool_node_id = None;
+          acc.proxy_mode = Some(PROXY_MODE_SYSTEM.to_string());
+        }
+      }
+      if candidate_store.settings.relay_proxy.pool_id.as_deref() == Some(resolved_id.as_str()) {
+        if let Some(ref nid) = candidate_store.settings.relay_proxy.node_id {
+          if let Some(new_id) = node_id_remap.get(nid) {
+            candidate_store.settings.relay_proxy.node_id = Some(new_id.clone());
+          }
         }
       }
       if candidate_store.settings.relay_proxy.enabled
@@ -6938,6 +7353,8 @@ impl SessionManager {
             acc.proxy_pool_id = Some(resolved_id.clone());
             acc.proxy_pool_node_id = None;
             acc.proxy_url = None;
+            acc.proxy_via_relay = false;
+            acc.proxy_mode = Some(PROXY_MODE_POOL.to_string());
             if acc.timezone.is_none() {
               acc.timezone = timezone.clone();
             }
@@ -6960,6 +7377,7 @@ impl SessionManager {
         } else if was_bound {
           acc.proxy_pool_id = None;
           acc.proxy_pool_node_id = None;
+          acc.proxy_mode = Some(PROXY_MODE_SYSTEM.to_string());
           affected_keys.push(AccountKey {
             provider_id: acc.provider_id.clone(),
             uuid: acc.uuid.clone(),
@@ -7000,6 +7418,7 @@ impl SessionManager {
     {
       let mut locked = self.inner.lock().await;
       self.proxy_config_version.fetch_add(1, Ordering::AcqRel);
+      account_env_ops::invalidate_direct_exit_ip_cache();
       for ak in &affected_keys {
         let rev = locked.account_edit_revisions.get(ak).copied().unwrap_or(0) + 1;
         locked.account_edit_revisions.insert(ak.clone(), rev);
@@ -7153,6 +7572,7 @@ impl SessionManager {
       let g = locked.account_keep_ready_gen.get(&key).copied().unwrap_or(0) + 1;
       locked.account_keep_ready_gen.insert(key.clone(), g);
       self.proxy_config_version.fetch_add(1, Ordering::AcqRel);
+      account_env_ops::invalidate_direct_exit_ip_cache();
       let rev = self.bump_store_disk_revision();
       (
         old_eff,
@@ -7385,6 +7805,7 @@ impl SessionManager {
         locked.notice = Some(warn);
       }
       self.proxy_config_version.fetch_add(1, Ordering::AcqRel);
+      account_env_ops::invalidate_direct_exit_ip_cache();
       let rev = self.bump_store_disk_revision();
       (prev_pools, prev_relay, prev_accounts, affected_keys, rev)
     };
@@ -7555,6 +7976,7 @@ impl SessionManager {
         locked.muse_vm_keep_alive_state.remove(&ak);
       }
       self.proxy_config_version.fetch_add(1, Ordering::AcqRel);
+      account_env_ops::invalidate_direct_exit_ip_cache();
       let rev = self.bump_store_disk_revision();
       (
         prev_cfg,
@@ -10230,6 +10652,80 @@ impl SessionManager {
     }
   }
 
+  #[cfg(desktop)]
+  async fn reload_guard_seq_gate<F>(
+    current_seq: &Arc<AtomicU64>,
+    entry_seq: u64,
+    guard: F,
+  ) -> Result<bool, String>
+  where
+    F: std::future::Future<Output = Result<(), String>>,
+  {
+    guard.await?;
+    Ok(current_seq.load(Ordering::SeqCst) == entry_seq)
+  }
+
+  #[cfg(desktop)]
+  fn plan_desktop_reload_locked(
+    locked: &mut InnerState,
+    current_seq: &Arc<AtomicU64>,
+    key: &AccountKey,
+    entry_seq: u64,
+    webview_alive: bool,
+  ) -> DesktopReloadPlan {
+    if current_seq.load(Ordering::SeqCst) != entry_seq {
+      return DesktopReloadPlan::Superseded;
+    }
+    let Some(acc) = locked
+      .store
+      .accounts
+      .iter()
+      .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
+      .cloned()
+    else {
+      return DesktopReloadPlan::Superseded;
+    };
+    let slot = locked.active_slot.as_ref();
+    // A page that is still entering owns the stage. Refreshing it (or any
+    // other account) must not tear it down mid-switch.
+    if slot.is_some_and(|s| !s.committed) {
+      return DesktopReloadPlan::WaitingForTargetLoad;
+    }
+    let warm_entry = locked.warm_pool.get(key);
+    let can_in_place = Self::can_in_place_reload_desktop_account(
+      webview_lifecycle::InPlaceReloadDesktopInput {
+        warm_entry_exists: warm_entry.is_some(),
+        webview_alive,
+        profile_verified: warm_entry.is_some_and(|entry| entry.profile_verified),
+        has_page_error: locked.account_page_errors.contains_key(key),
+        timezone_at_load: warm_entry.and_then(|entry| entry.timezone_at_load.as_deref()),
+        locale_at_load: warm_entry.and_then(|entry| entry.locale_at_load.as_deref()),
+        account_timezone: acc.timezone.as_deref(),
+        account_locale: acc.locale.as_deref(),
+        active_slot_committed: slot.is_some_and(|s| s.committed),
+        active_slot_matches_key: slot.is_some_and(|s| s.account_key == *key),
+      },
+    );
+    if can_in_place {
+      if let Some(entry) = warm_entry {
+        return DesktopReloadPlan::InPlace {
+          webview_label: entry.webview_label.clone(),
+        };
+      }
+    }
+    let was_active = slot.is_some_and(|s| s.account_key == *key && s.committed);
+    let had_warm = locked.warm_pool.contains_key(key);
+    if was_active {
+      let next_seq = entry_seq.saturating_add(1);
+      match current_seq.compare_exchange(entry_seq, next_seq, Ordering::SeqCst, Ordering::SeqCst) {
+        Ok(_) => DesktopReloadPlan::RebuildActive { next_seq, had_warm },
+        Err(_) => DesktopReloadPlan::Superseded,
+      }
+    } else {
+      DesktopReloadPlan::CloseBackground { had_warm }
+    }
+  }
+
   pub async fn reload_account(
     self: &Arc<Self>,
     app: &AppHandle,
@@ -10245,9 +10741,82 @@ impl SessionManager {
 
     #[cfg(desktop)]
     {
-      let next_seq = self.current_seq.fetch_add(1, Ordering::SeqCst) + 1;
-      let action = {
+      let entry_seq = self.current_seq.load(Ordering::SeqCst);
+      {
         let mut locked = self.inner.lock().await;
+        if self.current_seq.load(Ordering::SeqCst) != entry_seq {
+          return Ok(Self::snapshot_from_locked(&locked));
+        }
+        let Some(acc) = locked
+          .store
+          .accounts
+          .iter()
+          .find(|a| a.provider_id == provider_id && a.uuid == uuid)
+          .cloned()
+        else {
+          return Err("未找到对应的账号记录".to_string());
+        };
+        let spec = resolve_provider(&provider_id)
+          .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+        if !spec.info.enabled {
+          return Err("该服务尚未开放应用内嵌".to_string());
+        }
+        if locked.active_slot.as_ref().is_some_and(|s| !s.committed) {
+          // A target page is still entering; never interrupt it with a refresh.
+          return Ok(Self::snapshot_from_locked(&locked));
+        }
+        if acc.provider_id.is_cue() && acc.auth_state == AuthState::Authenticated {
+          drop(locked);
+          return self.refresh_cue_account_status(app, &uuid).await;
+        }
+        if Self::uses_native_direct_stage(&acc) {
+          let active = locked
+            .active_slot
+            .as_ref()
+            .is_some_and(|s| s.account_key == key);
+          if acc.provider_id.is_muse() || acc.provider_id.is_hark() {
+            let cur_url = locked
+              .warm_pool
+              .get(&key)
+              .and_then(|entry| app.get_webview(&entry.webview_label))
+              .and_then(|wv| wv.url().ok())
+              .map(|u| u.to_string());
+            Self::keep_warm_entry_for_lightweight_locked(
+              &mut locked,
+              &key,
+              cur_url.as_deref(),
+              now_ms(),
+            );
+          } else if let Some(entry) = locked.warm_pool.remove(&key) {
+            Self::close_warm_entry(app, entry);
+          }
+          if active {
+            Self::apply_desktop_layout_locked(app, &locked);
+          }
+          drop(locked);
+          return self.refresh_lightweight_account_status(app, key, true).await;
+        }
+      }
+
+      // Security guard: proxy exit/leak checks still gate both in-place reload and rebuild.
+      let still_current = Self::reload_guard_seq_gate(
+        &self.current_seq,
+        entry_seq,
+        self.ensure_proxy_exit_guard(&key),
+      )
+      .await?;
+      if !still_current {
+        let locked = self.inner.lock().await;
+        return Ok(Self::snapshot_from_locked(&locked));
+      }
+
+      #[allow(unused_assignments)]
+      let mut action: Option<(AccountRecord, PathBuf, u64, u64)> = None;
+      {
+        let mut locked = self.inner.lock().await;
+        if self.current_seq.load(Ordering::SeqCst) != entry_seq {
+          return Ok(Self::snapshot_from_locked(&locked));
+        }
         let Some(acc) = locked
           .store
           .accounts
@@ -10271,7 +10840,20 @@ impl SessionManager {
             .active_slot
             .as_ref()
             .is_some_and(|s| s.account_key == key);
-          if let Some(entry) = locked.warm_pool.remove(&key) {
+          if acc.provider_id.is_muse() || acc.provider_id.is_hark() {
+            let cur_url = locked
+              .warm_pool
+              .get(&key)
+              .and_then(|entry| app.get_webview(&entry.webview_label))
+              .and_then(|wv| wv.url().ok())
+              .map(|u| u.to_string());
+            Self::keep_warm_entry_for_lightweight_locked(
+              &mut locked,
+              &key,
+              cur_url.as_deref(),
+              now_ms(),
+            );
+          } else if let Some(entry) = locked.warm_pool.remove(&key) {
             Self::close_warm_entry(app, entry);
           }
           if active {
@@ -10286,27 +10868,88 @@ impl SessionManager {
         if locked.hark_browser_waiting_uuid.as_deref() == Some(uuid.as_str()) {
           locked.hark_browser_waiting_uuid = None;
         }
-        let was_active = locked
-          .active_slot
-          .as_ref()
-          .is_some_and(|s| s.account_key == key);
-        locked.account_page_errors.remove(&key);
-        locked.prewarm_failed.remove(&key);
-        if let Some(entry) = locked.warm_pool.remove(&key) {
-          Self::close_warm_entry(app, entry);
+        let webview_alive = locked
+          .warm_pool
+          .get(&key)
+          .is_some_and(|entry| app.get_webview(&entry.webview_label).is_some());
+        let mut plan = Self::plan_desktop_reload_locked(
+          &mut locked,
+          &self.current_seq,
+          &key,
+          entry_seq,
+          webview_alive,
+        );
+        if let DesktopReloadPlan::InPlace { webview_label } = &plan {
+          let mut reload_ok = false;
+          if let Some(wv) = app.get_webview(webview_label) {
+            reload_ok = match wv.reload() {
+              Ok(()) => true,
+              Err(reload_err) => {
+                crate::applog!(
+                  "[webview] in-place reload failed for {webview_label}, falling back to eval: {reload_err}"
+                );
+                wv.eval("window.location.reload()").is_ok()
+              }
+            };
+          }
+          if reload_ok {
+            if let Some(entry) = locked.warm_pool.get_mut(&key) {
+              entry.last_used_ms = now_ms();
+              entry.identity_probe = Arc::default();
+            }
+            locked.prewarm_failed.remove(&key);
+            let snap = Self::snapshot_from_locked(&locked);
+            drop(locked);
+            return Ok(snap);
+          }
+          // The verified page could not reload in place; fall back to the normal
+          // rebuild/close plan under the same sequence guard.
+          plan = Self::plan_desktop_reload_locked(
+            &mut locked,
+            &self.current_seq,
+            &key,
+            entry_seq,
+            false,
+          );
         }
-        if was_active {
-          self.hide_foreground_slot(app, next_seq, &mut locked).await;
-          let app_data_dir = locked.app_data_dir.clone();
-          let vid = self.view_counter.fetch_add(1, Ordering::SeqCst);
-          Some((acc, app_data_dir, vid))
-        } else {
-          Self::apply_desktop_layout_locked(app, &locked);
-          None
+        match plan {
+          DesktopReloadPlan::Superseded | DesktopReloadPlan::WaitingForTargetLoad => {
+            return Ok(Self::snapshot_from_locked(&locked));
+          }
+          DesktopReloadPlan::InPlace { .. } => {
+            return Ok(Self::snapshot_from_locked(&locked));
+          }
+          DesktopReloadPlan::CloseBackground { had_warm } => {
+            locked.account_page_errors.remove(&key);
+            locked.prewarm_failed.remove(&key);
+            locked.pending_open_urls.remove(&key);
+            if had_warm {
+              if let Some(entry) = locked.warm_pool.remove(&key) {
+                Self::close_warm_entry(app, entry);
+              }
+            }
+            Self::apply_desktop_layout_locked(app, &locked);
+            let snap = Self::snapshot_from_locked(&locked);
+            drop(locked);
+            return Ok(snap);
+          }
+          DesktopReloadPlan::RebuildActive { next_seq, had_warm } => {
+            locked.account_page_errors.remove(&key);
+            locked.prewarm_failed.remove(&key);
+            if had_warm {
+              if let Some(entry) = locked.warm_pool.remove(&key) {
+                Self::close_warm_entry(app, entry);
+              }
+            }
+            self.hide_foreground_slot(app, next_seq, &mut locked).await;
+            let app_data_dir = locked.app_data_dir.clone();
+            let vid = self.view_counter.fetch_add(1, Ordering::SeqCst);
+            action = Some((acc, app_data_dir, next_seq, vid));
+          }
         }
-      };
+      }
 
-      if let Some((account, app_data_dir, vid)) = action {
+      if let Some((account, app_data_dir, next_seq, vid)) = action {
         return self
           .open_desktop_session(app, account, app_data_dir, next_seq, vid, false)
           .await;
@@ -10729,6 +11372,7 @@ impl SessionManager {
     clear_reply_sound_custom: Option<bool>,
     notify_only_when_background: Option<bool>,
     persistent_keep_alive_enabled: Option<bool>,
+    memory_pressure_policy: Option<String>,
   ) -> Result<ManagerSnapshot, String> {
     let shortcut = raw_shortcut.trim().to_string();
     if shortcut.chars().count() > 80 {
@@ -10836,6 +11480,12 @@ impl SessionManager {
         notify_only_when_background.unwrap_or(previous.notify_only_when_background);
       let next_persistent_keep_alive =
         persistent_keep_alive_enabled.unwrap_or(previous.persistent_keep_alive_enabled);
+      let next_memory_pressure_policy = memory_pressure_policy
+        .as_deref()
+        .map(crate::storage::normalize_memory_pressure_policy)
+        .unwrap_or_else(|| {
+          crate::storage::normalize_memory_pressure_policy(&previous.memory_pressure_policy)
+        });
       locked.store.settings.minimize_to_tray = minimize_to_tray;
       locked.store.settings.global_shortcut = shortcut;
       locked.store.settings.auto_approve = next_auto_approve;
@@ -10853,6 +11503,7 @@ impl SessionManager {
       locked.store.settings.reply_sound_custom_data_url = next_custom_data;
       locked.store.settings.notify_only_when_background = next_notify_bg_only;
       locked.store.settings.persistent_keep_alive_enabled = next_persistent_keep_alive;
+      locked.store.settings.memory_pressure_policy = next_memory_pressure_policy;
       let my_seq = self.settings_update_seq.fetch_add(1, Ordering::SeqCst) + 1;
       let save_rev = self.bump_store_disk_revision();
       (
@@ -10887,9 +11538,42 @@ impl SessionManager {
         s.reply_sound_custom_data_url = previous.reply_sound_custom_data_url;
         s.notify_only_when_background = previous.notify_only_when_background;
         s.persistent_keep_alive_enabled = previous.persistent_keep_alive_enabled;
+        s.memory_pressure_policy = previous.memory_pressure_policy;
       }
       return Err(err);
     }
+
+    #[cfg(desktop)]
+    let (prev_runtime_cap, next_runtime_cap) = {
+      let (pre_evict_keys, prev_runtime_cap, next_runtime_cap) = {
+        let locked = self.inner.lock().await;
+        let prev_runtime_cap = Self::runtime_warm_pool_cap(&previous);
+        let next_runtime_cap = Self::runtime_warm_pool_cap(&locked.store.settings);
+        let mut keys = Vec::new();
+        if next_isolate {
+          if let Some(active_key) = locked.active_slot.as_ref().map(|s| s.account_key.clone()) {
+            keys.extend(Self::same_proxy_warm_victims_locked(&locked, &active_key));
+          }
+        }
+        if next_runtime_cap < prev_runtime_cap {
+          let max_remove = locked.warm_pool.len().saturating_sub(next_runtime_cap);
+          let needs_auth_members = Self::group_needs_auth_members(&locked);
+          keys.extend(Self::select_warm_pool_victims(
+            &locked,
+            None,
+            max_remove,
+            &needs_auth_members,
+          ));
+        }
+        (keys, prev_runtime_cap, next_runtime_cap)
+      };
+      if !pre_evict_keys.is_empty() {
+        self
+          .backup_warm_cookies_before_evict(app, &pre_evict_keys)
+          .await;
+      }
+      (prev_runtime_cap, next_runtime_cap)
+    };
 
     let (snap, warm_labels, should_trigger_prewarm) = {
       let mut locked = self.inner.lock().await;
@@ -10921,8 +11605,8 @@ impl SessionManager {
         }
       }
       #[cfg(desktop)]
-      if next_max_warm < previous.max_warm_desktop_views {
-        Self::evict_warm_pool_if_needed(app, &mut locked, None, next_max_warm as usize);
+      if next_runtime_cap < prev_runtime_cap {
+        Self::evict_warm_pool_if_needed(app, &mut locked, None, next_runtime_cap);
       }
       self.minimize_to_tray.store(minimize_to_tray, Ordering::SeqCst);
       self.auto_approve.store(next_auto_approve, Ordering::SeqCst);
@@ -10948,7 +11632,17 @@ impl SessionManager {
         Self::snapshot_from_locked(&locked),
         labels,
         (previous.isolate_same_proxy_keep_alive && !next_isolate)
-          || next_max_warm > previous.max_warm_desktop_views,
+          || next_max_warm > previous.max_warm_desktop_views
+          || {
+            #[cfg(desktop)]
+            {
+              next_runtime_cap > prev_runtime_cap
+            }
+            #[cfg(not(desktop))]
+            {
+              false
+            }
+          },
       )
     };
 
@@ -10964,6 +11658,9 @@ impl SessionManager {
         }
       }
       Self::apply_ui_zoom_to_webviews(app, snap.settings.ui_zoom_percent, &warm_labels);
+      if next_runtime_cap > prev_runtime_cap {
+        self.schedule_retry_waiting_keep_ready_accounts(app);
+      }
       if should_trigger_prewarm {
         let mgr_prewarm = Arc::clone(self);
         let app_prewarm = app.clone();

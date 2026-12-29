@@ -476,7 +476,11 @@ impl SessionManager {
     }
   }
 
-  pub(super) fn compute_group_knowledge_fingerprint(group: &GroupChatRecord, member: &AccountKey) -> u64 {
+  pub(super) fn compute_group_knowledge_fingerprint(
+    group: &GroupChatRecord,
+    member: &AccountKey,
+    account_default_role: Option<&str>,
+  ) -> u64 {
     use std::hash::{Hash, Hasher};
 
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -488,9 +492,14 @@ impl SessionManager {
         skill.content.hash(&mut hasher);
       }
     }
-    if let Some(role_entry) = group.member_roles.iter().find(|r| &r.member == member) {
-      role_entry.role.hash(&mut hasher);
-    }
+    let role = group
+      .member_roles
+      .iter()
+      .find(|r| &r.member == member)
+      .map(|r| r.role.trim())
+      .filter(|r| !r.is_empty())
+      .or_else(|| account_default_role.map(str::trim).filter(|r| !r.is_empty()));
+    role.hash(&mut hasher);
     hasher.finish()
   }
 
@@ -3170,7 +3179,12 @@ impl SessionManager {
     let locked = self.inner.lock().await;
     let group = locked.store.group_chats.iter().find(|g| g.id == group_id)?;
 
-    let fingerprint = Self::compute_group_knowledge_fingerprint(group, member_key);
+    let account_default_role = Self::find_group_member_account_locked(&locked, member_key)
+      .and_then(|a| a.default_role.clone())
+      .map(|r| r.trim().to_string())
+      .filter(|r| !r.is_empty());
+    let fingerprint =
+      Self::compute_group_knowledge_fingerprint(group, member_key, account_default_role.as_deref());
     let synced_key = (group_id.to_string(), member_key.clone());
     let needs_full_sync = member_key.provider_id.is_external()
       || locked.group_context_synced.get(&synced_key) != Some(&(view_instance_id, fingerprint));
@@ -3193,7 +3207,8 @@ impl SessionManager {
     let member_role_rec = group.member_roles.iter().find(|r| &r.member == member_key);
     let my_role = member_role_rec
       .map(|r| r.role.trim())
-      .filter(|r| !r.is_empty());
+      .filter(|r| !r.is_empty())
+      .or_else(|| account_default_role.as_deref());
     let cue_agent_role_prompt = if member_key.provider_id.is_cue() {
       cue_role_uid_from_key(member_key)
         .or_else(|| member_role_rec.and_then(|r| r.cue_agent_uid.as_deref()))
@@ -4496,7 +4511,7 @@ impl SessionManager {
         return None;
       };
       if !locked.store.settings.enable_protocol_transport
-        && !acc.lightweight_chat
+        && !Self::uses_native_direct_stage(acc)
         && !member_key.provider_id.is_cue()
         && !member_key.provider_id.is_xiaodou()
       {
@@ -7688,6 +7703,7 @@ mod group_security_tests {
           timezone: None,
           locale: None,
           avatar_url: None,
+          custom_avatar: None,
           quota_text: None,
           quota_percent: None,
           quota_detail: None,
@@ -7700,6 +7716,20 @@ mod group_security_tests {
           keep_ready_updated_at_ms: None,
           cue_agents: Vec::new(),
           active_cue_agent_uid: None,
+          proxy_mode: None,
+          tags: Vec::new(),
+          color: None,
+          default_role: None,
+          proxy_auto_align: None,
+          proxy_dns_remote: None,
+          proxy_block_ipv6: None,
+          webrtc_guard: None,
+          fingerprint_reset_nonce: None,
+          exit_ip: None,
+          exit_region: None,
+          exit_checked_at_ms: None,
+          exit_latency_ms: None,
+          exit_protocol: None,
         },
         crate::storage::AccountRecord {
           provider_id: k2.provider_id.clone(),
@@ -7716,6 +7746,7 @@ mod group_security_tests {
           timezone: None,
           locale: None,
           avatar_url: None,
+          custom_avatar: None,
           quota_text: None,
           quota_percent: None,
           quota_detail: None,
@@ -7728,6 +7759,20 @@ mod group_security_tests {
           keep_ready_updated_at_ms: None,
           cue_agents: Vec::new(),
           active_cue_agent_uid: None,
+          proxy_mode: None,
+          tags: Vec::new(),
+          color: None,
+          default_role: None,
+          proxy_auto_align: None,
+          proxy_dns_remote: None,
+          proxy_block_ipv6: None,
+          webrtc_guard: None,
+          fingerprint_reset_nonce: None,
+          exit_ip: None,
+          exit_region: None,
+          exit_checked_at_ms: None,
+          exit_latency_ms: None,
+          exit_protocol: None,
         },
       ],
       last_committed: None,

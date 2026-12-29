@@ -296,6 +296,7 @@ export interface AppSettings {
   isolateSameProxyKeepAlive: boolean;
   maxWarmDesktopViews?: number;
   idleReclaimMins?: number;
+  memoryPressurePolicy?: "critical_only" | "auto" | "off" | string;
   silentSyncIntervalMins: number;
   enableProtocolTransport?: boolean;
   uiZoomPercent?: number;
@@ -344,6 +345,10 @@ export interface ProxyTestResult {
   exitIp?: string;
   exitLocation?: string;
   routeLabel?: string;
+  /** 实际代理协议（http / socks5 / socks5h / pool / system）。 */
+  protocol?: string | null;
+  /** 测活通过后的保存门禁令牌（同一账号同一组代理参数的配置指纹）。 */
+  probeToken?: string | null;
 }
 
 export interface QuotaDetail {
@@ -382,6 +387,8 @@ export interface ProxyPool {
   updatedAtMs?: number;
   bypassTun?: boolean;
   dynamicRotating?: boolean;
+  /** 池级 IPv6 路由开关：默认关闭，仅 IPv4 出站防泄漏。 */
+  ipv6Enabled?: boolean;
 }
 
 export interface LocalClashProfileInfo {
@@ -390,6 +397,7 @@ export interface LocalClashProfileInfo {
   sourceApp: string;
   nodeCount: number;
   modifiedMs: number;
+  isCurrent?: boolean;
 }
 
 export interface ClashControllerGroupInfo {
@@ -459,6 +467,22 @@ export interface AccountRecord {
   keepReady?: boolean;
   cueAgents?: CueAgentProfile[];
   activeCueAgentUid?: string | null;
+  /** 显式账号代理模式：pool / manual / system（服务端加载旧数据时自动推导回写）。 */
+  proxyMode?: "pool" | "manual" | "system" | null;
+  tags?: string[];
+  color?: string | null;
+  defaultRole?: string | null;
+  customAvatar?: string | null;
+  proxyAutoAlign?: boolean | null;
+  proxyDnsRemote?: boolean | null;
+  proxyBlockIpv6?: boolean | null;
+  webrtcGuard?: boolean | null;
+  fingerprintResetNonce?: number | null;
+  exitIp?: string | null;
+  exitRegion?: string | null;
+  exitCheckedAtMs?: number | null;
+  exitLatencyMs?: number | null;
+  exitProtocol?: string | null;
 }
 
 export interface ConflictItem {
@@ -968,4 +992,92 @@ export interface ThemePluginListResult {
   themesDir: string;
   plugins: ThemePluginPackage[];
   errors: ThemePluginLoadError[];
+}
+
+export interface UaBrand {
+  brand: string;
+  version: string;
+  fullVersion: string;
+}
+
+export interface FingerprintProfile {
+  seed: string;
+  canvasSeed: number;
+  audioSeed: number;
+  webglVendor: string;
+  webglRenderer: string;
+  fonts: string[];
+  hardwareConcurrency: number;
+  deviceMemory: number;
+  screenWidth: number;
+  screenHeight: number;
+  colorDepth: number;
+  devicePixelRatio: number;
+  userAgent: string;
+  uaPlatform: string;
+  uaPlatformLabel: string;
+  uaPlatformVersion: string;
+  uaArchitecture: string;
+  uaBitness: string;
+  uaFullVersion: string;
+  uaBrands: UaBrand[];
+  overrideUa: boolean;
+  platform: string;
+}
+
+export interface AccountEnvironmentReport {
+  providerId: ProviderId;
+  uuid: string;
+  proxyMode: "pool" | "manual" | "system" | string;
+  routeLabel: string | null;
+  protocol: string;
+  latencyMs: number | null;
+  exitIp: string | null;
+  exitRegion: string | null;
+  exitOk: boolean;
+  leakDetected: boolean;
+  directIp: string | null;
+  timezone: string | null;
+  locale: string | null;
+  systemTimezone: string;
+  systemLocale: string;
+  timezoneAligned: boolean;
+  localeAligned: boolean;
+  webrtcGuard: boolean;
+  dnsRemote: boolean;
+  blockIpv6: boolean;
+  autoAlign: boolean;
+  fingerprint: FingerprintProfile;
+  fingerprintResetNonce: number;
+  issues: string[];
+  checkedAtMs: number;
+  message: string;
+}
+
+export interface AccountEnvironmentResponse {
+  snapshot: ManagerSnapshot;
+  report: AccountEnvironmentReport;
+}
+
+export interface AccountWorkspacePatch {
+  alias?: string | null;
+  tags?: string[] | null;
+  color?: string | null;
+  defaultRole?: string | null;
+  customAvatar?: string | null;
+  proxyMode?: "pool" | "manual" | "system" | null;
+  proxyUrl?: string | null;
+  proxyPoolId?: string | null;
+  proxyPoolNodeId?: string | null;
+  proxyViaRelay?: boolean | null;
+  timezone?: string | null;
+  locale?: string | null;
+  proxyAutoAlign?: boolean | null;
+  proxyDnsRemote?: boolean | null;
+  proxyBlockIpv6?: boolean | null;
+  webrtcGuard?: boolean | null;
+  proxyVerified?: boolean | null;
+  proxyProbeToken?: string | null;
+  keepReady?: boolean | null;
+  lightweightChat?: boolean | null;
 }

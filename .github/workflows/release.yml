@@ -27,6 +27,11 @@ on:
         type: boolean
         default: false
         required: false
+      macos_use_intel:
+        description: Build macOS on a standard Intel Mac if Apple silicon runners are unavailable
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
@@ -39,7 +44,7 @@ jobs:
       inputs.platforms == 'all' ||
       inputs.platforms == 'desktop' ||
       inputs.platforms == 'macos'
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_use_intel && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7

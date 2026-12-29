@@ -20,7 +20,7 @@ export const SETTINGS_SEARCH_EMPTY_CLASS = "settings-search-empty";
 export const SETTINGS_SEARCH_BLOCK_ATTR = "data-settings-item";
 export const SETTINGS_SEARCH_CLEAR_ATTR = "data-settings-search-clear";
 /** 「版本与更新」入口缺省展示的应用版本（与 package.json 当前版本一致，仅在未传 appVersion 时兜底）。 */
-export const SETTINGS_FALLBACK_APP_VERSION = "2.2.0";
+export const SETTINGS_FALLBACK_APP_VERSION = "2.3.0";
 
 export interface SettingsModalRenderDeps {
   uiZoomMin: number;
@@ -34,7 +34,7 @@ export interface SettingsModalRenderDeps {
   activeThemePluginId?: string;
   themePluginErrors?: readonly ThemePluginLoadError[];
   themePluginsDir?: string;
-  /** 当前应用版本（「版本与更新」入口展示，缺省 2.2.0）。 */
+  /** 当前应用版本（「版本与更新」入口展示，缺省 2.3.0）。 */
   appVersion?: string;
   /** 是否已发现新版本（与侧栏「更多」菜单同源）。 */
   hasUpdate?: boolean;

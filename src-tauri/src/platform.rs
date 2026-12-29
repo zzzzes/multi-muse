@@ -2103,6 +2103,7 @@ pub async fn verify_and_configure_windows_webview(
   expected_dir: &Path,
   timezone: Option<&str>,
   locale: Option<&str>,
+  fingerprint_js: Option<&str>,
 ) -> Result<(), String> {
   use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2;
 
@@ -2118,7 +2119,8 @@ pub async fn verify_and_configure_windows_webview(
 
   // 链路第 2 步（可选）：Emulation.setLocaleOverride。旧版 WebView2 运行时不支持时
   // 仅记录日志，不阻断页面打开。
-  fn apply_locale_override(core: ICoreWebView2, tx_slot: TxSlot, params_json: Option<String>) {
+  // 链路第 3 步：Page.addScriptToEvaluateOnNewDocument 注入稳定指纹脚本（失败不阻断）。
+  fn apply_fingerprint_script(core: ICoreWebView2, tx_slot: TxSlot, params_json: Option<String>) {
     use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
     use windows::core::{HSTRING, PCWSTR};
 
@@ -2126,15 +2128,48 @@ pub async fn verify_and_configure_windows_webview(
       send_outcome(&tx_slot, Ok(()));
       return;
     };
-    let method_w = HSTRING::from("Emulation.setLocaleOverride");
+    let method_w = HSTRING::from("Page.addScriptToEvaluateOnNewDocument");
     let params_w = HSTRING::from(params_json);
     let tx_cb = std::sync::Arc::clone(&tx_slot);
     let handler =
       CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |err_code, _res_json| {
         if err_code.is_err() {
-          crate::applog!("[webview] Emulation.setLocaleOverride 不可用（{err_code:?}），已忽略语言覆写");
+          crate::applog!("[webview] Page.addScriptToEvaluateOnNewDocument 不可用（{err_code:?}），已忽略指纹注入");
         }
         send_outcome(&tx_cb, Ok(()));
+        Ok(())
+      }));
+    let method_ptr = PCWSTR(method_w.as_ptr());
+    let params_ptr = PCWSTR(params_w.as_ptr());
+    if let Err(e) = unsafe { core.CallDevToolsProtocolMethod(method_ptr, params_ptr, &handler) } {
+      crate::applog!("[webview] 调用 WebView2 指纹注入接口失败（{e}），已忽略指纹注入");
+      send_outcome(&tx_slot, Ok(()));
+    }
+  }
+
+  fn apply_locale_override(
+    core: ICoreWebView2,
+    tx_slot: TxSlot,
+    params_json: Option<String>,
+    fingerprint_params_json: Option<String>,
+  ) {
+    use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+    use windows::core::{HSTRING, PCWSTR};
+
+    let Some(params_json) = params_json else {
+      apply_fingerprint_script(core, tx_slot, fingerprint_params_json);
+      return;
+    };
+    let method_w = HSTRING::from("Emulation.setLocaleOverride");
+    let params_w = HSTRING::from(params_json);
+    let tx_cb = std::sync::Arc::clone(&tx_slot);
+    let core_next = core.clone();
+    let handler =
+      CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |err_code, _res_json| {
+        if err_code.is_err() {
+          crate::applog!("[webview] Emulation.setLocaleOverride 不可用（{err_code:?}），已忽略语言覆写");
+        }
+        apply_fingerprint_script(core_next, tx_cb, fingerprint_params_json);
         Ok(())
       }));
     let method_ptr = PCWSTR(method_w.as_ptr());
@@ -2152,6 +2187,7 @@ pub async fn verify_and_configure_windows_webview(
     tx_slot: TxSlot,
     params_json: String,
     locale_params_json: Option<String>,
+    fingerprint_params_json: Option<String>,
   ) {
     use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
     use windows::core::{HSTRING, PCWSTR};
@@ -2163,7 +2199,7 @@ pub async fn verify_and_configure_windows_webview(
     let handler =
       CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |err_code, _res_json| {
         if err_code.is_ok() {
-          apply_locale_override(core_next, tx_cb, locale_params_json);
+          apply_locale_override(core_next, tx_cb, locale_params_json, fingerprint_params_json);
         } else {
           send_outcome(&tx_cb, Err(format!("设置 WebView2 时区失败: {err_code:?}")));
         }
@@ -2186,6 +2222,10 @@ pub async fn verify_and_configure_windows_webview(
     .map(str::trim)
     .filter(|s| !s.is_empty())
     .map(|loc| serde_json::json!({ "locale": loc }).to_string());
+  let fingerprint_params_json = fingerprint_js
+    .map(str::trim)
+    .filter(|s| !s.is_empty())
+    .map(|script| serde_json::json!({ "source": script }).to_string());
   let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
   let tx_slot: TxSlot = std::sync::Arc::new(std::sync::Mutex::new(Some(tx)));
 
@@ -2245,10 +2285,12 @@ pub async fn verify_and_configure_windows_webview(
 
       match (tz_params_json, locale_params_json) {
         (Some(tz_params), locale_params) => {
-          apply_timezone_override(core, tx_slot, tz_params, locale_params)
+          apply_timezone_override(core, tx_slot, tz_params, locale_params, fingerprint_params_json)
         }
-        (None, Some(loc_params)) => apply_locale_override(core, tx_slot, Some(loc_params)),
-        (None, None) => send_outcome(&tx_slot, Ok(())),
+        (None, Some(loc_params)) => {
+          apply_locale_override(core, tx_slot, Some(loc_params), fingerprint_params_json)
+        }
+        (None, None) => apply_fingerprint_script(core, tx_slot, fingerprint_params_json),
       }
     })
     .map_err(|e| format!("访问 Windows WebView2 失败: {e}"))?;
@@ -2801,9 +2843,9 @@ pub async fn write_macos_cookies_to_store(
         return;
       }
 
-      let ns_array = NSArray::from_retained_slice(&ns_cookies);
       let sender_cell = RefCell::new(Some(sender));
       let cookie_store_for_set = cookie_store.clone();
+      let cookies_shared = std::rc::Rc::new(RefCell::new(ns_cookies));
       let set_all_cb = block2::RcBlock::new(move |existing: NonNull<NSArray<NSHTTPCookie>>| {
         for old in unsafe { existing.as_ref() }.to_vec() {
           let old_name = old.name().to_string();
@@ -2815,13 +2857,38 @@ pub async fn write_macos_cookies_to_store(
             unsafe { cookie_store_for_set.deleteCookie_completionHandler(&old, None) };
           }
         }
-        let sender_done = RefCell::new(sender_cell.borrow_mut().take());
-        let done_cb = block2::RcBlock::new(move || {
-          if let Some(tx) = sender_done.borrow_mut().take() {
-            let _ = tx.send(Ok(()));
+        // WKHTTPCookieStore 在 macOS 上不提供 setCookies:completionHandler:（仅 iOS），
+        // 逐条调用 setCookie:completionHandler: 并在全部完成后发送完成信号。
+        use std::rc::Rc;
+        let pending = Rc::clone(&cookies_shared);
+        let done_sender = Rc::new(RefCell::new(sender_cell.borrow_mut().take()));
+        let store_for_next = cookie_store_for_set.clone();
+        let step_slot: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+        let step_fn: Rc<dyn Fn()> = Rc::new({
+          let pending = Rc::clone(&pending);
+          let done_sender = Rc::clone(&done_sender);
+          let step_slot = Rc::clone(&step_slot);
+          move || {
+            let next = { pending.borrow_mut().pop() };
+            if let Some(ck) = next {
+              let slot_for_cb = Rc::clone(&step_slot);
+              let cb = block2::RcBlock::new(move || {
+                let next_fn = slot_for_cb.borrow().clone();
+                if let Some(f) = next_fn {
+                  f();
+                }
+              });
+              unsafe { store_for_next.setCookie_completionHandler(&ck, Some(&cb)) };
+            } else {
+              step_slot.borrow_mut().take();
+              if let Some(tx) = done_sender.borrow_mut().take() {
+                let _ = tx.send(Ok(()));
+              }
+            }
           }
         });
-        unsafe { cookie_store_for_set.setCookies_completionHandler(&ns_array, Some(&done_cb)) };
+        *step_slot.borrow_mut() = Some(Rc::clone(&step_fn));
+        step_fn();
       });
       unsafe { cookie_store.getAllCookies(&set_all_cb) };
     })
@@ -4471,6 +4538,12 @@ pub struct ProxyTestResult {
   pub exit_location: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub route_label: Option<String>,
+  /// 实际使用的代理协议（http / socks5 / system）。
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub protocol: Option<String>,
+  /// 通过测活后用于保存门禁的配置指纹令牌。
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub probe_token: Option<String>,
 }
 
 pub fn new_reqwest_client_builder() -> reqwest::ClientBuilder {
@@ -4625,6 +4698,8 @@ where
         exit_ip: None,
         exit_location: None,
         route_label: None,
+        protocol: None,
+        probe_token: None,
       });
     }
   };
@@ -4659,6 +4734,8 @@ where
       exit_ip: None,
       exit_location: None,
       route_label: None,
+      protocol: None,
+      probe_token: None,
     });
   }
 
@@ -4688,6 +4765,8 @@ where
         exit_ip: None,
         exit_location: None,
         route_label: None,
+        protocol: None,
+        probe_token: None,
       });
     }
   }
@@ -4704,6 +4783,8 @@ where
     exit_ip: None,
     exit_location: None,
     route_label: None,
+    protocol: None,
+    probe_token: None,
   })
 }
 
@@ -4759,6 +4840,8 @@ async fn probe_generate_204(
           exit_ip: None,
           exit_location: None,
           route_label: None,
+          protocol: None,
+          probe_token: None,
         },
         true,
       );
@@ -4786,6 +4869,8 @@ async fn probe_generate_204(
       exit_ip: None,
       exit_location: None,
       route_label: None,
+      protocol: None,
+      probe_token: None,
     },
     code != 407,
   )
@@ -4830,6 +4915,176 @@ pub async fn test_proxy_node_latency(raw_proxy: &str) -> Result<ProxyTestResult,
   Ok(last.expect("latency probe list is not empty"))
 }
 
+#[cfg_attr(not(desktop), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExitIpProbeSource {
+  Ipinfo,
+  CloudflareTrace,
+  Ipify,
+  Ipip,
+}
+
+impl ExitIpProbeSource {
+  fn url(self) -> &'static str {
+    match self {
+      Self::Ipinfo => "https://ipinfo.io/json",
+      Self::CloudflareTrace => "https://cloudflare.com/cdn-cgi/trace",
+      Self::Ipify => "https://api.ipify.org?format=json",
+      Self::Ipip => "https://myip.ipip.net/json",
+    }
+  }
+
+  fn parse(self, body: &str) -> Option<(String, Option<String>)> {
+    match self {
+      Self::Ipinfo => parse_ipinfo_exit_ip(body),
+      Self::CloudflareTrace => parse_cloudflare_trace_exit_ip(body),
+      Self::Ipify => parse_ipify_exit_ip(body),
+      Self::Ipip => parse_ipip_exit_ip(body),
+    }
+  }
+}
+
+fn parse_valid_exit_ip(raw: &str) -> Option<String> {
+  let clean = raw.trim();
+  if clean.is_empty() {
+    return None;
+  }
+  let parsed: std::net::IpAddr = clean.parse().ok()?;
+  Some(parsed.to_string())
+}
+
+fn parse_ipinfo_exit_ip(body: &str) -> Option<(String, Option<String>)> {
+  let val: serde_json::Value = serde_json::from_str(body).ok()?;
+  let ip = parse_valid_exit_ip(val.get("ip")?.as_str()?)?;
+  let country = val
+    .get("country")
+    .and_then(|v| v.as_str())
+    .map(str::trim)
+    .unwrap_or("");
+  let city = val
+    .get("city")
+    .and_then(|v| v.as_str())
+    .map(str::trim)
+    .unwrap_or("");
+  let loc = match (country.is_empty(), city.is_empty()) {
+    (false, false) => Some(format!("{country} · {city}")),
+    (false, true) => Some(country.to_string()),
+    (true, false) => Some(city.to_string()),
+    (true, true) => None,
+  };
+  Some((ip, loc))
+}
+
+fn parse_cloudflare_trace_exit_ip(body: &str) -> Option<(String, Option<String>)> {
+  let mut ip: Option<String> = None;
+  let mut loc: Option<String> = None;
+  for line in body.lines() {
+    let line = line.trim();
+    if let Some(raw) = line.strip_prefix("ip=") {
+      ip = parse_valid_exit_ip(raw);
+    } else if let Some(raw) = line.strip_prefix("loc=") {
+      let clean = raw.trim();
+      if !clean.is_empty() {
+        loc = Some(clean.to_string());
+      }
+    }
+  }
+  Some((ip?, loc))
+}
+
+fn parse_ipify_exit_ip(body: &str) -> Option<(String, Option<String>)> {
+  let val: serde_json::Value = serde_json::from_str(body).ok()?;
+  let ip = parse_valid_exit_ip(val.get("ip")?.as_str()?)?;
+  Some((ip, None))
+}
+
+fn parse_ipip_exit_ip(body: &str) -> Option<(String, Option<String>)> {
+  let val: serde_json::Value = serde_json::from_str(body).ok()?;
+  let data = val.get("data")?;
+  let ip = parse_valid_exit_ip(data.get("ip")?.as_str()?)?;
+  let loc = match data.get("location") {
+    Some(serde_json::Value::String(raw)) => {
+      let clean = raw.trim();
+      (!clean.is_empty()).then(|| clean.to_string())
+    }
+    Some(serde_json::Value::Array(items)) => {
+      let joined = items
+        .iter()
+        .filter_map(|item| item.as_str())
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+      (!joined.is_empty()).then_some(joined)
+    }
+    _ => None,
+  };
+  Some((ip, loc))
+}
+
+fn exit_ip_probe_sources(raw_proxy: &str) -> Vec<ExitIpProbeSource> {
+  let mut sources = vec![
+    ExitIpProbeSource::Ipinfo,
+    ExitIpProbeSource::CloudflareTrace,
+    ExitIpProbeSource::Ipify,
+  ];
+  if raw_proxy.trim().is_empty() {
+    sources.push(ExitIpProbeSource::Ipip);
+  }
+  sources
+}
+
+/// 多源并发竞速：首个带地区的有效结果立即胜出；若首个有效结果没有地区，
+/// 最多短等 `location_grace` 看带地区源是否返回，超时后使用首个有效结果。
+async fn race_exit_ip_probes<Fut>(
+  futures: Vec<Fut>,
+  location_grace: std::time::Duration,
+) -> Option<(String, Option<String>)>
+where
+  Fut: std::future::Future<Output = Option<(String, Option<String>)>>,
+{
+  use futures_util::stream::{FuturesUnordered, StreamExt};
+
+  let mut pending: FuturesUnordered<Fut> = futures.into_iter().collect();
+  let mut fallback: Option<(String, Option<String>)> = None;
+  let mut deadline: Option<tokio::time::Instant> = None;
+
+  loop {
+    if pending.is_empty() {
+      return fallback;
+    }
+    if let Some(dl) = deadline {
+      if tokio::time::Instant::now() >= dl {
+        return fallback;
+      }
+    }
+    tokio::select! {
+      biased;
+      next = pending.next() => {
+        match next {
+          Some(Some((ip, Some(loc)))) => return Some((ip, Some(loc))),
+          Some(Some((ip, None))) => {
+            if fallback.is_none() {
+              fallback = Some((ip, None));
+              deadline = Some(tokio::time::Instant::now() + location_grace);
+            }
+          }
+          Some(None) => {}
+          None => return fallback,
+        }
+      }
+      _ = async move {
+        match deadline {
+          Some(dl) => tokio::time::sleep_until(dl).await,
+          None => std::future::pending::<()>().await,
+        }
+      } => {
+        return fallback;
+      }
+    }
+  }
+}
+
 pub async fn probe_proxy_exit_ip(raw_proxy: &str) -> Option<(String, Option<String>)> {
   let proxy_opt = parse_account_proxy(raw_proxy).ok()?;
   let _proxy_bridge = match proxy_opt.as_ref() {
@@ -4838,8 +5093,8 @@ pub async fn probe_proxy_exit_ip(raw_proxy: &str) -> Option<(String, Option<Stri
   };
   let mut builder = new_reqwest_client_builder()
     .user_agent("curl/8.7.1")
-    .connect_timeout(std::time::Duration::from_secs(3))
-    .timeout(std::time::Duration::from_millis(3500))
+    .connect_timeout(std::time::Duration::from_millis(1500))
+    .timeout(std::time::Duration::from_millis(2500))
     .redirect(reqwest::redirect::Policy::none());
   if let Some(ref bridge) = _proxy_bridge {
     let proxy = reqwest::Proxy::all(bridge.url().as_str()).ok()?;
@@ -4847,44 +5102,22 @@ pub async fn probe_proxy_exit_ip(raw_proxy: &str) -> Option<(String, Option<Stri
   }
   let client = builder.build().ok()?;
 
-  if let Ok(resp) = client.get("https://ipinfo.io/json").send().await {
-    if resp.status().is_success() {
-      if let Ok(val) = resp.json::<serde_json::Value>().await {
-        if let Some(ip) = val.get("ip").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-          let country = val.get("country").and_then(|v| v.as_str()).map(str::trim).unwrap_or("");
-          let city = val.get("city").and_then(|v| v.as_str()).map(str::trim).unwrap_or("");
-          let loc = match (country.is_empty(), city.is_empty()) {
-            (false, false) => Some(format!("{country} · {city}")),
-            (false, true) => Some(country.to_string()),
-            (true, false) => Some(city.to_string()),
-            (true, true) => None,
-          };
-          return Some((ip.to_string(), loc));
+  let futures = exit_ip_probe_sources(raw_proxy)
+    .into_iter()
+    .map(|source| {
+      let client = client.clone();
+      async move {
+        let resp = client.get(source.url()).send().await.ok()?;
+        if !resp.status().is_success() {
+          return None;
         }
+        let body = resp.text().await.ok()?;
+        source.parse(&body)
       }
-    }
-  }
+    })
+    .collect::<Vec<_>>();
 
-  let mut fallback_builder = new_reqwest_client_builder()
-    .user_agent("curl/8.7.1")
-    .connect_timeout(std::time::Duration::from_secs(3))
-    .timeout(std::time::Duration::from_secs(3))
-    .redirect(reqwest::redirect::Policy::none());
-  if let Some(ref bridge) = _proxy_bridge {
-    let proxy = reqwest::Proxy::all(bridge.url().as_str()).ok()?;
-    fallback_builder = fallback_builder.proxy(proxy);
-  }
-  let fallback_client = fallback_builder.build().ok()?;
-  if let Ok(resp) = fallback_client.get("https://api.ipify.org?format=json").send().await {
-    if resp.status().is_success() {
-      if let Ok(val) = resp.json::<serde_json::Value>().await {
-        if let Some(ip) = val.get("ip").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-          return Some((ip.to_string(), None));
-        }
-      }
-    }
-  }
-  None
+  race_exit_ip_probes(futures, std::time::Duration::from_millis(150)).await
 }
 
 #[cfg(mobile)]
@@ -5852,5 +6085,148 @@ mod tests {
     script.push_str("\n=====SPLIT=====\n");
     script.push_str(&build_locale_override_init_js("ja-JP"));
     run_node_probe(&script, probe);
+  }
+  #[test]
+  fn exit_ip_parsers_validate_addresses_and_extract_locations() {
+    assert_eq!(parse_valid_exit_ip(" 203.0.113.9 ").as_deref(), Some("203.0.113.9"));
+    assert_eq!(parse_valid_exit_ip("2001:db8::1").as_deref(), Some("2001:db8::1"));
+    assert!(parse_valid_exit_ip("").is_none());
+    assert!(parse_valid_exit_ip("not-an-ip").is_none());
+    assert!(parse_valid_exit_ip("203.0.113.9\n1.1.1.1").is_none());
+
+    assert_eq!(
+      parse_ipinfo_exit_ip(r#"{"ip":"203.0.113.9","country":"JP","city":"Tokyo"}"#),
+      Some(("203.0.113.9".to_string(), Some("JP · Tokyo".to_string())))
+    );
+    assert_eq!(
+      parse_ipinfo_exit_ip(r#"{"ip":"203.0.113.9","country":"JP"}"#),
+      Some(("203.0.113.9".to_string(), Some("JP".to_string())))
+    );
+    assert_eq!(
+      parse_ipinfo_exit_ip(r#"{"ip":"203.0.113.9","city":"Tokyo"}"#),
+      Some(("203.0.113.9".to_string(), Some("Tokyo".to_string())))
+    );
+    assert_eq!(
+      parse_ipinfo_exit_ip(r#"{"ip":"203.0.113.9"}"#),
+      Some(("203.0.113.9".to_string(), None))
+    );
+    assert!(parse_ipinfo_exit_ip(r#"{"ip":"invalid","country":"JP"}"#).is_none());
+    assert!(parse_ipinfo_exit_ip("not-json").is_none());
+
+    assert_eq!(
+      parse_cloudflare_trace_exit_ip("fl=1\nip=203.0.113.9\nloc=SG\ntls=TLSv1.3\n"),
+      Some(("203.0.113.9".to_string(), Some("SG".to_string())))
+    );
+    assert_eq!(
+      parse_cloudflare_trace_exit_ip("ip=invalid\nloc=SG\n"),
+      None,
+      "invalid IP in trace must not be accepted"
+    );
+    assert_eq!(
+      parse_cloudflare_trace_exit_ip("ip=203.0.113.9\nloc=\n"),
+      Some(("203.0.113.9".to_string(), None))
+    );
+
+    assert_eq!(
+      parse_ipify_exit_ip(r#"{"ip":"203.0.113.9"}"#),
+      Some(("203.0.113.9".to_string(), None))
+    );
+    assert!(parse_ipify_exit_ip(r#"{"ip":"bad"}"#).is_none());
+
+    assert_eq!(
+      parse_ipip_exit_ip(r#"{"data":{"ip":"203.0.113.9","location":["中国","北京"]}}"#),
+      Some(("203.0.113.9".to_string(), Some("中国 · 北京".to_string())))
+    );
+    assert_eq!(
+      parse_ipip_exit_ip(r#"{"data":{"ip":"203.0.113.9","location":"东京"}}"#),
+      Some(("203.0.113.9".to_string(), Some("东京".to_string())))
+    );
+    assert_eq!(
+      parse_ipip_exit_ip(r#"{"data":{"ip":"203.0.113.9","location":[]}}"#),
+      Some(("203.0.113.9".to_string(), None))
+    );
+    assert!(parse_ipip_exit_ip(r#"{"data":{"ip":"bad"}}"#).is_none());
+  }
+
+  #[test]
+  fn exit_ip_probe_sources_add_ipip_only_for_direct_connections() {
+    let direct = exit_ip_probe_sources("   ");
+    assert_eq!(
+      direct.iter().map(|s| s.url()).collect::<Vec<_>>(),
+      vec![
+        "https://ipinfo.io/json",
+        "https://cloudflare.com/cdn-cgi/trace",
+        "https://api.ipify.org?format=json",
+        "https://myip.ipip.net/json",
+      ]
+    );
+    let proxied = exit_ip_probe_sources("http://127.0.0.1:7890");
+    assert_eq!(
+      proxied.iter().map(|s| s.url()).collect::<Vec<_>>(),
+      vec![
+        "https://ipinfo.io/json",
+        "https://cloudflare.com/cdn-cgi/trace",
+        "https://api.ipify.org?format=json",
+      ]
+    );
+    assert!(!proxied.contains(&ExitIpProbeSource::Ipip));
+    assert!(direct.contains(&ExitIpProbeSource::Ipip));
+  }
+
+  #[tokio::test]
+  async fn exit_ip_race_prefers_location_and_caps_locationless_grace() {
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::time::{Duration, Instant};
+    type Probe = Pin<Box<dyn Future<Output = Option<(String, Option<String>)>> + Send>>;
+
+    // A location-bearing result that arrives within the grace period beats the faster location-less one.
+    let probes: Vec<Probe> = vec![
+      Box::pin(async { Some(("203.0.113.9".to_string(), None)) }),
+      Box::pin(async {
+        tokio::time::sleep(Duration::from_millis(15)).await;
+        Some(("203.0.113.10".to_string(), Some("JP · Tokyo".to_string())))
+      }),
+    ];
+    let won = race_exit_ip_probes(probes, Duration::from_millis(120)).await;
+    assert_eq!(
+      won,
+      Some(("203.0.113.10".to_string(), Some("JP · Tokyo".to_string())))
+    );
+
+    // When no location arrives within the grace period, the first valid address wins without waiting for timeout.
+    let started = Instant::now();
+    let probes: Vec<Probe> = vec![
+      Box::pin(async { Some(("203.0.113.9".to_string(), None)) }),
+      Box::pin(async {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        Some(("203.0.113.10".to_string(), Some("US".to_string())))
+      }),
+    ];
+    let fallback = race_exit_ip_probes(probes, Duration::from_millis(30)).await;
+    assert_eq!(fallback, Some(("203.0.113.9".to_string(), None)));
+    assert!(started.elapsed() < Duration::from_millis(500), "location grace must stay bounded");
+
+    // A location-bearing result wins immediately even when another valid probe is still pending.
+    let started = Instant::now();
+    let probes: Vec<Probe> = vec![
+      Box::pin(async { None }),
+      Box::pin(async {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        Some(("203.0.113.9".to_string(), None))
+      }),
+      Box::pin(async {
+        Some(("203.0.113.11".to_string(), Some("SG".to_string())))
+      }),
+    ];
+    let immediate = race_exit_ip_probes(probes, Duration::from_millis(200)).await;
+    assert_eq!(
+      immediate,
+      Some(("203.0.113.11".to_string(), Some("SG".to_string())))
+    );
+    assert!(started.elapsed() < Duration::from_millis(200));
+
+    let none: Vec<Probe> = vec![Box::pin(async { None }), Box::pin(async { None })];
+    assert!(race_exit_ip_probes(none, Duration::from_millis(100)).await.is_none());
   }
 }

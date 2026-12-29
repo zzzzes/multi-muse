@@ -2,6 +2,41 @@ use super::*;
 
 type DirectCancelKey = (ProviderId, String, String);
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum DirectCookieState {
+  Present(String),
+  Missing,
+  ReadError(String),
+}
+
+impl DirectCookieState {
+  pub(super) fn from_result(result: Result<String, String>) -> Self {
+    match result {
+      Ok(header) if !header.trim().is_empty() => Self::Present(header),
+      Ok(_) => Self::Missing,
+      Err(err) => Self::ReadError(err),
+    }
+  }
+}
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum MacProtocolCookieSource {
+  Live,
+  Vault,
+  Missing,
+  ReadError,
+}
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct MacProtocolCookieResolution {
+  pub result: Result<String, String>,
+  pub source: MacProtocolCookieSource,
+  pub backup_from_live: bool,
+  pub write_back_specs: Option<Vec<platform::ImportedCookieSpec>>,
+}
+
 static DIRECT_INFLIGHT_TASK_SEQ: std::sync::atomic::AtomicU64 =
   std::sync::atomic::AtomicU64::new(1);
 static DIRECT_INFLIGHT_MUTATION_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -75,74 +110,421 @@ impl SessionManager {
       .and_then(|mut map| map.remove(key))
   }
   pub(super) fn uses_native_direct_stage(acc: &AccountRecord) -> bool {
-    acc.provider_id.is_xiaodou()
-      || acc.provider_id.is_dot()
-      || (acc.auth_state == AuthState::Authenticated
-        && (acc.provider_id.is_cue()
-          || ((acc.provider_id.is_hark() || acc.provider_id.is_muse())
-            && acc.lightweight_chat)))
-  }
-
-  pub(super) async fn read_protocol_cookie_header_for_key(
-    &self,
-    app: &AppHandle,
-    key: &AccountKey,
-  ) -> Result<String, String> {
-    if key.provider_id.is_cue() {
-      return self.read_cue_cookie_header_for_key(app, key).await;
-    }
-    if key.provider_id.is_xiaodou() {
-      return self.read_xiaodou_cookie_header_for_key(app, key).await;
-    }
-    let spec = resolve_provider(&key.provider_id).ok_or_else(|| "未找到对应的服务配置".to_string())?;
-    #[cfg(target_os = "macos")]
+    #[cfg(desktop)]
     {
-      let url = Url::parse(&spec.info.entry_url).map_err(|_| "服务入口地址无效".to_string())?;
-      let parsed_uuid = Uuid::parse_str(&key.uuid).map_err(|_| "无效的账号 UUID".to_string())?;
-      let (header, _) = platform::read_macos_cookies_for_url(app, parsed_uuid, url).await?;
-      return Ok(header);
-    }
-    #[cfg(windows)]
-    {
-      let url = Url::parse(&spec.info.entry_url).map_err(|_| "服务入口地址无效".to_string())?;
-      let urls = Self::collect_provider_cookie_urls(&spec);
-      let specs = self
-        .read_windows_cookie_specs_fast(app, key, spec.allowed_hosts.clone(), urls, true)
-        .await?;
-      let host = url.host_str().unwrap_or("");
-      let header = crate::cookie_vault::cookie_specs_to_header(&specs, host);
-      if !header.is_empty() || host.is_empty() {
-        return Ok(header);
-      }
-      return Ok(
-        specs
-          .into_iter()
-          .filter(|c| !c.name.trim().is_empty())
-          .map(|c| format!("{}={}", c.name.trim(), c.value))
-          .collect::<Vec<_>>()
-          .join("; "),
-      );
+      // 桌面端 Muse / Hark 固定使用独立隔离的原版网页；即使历史数据残留
+      // lightweight_chat=true，也绝不走原生单聊舞台。
+      acc.provider_id.is_xiaodou()
+        || acc.provider_id.is_dot()
+        || acc.provider_id.is_external()
+        || (acc.auth_state == AuthState::Authenticated && acc.provider_id.is_cue())
     }
     #[cfg(mobile)]
     {
-      let urls = Self::collect_provider_cookie_urls(&spec)
-        .into_iter()
-        .map(|u| u.to_string())
-        .collect::<Vec<_>>();
-      let specs = platform::mobile::export_profile_cookies(app, &key.uuid, spec.allowed_hosts, urls).await?;
-      return Ok(
-        specs
-          .into_iter()
-          .filter(|c| !c.name.trim().is_empty())
-          .map(|c| format!("{}={}", c.name.trim(), c.value))
-          .collect::<Vec<_>>()
-          .join("; "),
+      acc.provider_id.is_xiaodou()
+        || acc.provider_id.is_dot()
+        || (acc.auth_state == AuthState::Authenticated
+          && (acc.provider_id.is_cue()
+            || ((acc.provider_id.is_hark() || acc.provider_id.is_muse())
+              && acc.lightweight_chat)))
+    }
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn desktop_muse_single_chat_disabled_error() -> String {
+    "桌面端 Muse / Hark 固定使用原版网页模式，不再提供单聊切换".to_string()
+  }
+
+  pub(super) fn ensure_lightweight_chat_allowed(
+    provider_id: &ProviderId,
+    enabled: bool,
+  ) -> Result<(), String> {
+    #[cfg(desktop)]
+    if enabled && (provider_id.is_muse() || provider_id.is_hark()) {
+      return Err(Self::desktop_muse_single_chat_disabled_error());
+    }
+    #[cfg(not(desktop))]
+    let _ = (provider_id, enabled);
+    Ok(())
+  }
+
+  /// 桌面端启动 / 同步合并后的数据修复：Muse / Hark 的旧单聊标记归零。
+  #[cfg(desktop)]
+  pub(super) fn zero_desktop_muse_hark_lightweight_chat(
+    accounts: &mut [AccountRecord],
+  ) -> Vec<AccountKey> {
+    let mut changed = Vec::new();
+    for acc in accounts.iter_mut() {
+      if (acc.provider_id.is_muse() || acc.provider_id.is_hark()) && acc.lightweight_chat {
+        acc.lightweight_chat = false;
+        changed.push(AccountKey {
+          provider_id: acc.provider_id.clone(),
+          uuid: acc.uuid.clone(),
+        });
+      }
+    }
+    changed
+  }
+
+  pub(super) fn should_internal_switch_after_mode_change(
+    enabled: bool,
+    is_active: bool,
+    seq_at_entry: u64,
+    current_seq: u64,
+  ) -> bool {
+    !enabled && is_active && seq_at_entry == current_seq
+  }
+
+  pub(super) fn direct_cookie_read_failure_hint() -> String {
+    "读取本机登录 Cookie 失败，请稍后重试".to_string()
+  }
+
+  pub(super) fn direct_missing_cookie_hint(provider_id: &ProviderId) -> String {
+    if provider_id.is_cue() {
+      "缺少 Cue 登录凭据，请重新授权".to_string()
+    } else if provider_id.is_dot() {
+      "请点击「打开系统浏览器登录」完成 OpenAI 授权".to_string()
+    } else if provider_id.is_xiaodou() {
+      "缺少小豆（豆包）登录 Cookie，请切回网页登录或导入 Cookie".to_string()
+    } else {
+      "未读取到登录 Cookie，请切回网页端刷新或重新登录".to_string()
+    }
+  }
+
+  pub(super) fn direct_retry_cookie_after_needs_auth(
+    provider_id: &ProviderId,
+    failed_header: &str,
+    refreshed: &Result<String, String>,
+    already_retried: bool,
+  ) -> Option<String> {
+    if already_retried || !(provider_id.is_muse() || provider_id.is_hark()) {
+      return None;
+    }
+    let Ok(new_header) = refreshed else {
+      return None;
+    };
+    let clean_new = new_header.trim();
+    if clean_new.is_empty() || clean_new == failed_header.trim() {
+      return None;
+    }
+    Some(new_header.clone())
+  }
+
+  #[cfg(any(target_os = "macos", test))]
+  pub(super) fn filter_unexpired_vault_cookies(
+    entry: &crate::cookie_vault::VaultAccountEntry,
+    now: u64,
+  ) -> Vec<platform::ImportedCookieSpec> {
+    let age_ms = now.saturating_sub(entry.saved_at_ms);
+    entry
+      .cookies
+      .iter()
+      .filter(|spec| {
+        if spec.name.trim().is_empty() || spec.value.is_empty() {
+          return false;
+        }
+        match spec.max_age_secs {
+          None => true,
+          Some(secs) if secs <= 0 => false,
+          Some(secs) => {
+            let ttl_ms = (secs as u64).saturating_mul(1000);
+            age_ms < ttl_ms
+          }
+        }
+      })
+      .cloned()
+      .collect()
+  }
+
+  #[cfg(any(target_os = "macos", test))]
+  pub(super) fn mac_live_cookie_needs_vault_fallback(
+    live_result: &Result<String, String>,
+  ) -> bool {
+    !matches!(live_result, Ok(header) if !header.trim().is_empty())
+  }
+
+  #[cfg(test)]
+  pub(super) fn resolve_protocol_cookie_with_lazy_vault<F>(
+    live_result: Result<String, String>,
+    load_vault: F,
+    host: &str,
+    now: u64,
+  ) -> MacProtocolCookieResolution
+  where
+    F: FnOnce() -> Option<crate::cookie_vault::VaultAccountEntry>,
+  {
+    if !Self::mac_live_cookie_needs_vault_fallback(&live_result) {
+      return Self::resolve_protocol_cookie_header_sources(live_result, None, host, now);
+    }
+    Self::resolve_protocol_cookie_header_sources(live_result, load_vault(), host, now)
+  }
+
+  #[cfg(any(target_os = "macos", test))]
+  pub(super) fn mac_cookie_write_back_specs_for_outcome<T>(
+    vault_write_back_specs: Option<Vec<platform::ImportedCookieSpec>>,
+    outcome: &crate::protocol_client::ProtocolOutcome<T>,
+  ) -> Option<Vec<platform::ImportedCookieSpec>> {
+    let specs = vault_write_back_specs?;
+    if specs.is_empty() {
+      return None;
+    }
+    match outcome {
+      crate::protocol_client::ProtocolOutcome::Ok(_) => Some(specs),
+      crate::protocol_client::ProtocolOutcome::NeedsAuth(_)
+      | crate::protocol_client::ProtocolOutcome::NeedsApproval { .. }
+      | crate::protocol_client::ProtocolOutcome::FallbackWebView(_) => None,
+    }
+  }
+
+  #[cfg(any(target_os = "macos", test))]
+  pub(super) fn resolve_protocol_cookie_header_sources(
+    live_header: Result<String, String>,
+    vault_entry: Option<crate::cookie_vault::VaultAccountEntry>,
+    host: &str,
+    now: u64,
+  ) -> MacProtocolCookieResolution {
+    if matches!(&live_header, Ok(h) if !h.trim().is_empty()) {
+      return MacProtocolCookieResolution {
+        result: live_header,
+        source: MacProtocolCookieSource::Live,
+        backup_from_live: true,
+        write_back_specs: None,
+      };
+    }
+    let valid_vault_specs = vault_entry
+      .as_ref()
+      .map(|entry| Self::filter_unexpired_vault_cookies(entry, now))
+      .unwrap_or_default();
+    let vault_header = if valid_vault_specs.is_empty() {
+      String::new()
+    } else {
+      crate::cookie_vault::cookie_specs_to_header(&valid_vault_specs, host)
+    };
+    if !vault_header.trim().is_empty() {
+      let write_back_specs = match &live_header {
+        Ok(_) => Some(valid_vault_specs),
+        Err(_) => None,
+      };
+      return MacProtocolCookieResolution {
+        result: Ok(vault_header),
+        source: MacProtocolCookieSource::Vault,
+        backup_from_live: false,
+        write_back_specs,
+      };
+    }
+    match live_header {
+      Err(err) => MacProtocolCookieResolution {
+        result: Err(err),
+        source: MacProtocolCookieSource::ReadError,
+        backup_from_live: false,
+        write_back_specs: None,
+      },
+      Ok(_) => MacProtocolCookieResolution {
+        result: Ok(String::new()),
+        source: MacProtocolCookieSource::Missing,
+        backup_from_live: false,
+        write_back_specs: None,
+      },
+    }
+  }
+
+  #[cfg(desktop)]
+  fn keep_warm_entry_for_lightweight_inner_locked(
+    locked: &mut InnerState,
+    key: &AccountKey,
+    cur_url: Option<&str>,
+    now: u64,
+  ) -> bool {
+    let mut store_dirty = false;
+    if let Some(raw_url) = cur_url {
+      if Self::is_direct_thread_url(&key.provider_id, raw_url) {
+        let url_str = raw_url.to_string();
+        if let Some(chat) = locked.store.cue_direct_chats.iter_mut().find(|c| {
+          c.provider_id.as_ref().unwrap_or(&ProviderId::cue()) == &key.provider_id
+            && c.account_uuid == key.uuid
+        }) {
+          if chat.thread_url.as_deref() != Some(url_str.as_str()) {
+            chat.thread_url = Some(url_str);
+            store_dirty = true;
+          }
+        } else {
+          locked.store.cue_direct_chats.push(CueDirectChatRecord {
+            provider_id: Some(key.provider_id.clone()),
+            account_uuid: key.uuid.clone(),
+            thread_url: Some(url_str),
+            last_remote_event_id: None,
+            active_topic_id: None,
+            active_topic_title: None,
+            archived_topics: Vec::new(),
+            messages: Vec::new(),
+          });
+          store_dirty = true;
+        }
+      }
+    }
+    if let Some(entry) = locked.warm_pool.get_mut(key) {
+      entry.last_used_ms = now;
+    }
+    locked.pending_open_urls.remove(key);
+    store_dirty
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn keep_warm_entry_for_lightweight_locked(
+    locked: &mut InnerState,
+    key: &AccountKey,
+    cur_url: Option<&str>,
+    now: u64,
+  ) -> bool {
+    Self::keep_warm_entry_for_lightweight_inner_locked(locked, key, cur_url, now)
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn keep_warm_entries_for_lightweight_batch_locked(
+    locked: &mut InnerState,
+    key_urls: &[(AccountKey, Option<String>)],
+    now: u64,
+  ) -> bool {
+    let mut store_dirty = false;
+    for (key, cur_url) in key_urls {
+      if Self::keep_warm_entry_for_lightweight_inner_locked(locked, key, cur_url.as_deref(), now) {
+        store_dirty = true;
+      }
+    }
+    store_dirty
+  }
+
+  pub(super) async fn read_protocol_cookie_header_for_key(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    key: &AccountKey,
+  ) -> Result<String, String> {
+    self
+      .read_protocol_cookie_header_with_source_for_key(app, key)
+      .await
+      .0
+  }
+
+  pub(super) async fn read_protocol_cookie_header_with_source_for_key(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    key: &AccountKey,
+  ) -> (Result<String, String>, Option<Vec<platform::ImportedCookieSpec>>) {
+    if key.provider_id.is_cue() {
+      return (self.read_cue_cookie_header_for_key(app, key).await, None);
+    }
+    if key.provider_id.is_xiaodou() {
+      return (self.read_xiaodou_cookie_header_for_key(app, key).await, None);
+    }
+    let spec = match resolve_provider(&key.provider_id) {
+      Some(spec) => spec,
+      None => return (Err("未找到对应的服务配置".to_string()), None),
+    };
+    #[cfg(target_os = "macos")]
+    {
+      let url = match Url::parse(&spec.info.entry_url) {
+        Ok(url) => url,
+        Err(_) => return (Err("服务入口地址无效".to_string()), None),
+      };
+      let parsed_uuid = match Uuid::parse_str(&key.uuid) {
+        Ok(uuid) => uuid,
+        Err(_) => return (Err("无效的账号 UUID".to_string()), None),
+      };
+      let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+      let app_data_dir = {
+        let locked = self.inner.lock().await;
+        locked.app_data_dir.clone()
+      };
+      let live_result = platform::read_macos_cookies_for_url(app, parsed_uuid, url)
+        .await
+        .map(|(header, _)| header);
+      let vault_entry = if Self::mac_live_cookie_needs_vault_fallback(&live_result) {
+        let dir = app_data_dir.clone();
+        let key_owned = key.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+          crate::cookie_vault::load_account_cookies(&dir, &key_owned)
+        })
+        .await
+        .ok()
+        .flatten()
+      } else {
+        None
+      };
+      let resolution = Self::resolve_protocol_cookie_header_sources(
+        live_result,
+        vault_entry,
+        &host,
+        now_ms(),
       );
+      let MacProtocolCookieResolution {
+        result,
+        backup_from_live,
+        write_back_specs,
+        ..
+      } = resolution;
+      if backup_from_live {
+        let mgr = Arc::clone(self);
+        let app_bg = app.clone();
+        let key_bg = key.clone();
+        tauri::async_runtime::spawn(async move {
+          mgr
+            .backup_account_cookies_to_vault(&app_bg, key_bg, false)
+            .await;
+        });
+      }
+      // 读路径只读不写：vault 回退 Cookie 只有在协议请求确认有效（ProtocolOutcome::Ok）
+      // 后，才由调用方回写同步到 macOS WKWebsiteDataStore。
+      return (result, write_back_specs);
+    }
+    #[cfg(windows)]
+    {
+      let result = async {
+        let url = Url::parse(&spec.info.entry_url).map_err(|_| "服务入口地址无效".to_string())?;
+        let urls = Self::collect_provider_cookie_urls(&spec);
+        let specs = self
+          .read_windows_cookie_specs_fast(app, key, spec.allowed_hosts.clone(), urls, true)
+          .await?;
+        let host = url.host_str().unwrap_or("");
+        let header = crate::cookie_vault::cookie_specs_to_header(&specs, host);
+        if !header.is_empty() || host.is_empty() {
+          return Ok(header);
+        }
+        return Ok(
+          specs
+            .into_iter()
+            .filter(|c| !c.name.trim().is_empty())
+            .map(|c| format!("{}={}", c.name.trim(), c.value))
+            .collect::<Vec<_>>()
+            .join("; "),
+        );
+      }
+      .await;
+      return (result, None);
+    }
+    #[cfg(mobile)]
+    {
+      let result = async {
+        let urls = Self::collect_provider_cookie_urls(&spec)
+          .into_iter()
+          .map(|u| u.to_string())
+          .collect::<Vec<_>>();
+        let specs = platform::mobile::export_profile_cookies(app, &key.uuid, spec.allowed_hosts, urls).await?;
+        return Ok(
+          specs
+            .into_iter()
+            .filter(|c| !c.name.trim().is_empty())
+            .map(|c| format!("{}={}", c.name.trim(), c.value))
+            .collect::<Vec<_>>()
+            .join("; "),
+        );
+      }
+      .await;
+      return (result, None);
     }
     #[cfg(not(any(target_os = "macos", windows, mobile)))]
     {
       let _ = (app, spec);
-      Err("当前平台暂不支持协议 Cookie 读取".to_string())
+      (Err("当前平台暂不支持协议 Cookie 读取".to_string()), None)
     }
   }
 
@@ -188,11 +570,241 @@ impl SessionManager {
     false
   }
 
-  pub(super) fn build_muse_direct_prompt(messages: &[GroupChatMessage], latest_user_content: &str) -> Option<String> {
-    let history: Vec<String> = messages
+  /// Canonicalize a provider conversation URL down to origin + safe conversation path.
+  /// Query/fragment (potential tokens), credentials, ports, auth/login routes and
+  /// abnormal path characters are rejected or stripped; only the minimal identifier
+  /// survives for transient in-memory restoration.
+  pub(super) fn sanitize_direct_thread_url(provider_id: &ProviderId, raw_url: &str) -> Option<String> {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty()
+      || trimmed.len() > 512
+      || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+      return None;
+    }
+    if !Self::is_direct_thread_url(provider_id, trimmed) {
+      return None;
+    }
+    let parsed = Url::parse(trimmed).ok()?;
+    if parsed.scheme() != "https"
+      || !parsed.username().is_empty()
+      || parsed.password().is_some()
+    {
+      return None;
+    }
+    if let Some(port) = parsed.port() {
+      if port != 443 {
+        return None;
+      }
+    }
+    let host = parsed.host_str()?.trim().to_ascii_lowercase();
+    if host.is_empty() || !Self::is_strict_direct_thread_host(provider_id, &host) {
+      return None;
+    }
+    let spec = resolve_provider(provider_id)?;
+    if classify_top_level_url(&spec, &parsed, false) != NavigationDecision::AllowHttps {
+      return None;
+    }
+    let segments: Vec<&str> = parsed
+      .path()
+      .split('/')
+      .filter(|segment| !segment.is_empty())
+      .collect();
+    if segments.len() != 2 {
+      return None;
+    }
+    let prefix = segments[0].to_ascii_lowercase();
+    let conversation_id = segments[1].to_string();
+    let prefix_ok = if provider_id.is_hark() {
+      prefix == "chat"
+    } else if provider_id.is_muse() {
+      prefix == "c" || prefix == "chat" || prefix == "hatch"
+    } else if provider_id.is_cue() {
+      prefix == "app" || prefix == "task" || prefix == "chat"
+    } else if provider_id.is_xiaodou() {
+      prefix == "chat"
+    } else if provider_id.is_dot() {
+      prefix == "dots" || prefix == "c"
+    } else {
+      false
+    };
+    if !prefix_ok || !Self::is_safe_conversation_identifier(&conversation_id) {
+      return None;
+    }
+    let mut clean = parsed;
+    let _ = clean.set_port(None);
+    clean.set_query(None);
+    clean.set_fragment(None);
+    clean.set_path(&format!("/{prefix}/{conversation_id}"));
+    Some(clean.to_string())
+  }
+
+  fn is_strict_direct_thread_host(provider_id: &ProviderId, host: &str) -> bool {
+    if provider_id.is_hark() {
+      host == "app.hark.com"
+    } else if provider_id.is_muse() {
+      host == "muse.ai" || host == "www.muse.ai"
+    } else if provider_id.is_cue() {
+      matches!(host, "cue.im" | "www.cue.im" | "manus.im" | "www.manus.im")
+    } else if provider_id.is_xiaodou() {
+      host == "doubao.com" || host == "www.doubao.com"
+    } else if provider_id.is_dot() {
+      host == "chatgpt.com" || host == "www.chatgpt.com"
+    } else {
+      false
+    }
+  }
+
+  fn is_safe_conversation_identifier(segment: &str) -> bool {
+    if segment.is_empty() || segment.len() > 128 || segment.starts_with('.') {
+      return false;
+    }
+    if !segment
+      .chars()
+      .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+      return false;
+    }
+    if segment.contains("..") {
+      return false;
+    }
+    let lower = segment.to_ascii_lowercase();
+    !matches!(
+      lower.as_str(),
+      "login"
+        | "signin"
+        | "signup"
+        | "logout"
+        | "auth"
+        | "authorize"
+        | "oauth"
+        | "callback"
+        | "token"
+        | "secret"
+        | "password"
+        | "cookie"
+        | "session"
+    )
+  }
+
+  pub(super) fn set_sanitized_pending_open_url_locked(
+    locked: &mut InnerState,
+    key: &AccountKey,
+    raw_url: &str,
+    now: u64,
+  ) -> bool {
+    match Self::sanitize_direct_thread_url(&key.provider_id, raw_url) {
+      Some(url) => {
+        locked.pending_open_urls.insert(
+          key.clone(),
+          PendingOpenUrl {
+            url,
+            expires_at_ms: now.saturating_add(PENDING_OPEN_URL_TTL_MS),
+          },
+        );
+        true
+      }
+      None => {
+        locked.pending_open_urls.remove(key);
+        false
+      }
+    }
+  }
+
+  pub(super) fn take_pending_open_url_for_navigation_locked(
+    locked: &mut InnerState,
+    key: &AccountKey,
+    spec: &ProviderSpec,
+    now: u64,
+  ) -> String {
+    let Some(pending) = locked.pending_open_urls.remove(key) else {
+      return spec.info.entry_url.clone();
+    };
+    if now > pending.expires_at_ms {
+      return spec.info.entry_url.clone();
+    }
+    Self::sanitize_direct_thread_url(&key.provider_id, &pending.url)
+      .unwrap_or_else(|| spec.info.entry_url.clone())
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn route_change_rebuilds_desktop_webview(
+    proxy_changed: bool,
+    timezone_changed: bool,
+    locale_changed: bool,
+    acc: &AccountRecord,
+  ) -> bool {
+    (proxy_changed || timezone_changed || locale_changed)
+      && !Self::uses_native_direct_stage(acc)
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn capture_route_rebuild_resume_url_locked(
+    locked: &InnerState,
+    key: &AccountKey,
+    current_seq: u64,
+    cur_url: Option<&str>,
+  ) -> Option<String> {
+    if locked.account_page_errors.contains_key(key) {
+      return None;
+    }
+    let slot = locked.active_slot.as_ref()?;
+    if slot.account_key != *key || !slot.committed || slot.switch_seq != current_seq {
+      return None;
+    }
+    let entry = locked.warm_pool.get(key)?;
+    if entry.account_key != *key
+      || entry.view_instance_id != slot.view_instance_id
+      || !entry.profile_verified
+      || !entry.paint_ready
+    {
+      return None;
+    }
+    Self::sanitize_direct_thread_url(&key.provider_id, cur_url?)
+  }
+
+  pub(super) fn build_external_direct_prompt(
+    messages: &[GroupChatMessage],
+    latest_user_content: &str,
+  ) -> Option<String> {
+    let latest_trimmed = latest_user_content.trim();
+    let mut completed: Vec<&GroupChatMessage> = Vec::new();
+    let mut i = 0usize;
+    while i < messages.len() {
+      let m = &messages[i];
+      if m.role == "user" {
+        let paired_done = messages.get(i + 1).is_some_and(|next| {
+          next.role == "assistant"
+            && next.status == GroupReplyStatus::Done
+            && !next.content.trim().is_empty()
+        });
+        if paired_done && !m.content.trim().is_empty() {
+          completed.push(m);
+          if let Some(next) = messages.get(i + 1) {
+            completed.push(next);
+          }
+          i += 2;
+          continue;
+        }
+        i += 1;
+        continue;
+      }
+      if m.role == "assistant"
+        && m.status == GroupReplyStatus::Done
+        && !m.content.trim().is_empty()
+      {
+        completed.push(m);
+      }
+      i += 1;
+    }
+    while completed.last().is_some_and(|m| {
+      m.role == "user" && !latest_trimmed.is_empty() && m.content.trim() == latest_trimmed
+    }) {
+      completed.pop();
+    }
+    let history: Vec<String> = completed
       .iter()
       .rev()
-      .filter(|m| m.status == GroupReplyStatus::Done && !m.content.trim().is_empty())
       .take(6)
       .collect::<Vec<_>>()
       .into_iter()
@@ -212,6 +824,50 @@ impl SessionManager {
         latest_user_content
       ))
     }
+  }
+
+  pub(super) fn build_direct_context_prompt(
+    provider_id: &ProviderId,
+    messages: &[GroupChatMessage],
+    latest_user_content: &str,
+  ) -> Option<String> {
+    if provider_id.is_external() {
+      Self::build_external_direct_prompt(messages, latest_user_content)
+    } else {
+      // Muse keeps conversation context in its own daemon session; local
+      // history must not be pasted into the outbound user message body.
+      None
+    }
+  }
+
+  fn apply_account_default_role(
+    ctx_prompt: Option<String>,
+    fallback_user_content: &str,
+    default_role: Option<&str>,
+  ) -> Option<String> {
+    let Some(role) = default_role.map(str::trim).filter(|r| !r.is_empty()) else {
+      return ctx_prompt;
+    };
+    let base = ctx_prompt.unwrap_or_else(|| fallback_user_content.to_string());
+    Some(format!("[角色设定]\n{role}\n\n{base}"))
+  }
+
+  async fn note_lightweight_status_skipped(
+    &self,
+    app: &AppHandle,
+    emit_notice: bool,
+    notice: &str,
+  ) -> Result<ManagerSnapshot, String> {
+    let mut locked = self.inner.lock().await;
+    if emit_notice {
+      locked.notice = Some(notice.to_string());
+    }
+    let snap = Self::snapshot_from_locked(&locked);
+    drop(locked);
+    if emit_notice {
+      self.emit_snapshot(app, &snap);
+    }
+    Ok(snap)
   }
 
   pub async fn refresh_lightweight_account_status(
@@ -245,10 +901,33 @@ impl SessionManager {
         bound_thread_url,
       )
     };
-    let cookie_header = self
-      .read_protocol_cookie_header_for_key(app, &key)
-      .await
-      .unwrap_or_default();
+    let dot_oauth_ready =
+      key.provider_id.is_dot() && crate::protocol_dot::has_oauth_credentials(&profile_dir);
+    let cookie_state = DirectCookieState::from_result(
+      self.read_protocol_cookie_header_for_key(app, &key).await,
+    );
+    let cookie_header = match cookie_state {
+      DirectCookieState::Present(header) => header,
+      DirectCookieState::Missing | DirectCookieState::ReadError(_) if dot_oauth_ready => String::new(),
+      DirectCookieState::Missing => {
+        return self
+          .note_lightweight_status_skipped(
+            app,
+            emit_notice,
+            "暂未读取到本机登录 Cookie，已保留当前登录状态",
+          )
+          .await;
+      }
+      DirectCookieState::ReadError(_) => {
+        return self
+          .note_lightweight_status_skipped(
+            app,
+            emit_notice,
+            "读取本机登录 Cookie 失败，已保留当前登录状态",
+          )
+          .await;
+      }
+    };
 
     // 账号显式设置 locale 时，状态刷新的原生协议请求同样对齐 Accept-Language。
     crate::protocol_client::with_account_locale(locale, async {
@@ -487,10 +1166,30 @@ impl SessionManager {
     if !provider_id.is_hark() && !provider_id.is_muse() && !provider_id.is_dot() {
       return Err("仅 Hark、Muse 与 Dot 账号支持切换原生轻量单聊模式".to_string());
     }
+    Self::ensure_lightweight_chat_allowed(&provider_id, enabled)?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
     };
+    let seq_at_entry = self
+      .current_seq
+      .load(std::sync::atomic::Ordering::SeqCst);
+    #[cfg(desktop)]
+    if enabled {
+      let pre_evict_keys = {
+        let locked = self.inner.lock().await;
+        if locked.store.settings.isolate_same_proxy_keep_alive {
+          Self::same_proxy_warm_victims_locked(&locked, &key)
+        } else {
+          Vec::new()
+        }
+      };
+      if !pre_evict_keys.is_empty() {
+        self
+          .backup_warm_cookies_before_evict(app, &pre_evict_keys)
+          .await;
+      }
+    }
     let (is_active, is_authed, save_rev, snap) = {
       let mut locked = self.inner.lock().await;
       let idx = locked
@@ -514,36 +1213,22 @@ impl SessionManager {
       if enabled {
         #[cfg(desktop)]
         {
-          if let Some(entry) = locked.warm_pool.remove(&key) {
-            if let Some(wv) = app.get_webview(&entry.webview_label) {
-              if let Ok(cur_url) = wv.url() {
-                if Self::is_direct_thread_url(&provider_id, cur_url.as_str()) {
-                  let url_str = cur_url.to_string();
-                  if let Some(chat) = locked.store.cue_direct_chats.iter_mut().find(|c| {
-                    c.provider_id.as_ref().unwrap_or(&ProviderId::cue()) == &provider_id
-                      && c.account_uuid == uuid
-                  }) {
-                    if chat.thread_url.as_deref() != Some(url_str.as_str()) {
-                      chat.thread_url = Some(url_str);
-                      store_dirty = true;
-                    }
-                  } else {
-                    locked.store.cue_direct_chats.push(CueDirectChatRecord {
-                      provider_id: Some(provider_id.clone()),
-                      account_uuid: uuid.clone(),
-                      thread_url: Some(url_str),
-                      last_remote_event_id: None,
-                      active_topic_id: None,
-                      active_topic_title: None,
-                      archived_topics: Vec::new(),
-                      messages: Vec::new(),
-                    });
-                    store_dirty = true;
-                  }
-                }
-              }
-            }
-            Self::close_warm_entry(app, entry);
+          let cur_url = locked
+            .warm_pool
+            .get(&key)
+            .and_then(|entry| app.get_webview(&entry.webview_label))
+            .and_then(|wv| wv.url().ok())
+            .map(|u| u.to_string());
+          if Self::keep_warm_entry_for_lightweight_locked(
+            &mut locked,
+            &key,
+            cur_url.as_deref(),
+            now_ms(),
+          ) {
+            store_dirty = true;
+          }
+          if locked.store.settings.isolate_same_proxy_keep_alive {
+            Self::evict_same_proxy_group_warm_entries(app, &mut locked, &key);
           }
           if is_active && is_authed {
             Self::apply_desktop_layout_locked(app, &locked);
@@ -551,7 +1236,7 @@ impl SessionManager {
         }
         locked.pending_open_urls.remove(&key);
         if changed {
-          locked.notice = Some(format!("已为「{}」开启原生轻量单聊，已释放网页视图", alias));
+          locked.notice = Some(format!("已为「{}」开启原生轻量单聊（网页已后台挂起）", alias));
         }
       } else {
         if let Some(thread_url) = locked
@@ -565,7 +1250,12 @@ impl SessionManager {
           .and_then(|c| c.thread_url.clone())
           .filter(|tu| Self::is_direct_thread_url(&provider_id, tu))
         {
-          locked.pending_open_urls.insert(key.clone(), thread_url);
+          Self::set_sanitized_pending_open_url_locked(
+            &mut locked,
+            &key,
+            &thread_url,
+            now_ms(),
+          );
         }
         if changed {
           locked.notice = Some(format!("已将「{}」切换回网页端模式", alias));
@@ -583,8 +1273,40 @@ impl SessionManager {
       self.persist_store_serialized(rev).await?;
     }
     self.emit_snapshot(app, &snap);
+    if enabled {
+      Self::invalidate_account_cookie_cache(&key);
+      if is_authed {
+        let mgr_cookie = Arc::clone(self);
+        let app_cookie = app.clone();
+        let key_cookie = key.clone();
+        tauri::async_runtime::spawn(async move {
+          mgr_cookie
+            .backup_account_cookies_to_vault(&app_cookie, key_cookie, true)
+            .await;
+        });
+      }
+    }
     if !enabled && is_active {
-      return self.switch_account_internal(app, key, true).await;
+      let current_seq = self
+        .current_seq
+        .load(std::sync::atomic::Ordering::SeqCst);
+      if Self::should_internal_switch_after_mode_change(enabled, is_active, seq_at_entry, current_seq) {
+        {
+          let mut locked = self.inner.lock().await;
+          if locked
+            .active_slot
+            .as_ref()
+            .is_some_and(|slot| slot.account_key == key)
+          {
+            locked.active_slot = None;
+            self.active_view_id.store(0, Ordering::SeqCst);
+          }
+        }
+        return self.switch_account_internal(app, key, true).await;
+      }
+      // A newer explicit account switch started while the mode change was
+      // persisting; do not steal the active stage back from that switch.
+      return Ok(self.get_snapshot().await);
     }
     if enabled && !is_authed {
       let _ = self.refresh_lightweight_account_status(app, key, false).await;
@@ -598,7 +1320,32 @@ impl SessionManager {
     app: &AppHandle,
     enabled: bool,
   ) -> Result<ManagerSnapshot, String> {
-    let (changed_count, need_switch_key, save_rev, snap) = {
+    #[cfg(desktop)]
+    Self::ensure_lightweight_chat_allowed(&ProviderId::muse(), enabled)?;
+    let seq_at_entry = self
+      .current_seq
+      .load(std::sync::atomic::Ordering::SeqCst);
+    #[cfg(desktop)]
+    if enabled {
+      let pre_evict_keys = {
+        let locked = self.inner.lock().await;
+        if locked.store.settings.isolate_same_proxy_keep_alive {
+          locked
+            .active_slot
+            .as_ref()
+            .map(|slot| Self::same_proxy_warm_victims_locked(&locked, &slot.account_key))
+            .unwrap_or_default()
+        } else {
+          Vec::new()
+        }
+      };
+      if !pre_evict_keys.is_empty() {
+        self
+          .backup_warm_cookies_before_evict(app, &pre_evict_keys)
+          .await;
+      }
+    }
+    let (changed_count, need_switch_key, save_rev, snap, all_keys, authed_keys) = {
       let mut locked = self.inner.lock().await;
       let mut target_keys: Vec<(ProviderId, String)> = Vec::new();
       let mut changed_count = 0usize;
@@ -612,44 +1359,65 @@ impl SessionManager {
           changed_count += 1;
         }
       }
+      let all_keys: Vec<AccountKey> = target_keys
+        .iter()
+        .map(|(provider_id, uuid)| AccountKey {
+          provider_id: provider_id.clone(),
+          uuid: uuid.clone(),
+        })
+        .collect();
+      let authed_keys: Vec<AccountKey> = target_keys
+        .iter()
+        .filter(|(provider_id, uuid)| {
+          locked.store.accounts.iter().any(|a| {
+            a.provider_id == *provider_id
+              && a.uuid == *uuid
+              && a.auth_state == AuthState::Authenticated
+          })
+        })
+        .map(|(provider_id, uuid)| AccountKey {
+          provider_id: provider_id.clone(),
+          uuid: uuid.clone(),
+        })
+        .collect();
+      #[allow(unused_mut)]
+      let mut store_dirty = false;
       if enabled {
-        for (provider_id, uuid) in &target_keys {
-          let key = AccountKey {
-            provider_id: provider_id.clone(),
-            uuid: uuid.clone(),
-          };
-          locked.pending_open_urls.remove(&key);
-          #[cfg(desktop)]
-          if let Some(entry) = locked.warm_pool.remove(&key) {
-            if let Some(wv) = app.get_webview(&entry.webview_label) {
-              if let Ok(cur_url) = wv.url() {
-                if Self::is_direct_thread_url(provider_id, cur_url.as_str()) {
-                  let url_str = cur_url.to_string();
-                  if let Some(chat) = locked.store.cue_direct_chats.iter_mut().find(|c| {
-                    c.provider_id.as_ref().unwrap_or(&ProviderId::cue()) == provider_id
-                      && c.account_uuid == *uuid
-                  }) {
-                    chat.thread_url = Some(url_str);
-                  } else {
-                    locked.store.cue_direct_chats.push(CueDirectChatRecord {
-                      provider_id: Some(provider_id.clone()),
-                      account_uuid: uuid.clone(),
-                      thread_url: Some(url_str),
-                      last_remote_event_id: None,
-                      active_topic_id: None,
-                      active_topic_title: None,
-                      archived_topics: Vec::new(),
-                      messages: Vec::new(),
-                    });
-                  }
-                }
-              }
+        #[cfg(desktop)]
+        {
+          let key_urls: Vec<(AccountKey, Option<String>)> = all_keys
+            .iter()
+            .map(|key| {
+              let cur_url = locked
+                .warm_pool
+                .get(key)
+                .and_then(|entry| app.get_webview(&entry.webview_label))
+                .and_then(|wv| wv.url().ok())
+                .map(|u| u.to_string());
+              (key.clone(), cur_url)
+            })
+            .collect();
+          if Self::keep_warm_entries_for_lightweight_batch_locked(
+            &mut locked,
+            &key_urls,
+            now_ms(),
+          ) {
+            store_dirty = true;
+          }
+          if locked.store.settings.isolate_same_proxy_keep_alive {
+            if let Some(active_key) = locked.active_slot.as_ref().map(|slot| slot.account_key.clone())
+            {
+              Self::evict_same_proxy_group_warm_entries(app, &mut locked, &active_key);
             }
-            Self::close_warm_entry(app, entry);
+          }
+          Self::apply_desktop_layout_locked(app, &locked);
+        }
+        #[cfg(not(desktop))]
+        {
+          for key in &all_keys {
+            locked.pending_open_urls.remove(key);
           }
         }
-        #[cfg(desktop)]
-        Self::apply_desktop_layout_locked(app, &locked);
       } else {
         for (provider_id, uuid) in &target_keys {
           let key = AccountKey {
@@ -667,15 +1435,24 @@ impl SessionManager {
             .and_then(|c| c.thread_url.clone())
             .filter(|tu| Self::is_direct_thread_url(provider_id, tu))
           {
-            locked.pending_open_urls.insert(key, thread_url);
+            Self::set_sanitized_pending_open_url_locked(
+              &mut locked,
+              &key,
+              &thread_url,
+              now_ms(),
+            );
           }
         }
       }
-      let save_rev = if changed_count > 0 {
-        locked.notice = Some(if enabled {
-          format!("已将 {changed_count} 个账号切换为原生轻量模式")
+      let save_rev = if changed_count > 0 || store_dirty {
+        locked.notice = Some(if changed_count > 0 {
+          if enabled {
+            format!("已将 {changed_count} 个账号切换为原生轻量模式")
+          } else {
+            format!("已将 {changed_count} 个账号切回网页端模式")
+          }
         } else {
-          format!("已将 {changed_count} 个账号切回网页端模式")
+          "当前没有需要切换的账号".to_string()
         });
         self.mark_store_dirty();
         Some(self.bump_store_disk_revision())
@@ -692,15 +1469,53 @@ impl SessionManager {
       } else {
         None
       };
-      (changed_count, need_switch_key, save_rev, Self::snapshot_from_locked(&locked))
+      (
+        changed_count,
+        need_switch_key,
+        save_rev,
+        Self::snapshot_from_locked(&locked),
+        all_keys,
+        authed_keys,
+      )
     };
     if let Some(rev) = save_rev {
       self.persist_store_serialized(rev).await?;
     }
     self.emit_snapshot(app, &snap);
+    if enabled {
+      for key in &all_keys {
+        Self::invalidate_account_cookie_cache(key);
+      }
+      for key in authed_keys {
+        let mgr_cookie = Arc::clone(self);
+        let app_cookie = app.clone();
+        tauri::async_runtime::spawn(async move {
+          mgr_cookie
+            .backup_account_cookies_to_vault(&app_cookie, key, true)
+            .await;
+        });
+      }
+    }
     if let Some(active_key) = need_switch_key {
       if changed_count > 0 {
-        return self.switch_account_internal(app, active_key, true).await;
+        let current_seq = self
+          .current_seq
+          .load(std::sync::atomic::Ordering::SeqCst);
+        if Self::should_internal_switch_after_mode_change(false, true, seq_at_entry, current_seq) {
+          {
+            let mut locked = self.inner.lock().await;
+            if locked
+              .active_slot
+              .as_ref()
+              .is_some_and(|slot| slot.account_key == active_key)
+            {
+              locked.active_slot = None;
+              self.active_view_id.store(0, Ordering::SeqCst);
+            }
+          }
+          return self.switch_account_internal(app, active_key, true).await;
+        }
+        return Ok(self.get_snapshot().await);
       }
     }
     Ok(snap)
@@ -957,7 +1772,7 @@ impl SessionManager {
     };
     let (proxy_url, timezone, locale, external_agent, bound_thread_url, last_remote_event_id, context_prompt, user_msg_id, assistant_msg_id, snap) = {
       let mut locked = self.inner.lock().await;
-      let (alias, proxy_url, timezone, locale, external_agent, active_cue_agent) = if provider_id.is_external() {
+      let (alias, proxy_url, timezone, locale, external_agent, active_cue_agent, default_role) = if provider_id.is_external() {
         let ext = locked
           .store
           .external_agents
@@ -965,7 +1780,7 @@ impl SessionManager {
           .find(|e| e.account_key() == key)
           .ok_or_else(|| "未找到对应的 API / CLI 成员配置".to_string())?
           .clone();
-        (ext.name.clone(), None, None, None, Some(ext), None)
+        (ext.name.clone(), None, None, None, Some(ext), None, None)
       } else {
         let spec = resolve_provider(&provider_id)
           .ok_or_else(|| "未找到对应的服务配置".to_string())?;
@@ -1000,7 +1815,12 @@ impl SessionManager {
         } else {
           None
         };
-        (acc.alias, proxy_url, timezone, locale, None, cue_prof)
+        let default_role = acc
+          .default_role
+          .clone()
+          .map(|r| r.trim().to_string())
+          .filter(|r| !r.is_empty());
+        (acc.alias, proxy_url, timezone, locale, None, cue_prof, default_role)
       };
 
       let now = now_ms();
@@ -1082,13 +1902,25 @@ impl SessionManager {
       }
       let bound_thread = locked.store.cue_direct_chats[pos].thread_url.clone();
       let last_remote_event_id = locked.store.cue_direct_chats[pos].last_remote_event_id.clone();
-      let mut ctx_prompt = if key.provider_id.is_muse() || key.provider_id.is_external() {
+      let mut ctx_prompt = if key.provider_id.is_external() {
         let base_p = if content.is_empty() && !atts.is_empty() {
           "请查看并处理我上传的附件。"
         } else {
           content.as_str()
         };
-        Self::build_muse_direct_prompt(&locked.store.cue_direct_chats[pos].messages, base_p)
+        Self::build_direct_context_prompt(
+          &key.provider_id,
+          &locked.store.cue_direct_chats[pos].messages,
+          base_p,
+        )
+      } else if key.provider_id.is_muse() {
+        // Muse carries conversation state in its own session; keep the
+        // outbound user message limited to what the user actually asked.
+        if content.is_empty() && !atts.is_empty() {
+          Some("请查看并处理我上传的附件。".to_string())
+        } else {
+          None
+        }
       } else if key.provider_id.is_cue() {
         active_cue_agent
           .as_ref()
@@ -1096,6 +1928,16 @@ impl SessionManager {
       } else {
         None
       };
+      let attachment_fallback = if content.is_empty() && !atts.is_empty() {
+        "请查看并处理我上传的附件。"
+      } else {
+        content.as_str()
+      };
+      ctx_prompt = Self::apply_account_default_role(
+        ctx_prompt,
+        attachment_fallback,
+        default_role.as_deref(),
+      );
       if locked.store.settings.ai_note_access_enabled {
         let note_prefix = note_agent::build_note_index_prompt(&locked.store.notes);
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
@@ -1331,13 +2173,59 @@ impl SessionManager {
         let locked = mgr.inner.lock().await;
         locked.app_data_dir.join("profiles").join(&key.uuid)
       };
-      let cookie_header = mgr
-        .read_protocol_cookie_header_for_key(&app_handle, &key)
-        .await
-        .unwrap_or_default();
+      let dot_oauth_ready = key.provider_id.is_dot()
+        && crate::protocol_dot::has_oauth_credentials(&dot_profile_dir);
+      let (cookie_result, mut vault_write_back_specs) = mgr
+        .read_protocol_cookie_header_with_source_for_key(&app_handle, &key)
+        .await;
+      let cookie_state = DirectCookieState::from_result(cookie_result);
+      let mut cookie_header = match cookie_state {
+        DirectCookieState::Present(header) => header,
+        DirectCookieState::Missing | DirectCookieState::ReadError(_) if dot_oauth_ready => {
+          String::new()
+        }
+        DirectCookieState::ReadError(_) => {
+          mgr.remove_direct_inflight_cancel_if_current(&cancel_key, cancel_task_id);
+          mgr
+            .update_direct_reply(
+              &app_handle,
+              &key.provider_id,
+              &key.uuid,
+              &assistant_msg_id,
+              GroupReplyStatus::Error,
+              None,
+              Some(Some(Self::direct_cookie_read_failure_hint().to_string())),
+              None,
+              None,
+              Some(None),
+              true,
+            )
+            .await;
+          return;
+        }
+        DirectCookieState::Missing => {
+          mgr.remove_direct_inflight_cancel_if_current(&cancel_key, cancel_task_id);
+          let hint = Self::direct_missing_cookie_hint(&key.provider_id);
+          mgr
+            .update_direct_reply(
+              &app_handle,
+              &key.provider_id,
+              &key.uuid,
+              &assistant_msg_id,
+              GroupReplyStatus::NeedsAuth,
+              None,
+              Some(Some(hint)),
+              None,
+              None,
+              Some(None),
+              true,
+            )
+            .await;
+          return;
+        }
+      };
       let has_dot_auth = key.provider_id.is_dot()
-        && (crate::protocol_dot::has_oauth_credentials(&dot_profile_dir)
-          || crate::protocol_dot::has_dot_auth_cookie(&cookie_header));
+        && (dot_oauth_ready || crate::protocol_dot::has_dot_auth_cookie(&cookie_header));
       let missing_auth = if key.provider_id.is_dot() {
         !has_dot_auth
       } else {
@@ -1349,15 +2237,7 @@ impl SessionManager {
       };
       if missing_auth {
         mgr.remove_direct_inflight_cancel_if_current(&cancel_key, cancel_task_id);
-        let hint = if key.provider_id.is_cue() {
-          "缺少 Cue 登录凭据，请重新授权".to_string()
-        } else if key.provider_id.is_dot() {
-          "请点击「打开系统浏览器登录」完成 OpenAI 授权".to_string()
-        } else if key.provider_id.is_xiaodou() {
-          "缺少小豆（豆包）登录 Cookie，请切回网页登录或导入 Cookie".to_string()
-        } else {
-          "未读取到登录 Cookie，请切回网页端刷新或重新登录".to_string()
-        };
+        let hint = Self::direct_missing_cookie_hint(&key.provider_id);
         mgr
           .update_direct_reply(
             &app_handle,
@@ -1430,106 +2310,136 @@ impl SessionManager {
       });
 
       let mut cue_meta: Option<(Option<String>, Option<String>, Option<String>)> = None;
-      let outcome_opt = tokio::select! {
-        _ = &mut cancel_rx => None,
-        res = async {
-          let initial_outcome = if key.provider_id.is_hark() {
-            let hark_prompt = context_prompt.as_deref().unwrap_or(&content);
-            crate::protocol_hark::send_and_poll_reply(
-              proxy_url.as_ref(),
-              &cookie_header,
-              timezone.as_deref(),
-              hark_prompt,
-              &attachments,
-              bound_thread_url.as_deref(),
-              Some(prog_tx.clone()),
-            )
-            .await
-          } else if key.provider_id.is_muse() {
-            let prompt_to_send = context_prompt.as_deref().unwrap_or(&content);
-            mgr
-              .send_muse_protocol_with_tracking(
-                &app_handle,
-                &key,
+      let mut retried_after_needs_auth = false;
+      let outcome_opt = loop {
+        let attempt_header = cookie_header.clone();
+        let prog_tx_attempt = prog_tx.clone();
+        let attempt_outcome = tokio::select! {
+          _ = &mut cancel_rx => None,
+          res = async {
+            let initial_outcome = if key.provider_id.is_hark() {
+              let hark_prompt = context_prompt.as_deref().unwrap_or(&content);
+              crate::protocol_hark::send_and_poll_reply(
                 proxy_url.as_ref(),
-                &cookie_header,
-                prompt_to_send,
+                &attempt_header,
+                timezone.as_deref(),
+                hark_prompt,
                 &attachments,
-                Some(prog_tx.clone()),
+                bound_thread_url.as_deref(),
+                Some(prog_tx_attempt.clone()),
               )
               .await
-          } else if key.provider_id.is_xiaodou() {
-            let clear_ctx = {
-              let mut locked = mgr.inner.lock().await;
-              locked.xiaodou_pending_clear.remove(&key)
+            } else if key.provider_id.is_muse() {
+              let prompt_to_send = context_prompt.as_deref().unwrap_or(&content);
+              mgr
+                .send_muse_protocol_with_tracking(
+                  &app_handle,
+                  &key,
+                  proxy_url.as_ref(),
+                  &attempt_header,
+                  prompt_to_send,
+                  &attachments,
+                  Some(prog_tx_attempt.clone()),
+                )
+                .await
+            } else if key.provider_id.is_xiaodou() {
+              let clear_ctx = {
+                let mut locked = mgr.inner.lock().await;
+                locked.xiaodou_pending_clear.remove(&key)
+              };
+              let xd_prompt = context_prompt.as_deref().unwrap_or(&content);
+              crate::protocol_xiaodou::send_and_stream_reply(
+                proxy_url.as_ref(),
+                &attempt_header,
+                xd_prompt,
+                clear_ctx,
+                Some(prog_tx_attempt.clone()),
+              )
+              .await
+            } else if key.provider_id.is_dot() {
+              let dot_prompt = context_prompt.as_deref().unwrap_or(&content);
+              crate::protocol_dot::send_and_stream_reply_with_profile(
+                &dot_profile_dir,
+                proxy_url.as_ref(),
+                &attempt_header,
+                dot_prompt,
+                bound_thread_url.as_deref(),
+                Some(prog_tx_attempt.clone()),
+              )
+              .await
+            } else {
+              let cue_prompt = context_prompt.as_deref().unwrap_or(&content);
+              match crate::protocol_cue::send_and_stream_reply_with_meta(
+                proxy_url.as_ref(),
+                &attempt_header,
+                timezone.as_deref(),
+                cue_prompt,
+                bound_thread_url.as_deref(),
+                last_remote_event_id.as_deref(),
+                Some(prog_tx_attempt.clone()),
+              )
+              .await
+              {
+                crate::protocol_client::ProtocolOutcome::Ok(res) => {
+                  cue_meta = Some((res.last_event_id, res.user_remote_id, res.assistant_remote_id));
+                  crate::protocol_client::ProtocolOutcome::Ok(res.reply)
+                }
+                crate::protocol_client::ProtocolOutcome::NeedsAuth(m) => {
+                  crate::protocol_client::ProtocolOutcome::NeedsAuth(m)
+                }
+                crate::protocol_client::ProtocolOutcome::FallbackWebView(m) => {
+                  crate::protocol_client::ProtocolOutcome::FallbackWebView(m)
+                }
+                crate::protocol_client::ProtocolOutcome::NeedsApproval {
+                  partial_text,
+                  thread_url,
+                  approval,
+                } => crate::protocol_client::ProtocolOutcome::NeedsApproval {
+                  partial_text,
+                  thread_url,
+                  approval,
+                },
+              }
             };
-            let xd_prompt = context_prompt.as_deref().unwrap_or(&content);
-            crate::protocol_xiaodou::send_and_stream_reply(
+            auto_resolve_protocol_approvals(
+              &key.provider_id,
               proxy_url.as_ref(),
-              &cookie_header,
-              xd_prompt,
-              clear_ctx,
-              Some(prog_tx.clone()),
-            )
-            .await
-          } else if key.provider_id.is_dot() {
-            let dot_prompt = context_prompt.as_deref().unwrap_or(&content);
-            crate::protocol_dot::send_and_stream_reply_with_profile(
-              &dot_profile_dir,
-              proxy_url.as_ref(),
-              &cookie_header,
-              dot_prompt,
+              &attempt_header,
               bound_thread_url.as_deref(),
-              Some(prog_tx.clone()),
+              &mgr.auto_approve,
+              true,
+              initial_outcome,
+              Some(prog_tx_attempt),
             )
             .await
-          } else {
-            let cue_prompt = context_prompt.as_deref().unwrap_or(&content);
-            match crate::protocol_cue::send_and_stream_reply_with_meta(
-              proxy_url.as_ref(),
-              &cookie_header,
-              timezone.as_deref(),
-              cue_prompt,
-              bound_thread_url.as_deref(),
-              last_remote_event_id.as_deref(),
-              Some(prog_tx.clone()),
-            )
-            .await
-            {
-              crate::protocol_client::ProtocolOutcome::Ok(res) => {
-                cue_meta = Some((res.last_event_id, res.user_remote_id, res.assistant_remote_id));
-                crate::protocol_client::ProtocolOutcome::Ok(res.reply)
-              }
-              crate::protocol_client::ProtocolOutcome::NeedsAuth(m) => {
-                crate::protocol_client::ProtocolOutcome::NeedsAuth(m)
-              }
-              crate::protocol_client::ProtocolOutcome::FallbackWebView(m) => {
-                crate::protocol_client::ProtocolOutcome::FallbackWebView(m)
-              }
-              crate::protocol_client::ProtocolOutcome::NeedsApproval {
-                partial_text,
-                thread_url,
-                approval,
-              } => crate::protocol_client::ProtocolOutcome::NeedsApproval {
-                partial_text,
-                thread_url,
-                approval,
-              },
-            }
-          };
-          auto_resolve_protocol_approvals(
+          } => Some(res),
+        };
+        let Some(outcome) = attempt_outcome else {
+          break None;
+        };
+        if matches!(outcome, crate::protocol_client::ProtocolOutcome::NeedsAuth(_))
+          && !retried_after_needs_auth
+          && (key.provider_id.is_muse() || key.provider_id.is_hark())
+        {
+          Self::invalidate_account_cookie_cache(&key);
+          let (refreshed, refreshed_specs) = mgr
+            .read_protocol_cookie_header_with_source_for_key(&app_handle, &key)
+            .await;
+          if let Some(next_header) = Self::direct_retry_cookie_after_needs_auth(
             &key.provider_id,
-            proxy_url.as_ref(),
-            &cookie_header,
-            bound_thread_url.as_deref(),
-            &mgr.auto_approve,
-            true,
-            initial_outcome,
-            Some(prog_tx),
-          )
-          .await
-        } => Some(res),
+            &attempt_header,
+            &refreshed,
+            retried_after_needs_auth,
+          ) {
+            retried_after_needs_auth = true;
+            cookie_header = next_header;
+            vault_write_back_specs = refreshed_specs;
+            continue;
+          }
+        }
+        break Some(outcome);
       };
+      drop(prog_tx);
 
       mgr.remove_direct_inflight_cancel_if_current(&cancel_key, cancel_task_id);
       let Some(outcome) = outcome_opt else {
@@ -1538,6 +2448,20 @@ impl SessionManager {
         return;
       };
       let _ = fwd_handle.await;
+
+      #[cfg(target_os = "macos")]
+      if let Some(specs) =
+        Self::mac_cookie_write_back_specs_for_outcome(vault_write_back_specs, &outcome)
+      {
+        if let Ok(parsed_uuid) = Uuid::parse_str(&key.uuid) {
+          let app_wb = app_handle.clone();
+          tauri::async_runtime::spawn(async move {
+            let _ = platform::write_macos_cookies_to_store(&app_wb, parsed_uuid, &specs).await;
+          });
+        }
+      }
+      #[cfg(not(target_os = "macos"))]
+      let _ = vault_write_back_specs;
 
       match outcome {
         crate::protocol_client::ProtocolOutcome::Ok(reply) => {
@@ -1854,7 +2778,7 @@ impl SessionManager {
     };
     let (proxy_url, timezone, locale, external_agent, content, bound_thread_url, last_remote_event_id, context_prompt, retry_user_id, snap) = {
       let mut locked = self.inner.lock().await;
-      let (proxy_url, timezone, locale, external_agent) = if provider_id.is_external() {
+      let (proxy_url, timezone, locale, external_agent, default_role) = if provider_id.is_external() {
         let ext = locked
           .store
           .external_agents
@@ -1862,7 +2786,7 @@ impl SessionManager {
           .find(|e| e.account_key() == key)
           .ok_or_else(|| "未找到对应的 API / CLI 成员配置".to_string())?
           .clone();
-        (None, None, None, Some(ext))
+        (None, None, None, Some(ext), None)
       } else {
         let spec = resolve_provider(&provider_id)
           .ok_or_else(|| "未找到对应的服务配置".to_string())?;
@@ -1888,7 +2812,12 @@ impl SessionManager {
           })
         });
         let locale = acc.locale.clone();
-        (proxy_url, timezone, locale, None)
+        let default_role = acc
+          .default_role
+          .clone()
+          .map(|r| r.trim().to_string())
+          .filter(|r| !r.is_empty());
+        (proxy_url, timezone, locale, None, default_role)
       };
       let cue_role_prof = if key.provider_id.is_cue() {
         locked
@@ -1927,18 +2856,29 @@ impl SessionManager {
       ) {
         return Err("仅支持对失败或待授权的消息点击重试".to_string());
       }
-      let user_msg = locked.store.cue_direct_chats[pos].messages[..msg_idx]
+      let user_msg_idx = locked.store.cue_direct_chats[pos].messages[..msg_idx]
         .iter()
-        .rev()
-        .find(|m| m.role == "user")
+        .rposition(|m| m.role == "user")
         .ok_or_else(|| "找不到该回复对应的用户消息".to_string())?;
-      let retry_user_id = user_msg.id.clone();
-      let prompt = user_msg.content.trim().chars().take(20000).collect::<String>();
+      let retry_user_id = locked.store.cue_direct_chats[pos].messages[user_msg_idx].id.clone();
+      let prompt = locked.store.cue_direct_chats[pos].messages[user_msg_idx]
+        .content
+        .trim()
+        .chars()
+        .take(20000)
+        .collect::<String>();
       if prompt.is_empty() {
         return Err("纯附件消息请重新选择附件发送".to_string());
       }
-      let mut ctx_prompt = if key.provider_id.is_muse() || key.provider_id.is_external() {
-        Self::build_muse_direct_prompt(&locked.store.cue_direct_chats[pos].messages[..msg_idx], &prompt)
+      let mut ctx_prompt = if key.provider_id.is_external() {
+        Self::build_external_direct_prompt(
+          &locked.store.cue_direct_chats[pos].messages[..user_msg_idx],
+          &prompt,
+        )
+      } else if key.provider_id.is_muse() {
+        // Native Muse session already owns the conversation context; retrying
+        // must send only the same user question, without pasted history.
+        None
       } else if key.provider_id.is_cue() {
         cue_role_prof
           .as_ref()
@@ -1946,6 +2886,7 @@ impl SessionManager {
       } else {
         None
       };
+      ctx_prompt = Self::apply_account_default_role(ctx_prompt, &prompt, default_role.as_deref());
       if locked.store.settings.ai_note_access_enabled {
         let note_prefix = note_agent::build_note_index_prompt(&locked.store.notes);
         let base_user = ctx_prompt.take().unwrap_or_else(|| prompt.clone());
@@ -2069,10 +3010,51 @@ impl SessionManager {
       // 账号显式设置 locale 时，授权续写的原生协议请求对齐 Accept-Language。
       crate::protocol_client::with_account_locale(locale, async move {
       let cancel_key = (key.provider_id.clone(), key.uuid.clone(), mid.clone());
-      let cookie_header = mgr
-        .read_protocol_cookie_header_for_key(&app_handle, &key)
-        .await
-        .unwrap_or_default();
+      let cookie_state = DirectCookieState::from_result(
+        mgr.read_protocol_cookie_header_for_key(&app_handle, &key).await,
+      );
+      let cookie_header = match cookie_state {
+        DirectCookieState::Present(header) => header,
+        DirectCookieState::ReadError(_) => {
+          mgr.remove_direct_inflight_cancel_if_current(&cancel_key, cancel_task_id);
+          mgr
+            .update_direct_reply(
+              &app_handle,
+              &key.provider_id,
+              &key.uuid,
+              &mid,
+              GroupReplyStatus::Error,
+              None,
+              Some(Some(Self::direct_cookie_read_failure_hint().to_string())),
+              None,
+              None,
+              Some(None),
+              true,
+            )
+            .await;
+          return;
+        }
+        DirectCookieState::Missing => {
+          mgr.remove_direct_inflight_cancel_if_current(&cancel_key, cancel_task_id);
+          let hint = Self::direct_missing_cookie_hint(&key.provider_id);
+          mgr
+            .update_direct_reply(
+              &app_handle,
+              &key.provider_id,
+              &key.uuid,
+              &mid,
+              GroupReplyStatus::NeedsAuth,
+              None,
+              Some(Some(hint)),
+              None,
+              None,
+              Some(None),
+              true,
+            )
+            .await;
+          return;
+        }
+      };
       if cookie_header.trim().is_empty() {
         mgr.remove_direct_inflight_cancel_if_current(&cancel_key, cancel_task_id);
         mgr
@@ -2083,7 +3065,7 @@ impl SessionManager {
             &mid,
             GroupReplyStatus::NeedsAuth,
             None,
-            Some(Some("未读取到登录 Cookie，请切回网页端刷新或重新登录".to_string())),
+            Some(Some(Self::direct_missing_cookie_hint(&key.provider_id))),
             None,
             None,
             Some(None),
@@ -2417,11 +3399,43 @@ impl SessionManager {
       // 账号显式设置 locale 时，群聊授权续写的原生协议请求对齐 Accept-Language。
       crate::protocol_client::with_account_locale(locale, async move {
       let base_key = base_account_key(&member_key);
-      let cookie_header = mgr
-        .read_protocol_cookie_header_for_key(&app_handle, &base_key)
-        .await
-        .unwrap_or_default();
+      let cookie_state = DirectCookieState::from_result(
+        mgr.read_protocol_cookie_header_for_key(&app_handle, &base_key).await,
+      );
+      let cookie_header = match cookie_state {
+        DirectCookieState::Present(header) => header,
+        DirectCookieState::ReadError(_) => {
+          mgr
+            .update_group_message_state(
+              &app_handle,
+              &gid,
+              &mid,
+              GroupReplyStatus::Error,
+              None,
+              Some(Some(Self::direct_cookie_read_failure_hint().to_string())),
+              true,
+            )
+            .await;
+          return;
+        }
+        DirectCookieState::Missing => {
+          let hint = Self::direct_missing_cookie_hint(&member_key.provider_id);
+          mgr
+            .update_group_message_state(
+              &app_handle,
+              &gid,
+              &mid,
+              GroupReplyStatus::NeedsAuth,
+              None,
+              Some(Some(hint)),
+              true,
+            )
+            .await;
+          return;
+        }
+      };
       if cookie_header.trim().is_empty() {
+        let hint = Self::direct_missing_cookie_hint(&member_key.provider_id);
         mgr
           .update_group_message_state(
             &app_handle,
@@ -2429,7 +3443,7 @@ impl SessionManager {
             &mid,
             GroupReplyStatus::NeedsAuth,
             None,
-            Some(Some("未读取到登录 Cookie，请切回网页端刷新或重新登录".to_string())),
+            Some(Some(hint)),
             true,
           )
           .await;
@@ -2975,5 +3989,156 @@ mod direct_inflight_tests {
     SessionManager::apply_cancelled_direct_reply_status(&mut empty);
     assert_eq!(empty.status, GroupReplyStatus::Error);
     assert_eq!(empty.error.as_deref(), Some("已手动停止生成"));
+  }
+}
+
+#[cfg(test)]
+mod default_role_prompt_tests {
+  use super::*;
+
+  #[test]
+  fn default_role_prepends_to_user_content_when_no_context_prompt() {
+    let out = SessionManager::apply_account_default_role(None, "你好", Some("  资深产品经理  "));
+    assert_eq!(out.as_deref(), Some("[角色设定]\n资深产品经理\n\n你好"));
+  }
+
+  #[test]
+  fn default_role_wraps_existing_context_prompt_and_ignores_blank() {
+    let out = SessionManager::apply_account_default_role(
+      Some("历史上下文\n用户最新问题：继续".to_string()),
+      "忽略",
+      Some("文案专家"),
+    );
+    assert_eq!(
+      out.as_deref(),
+      Some("[角色设定]\n文案专家\n\n历史上下文\n用户最新问题：继续")
+    );
+    let none = SessionManager::apply_account_default_role(None, "你好", Some("   "));
+    assert_eq!(none, None);
+    let passthrough = SessionManager::apply_account_default_role(Some("ctx".to_string()), "x", None);
+    assert_eq!(passthrough.as_deref(), Some("ctx"));
+  }
+}
+
+#[cfg(test)]
+mod direct_prompt_and_cookie_tests {
+  use super::*;
+
+  fn prompt_msg(id: &str, role: &str, status: GroupReplyStatus, content: &str) -> GroupChatMessage {
+    GroupChatMessage {
+      id: id.to_string(),
+      role: role.to_string(),
+      sender: None,
+      sender_name: String::new(),
+      content: content.to_string(),
+      created_at_ms: 1,
+      status,
+      targets: Vec::new(),
+      error: None,
+      stage_label: None,
+      hop_depth: 0,
+      auto_routed_channel: None,
+      media: Vec::new(),
+      pending_approval: None,
+      remote_id: None,
+      note_actions: Vec::new(),
+    }
+  }
+
+  #[test]
+  fn muse_context_never_embeds_local_history_but_keeps_role_prompt() {
+    let msgs = vec![
+      prompt_msg("u1", "user", GroupReplyStatus::Done, "123"),
+      prompt_msg("a1", "assistant", GroupReplyStatus::Done, "收到"),
+      prompt_msg("u2", "user", GroupReplyStatus::Done, "你可以自动化操作电脑吗"),
+    ];
+    assert_eq!(
+      SessionManager::build_direct_context_prompt(
+        &ProviderId::muse(),
+        &msgs,
+        "你可以自动化操作电脑吗"
+      ),
+      None,
+      "Muse relies on its native session context and must not paste local history into user content"
+    );
+    let with_role = SessionManager::apply_account_default_role(
+      None,
+      "你可以自动化操作电脑吗",
+      Some("资深编辑"),
+    );
+    assert_eq!(
+      with_role.as_deref(),
+      Some("[角色设定]\n资深编辑\n\n你可以自动化操作电脑吗")
+    );
+  }
+
+  #[test]
+  fn external_context_keeps_completed_history_without_failed_turn_or_duplicate_question() {
+    let latest = "你可以自动化操作电脑吗";
+    let msgs = vec![
+      prompt_msg("u1", "user", GroupReplyStatus::Done, "旧问题"),
+      prompt_msg("a1", "assistant", GroupReplyStatus::Done, "旧回答"),
+      prompt_msg("u2", "user", GroupReplyStatus::Done, "失败的问题"),
+      prompt_msg("a2", "assistant", GroupReplyStatus::Error, "boom"),
+      prompt_msg("u3", "user", GroupReplyStatus::Done, latest),
+    ];
+    let prompt = SessionManager::build_direct_context_prompt(&ProviderId::api(), &msgs, latest)
+      .expect("external API/CLI keeps conversation history");
+    assert!(prompt.contains("用户: 旧问题"));
+    assert!(prompt.contains("助手: 旧回答"));
+    assert!(prompt.contains("用户最新问题：你可以自动化操作电脑吗"));
+    assert!(!prompt.contains("失败的问题"), "failed turns are not embedded as context");
+    assert_eq!(
+      prompt.matches(latest).count(),
+      1,
+      "current question must not be duplicated in history"
+    );
+    assert_eq!(
+      SessionManager::build_direct_context_prompt(
+        &ProviderId::api(),
+        &[
+          prompt_msg("u1", "user", GroupReplyStatus::Done, "失败的问题"),
+          prompt_msg("a1", "assistant", GroupReplyStatus::Error, "boom"),
+        ],
+        "新问题",
+      ),
+      None,
+      "no completed history means no history wrapper"
+    );
+  }
+
+  #[test]
+  fn cookie_state_distinguishes_read_error_missing_and_present() {
+    assert_eq!(
+      DirectCookieState::from_result(Err("读取账号 Cookie 失败".to_string())),
+      DirectCookieState::ReadError("读取账号 Cookie 失败".to_string())
+    );
+    assert_eq!(
+      DirectCookieState::from_result(Ok("   ".into())),
+      DirectCookieState::Missing
+    );
+    assert_eq!(
+      DirectCookieState::from_result(Ok("sid=abc; other=1".into())),
+      DirectCookieState::Present("sid=abc; other=1".to_string())
+    );
+  }
+
+  #[test]
+  fn cookie_hints_are_generic_and_provider_specific() {
+    let read_failure = SessionManager::direct_cookie_read_failure_hint();
+    assert!(read_failure.contains("读取本机登录 Cookie 失败"));
+    assert!(!read_failure.contains("sid="), "hint never includes cookie values");
+    assert!(SessionManager::direct_missing_cookie_hint(&ProviderId::dot()).contains("OpenAI 授权"));
+    assert!(SessionManager::direct_missing_cookie_hint(&ProviderId::cue()).contains("Cue"));
+    assert!(SessionManager::direct_missing_cookie_hint(&ProviderId::xiaodou()).contains("小豆"));
+    assert!(SessionManager::direct_missing_cookie_hint(&ProviderId::muse()).contains("未读取到登录 Cookie"));
+  }
+
+  #[test]
+  fn mode_disable_internal_switch_respects_newer_switch_sequence() {
+    assert!(SessionManager::should_internal_switch_after_mode_change(false, true, 4, 4));
+    assert!(!SessionManager::should_internal_switch_after_mode_change(false, true, 4, 5));
+    assert!(!SessionManager::should_internal_switch_after_mode_change(true, true, 4, 4));
+    assert!(!SessionManager::should_internal_switch_after_mode_change(false, false, 4, 4));
   }
 }

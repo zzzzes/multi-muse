@@ -7,7 +7,7 @@
 <p align="center"><strong>简体中文</strong> | <a href="README.en.md">English</a></p>
 
 <p align="center">基于 Tauri 2 + 原生 TypeScript / Vite 的跨平台多 AI 账号隔离与协同工作台。<br>
-v2.2.0 · Apache-2.0 · <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+v3.0.1 · Apache-2.0 · <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
 
 ## 安装
 

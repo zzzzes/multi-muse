@@ -6,7 +6,7 @@
 
 multi-muse 是基于 Tauri 2 + 原生 TypeScript/Vite 的跨平台（macOS / Windows / Android / iOS）多 AI 账号隔离工作台：每个账号独立 WebView profile，叠加原生协议直连（Muse / Hark / Cue / 小豆 / Dot）、多智能体群聊、代理池（Mihomo 主 + Xray 辅）、零知识同步、内置浏览器 + Chrome MV3 扩展、IM 渠道、定时任务与插件化主题体系（桌面端为 **Alma 极简工作台 UI**：单统一可折叠侧栏 + `42px` 面包屑顶栏 + 去气泡编辑风对话流 + 居中悬浮圆角输入台 + 双栏可搜索设置页；内置主题 `default`（Alma 极简石墨）/ `alma-soft-dark`（Alma 柔和深灰）、复古示例 `retro-platinum` / `retro-instrument` 与 `<dataDir>/themes/` 本地热重载插件，规范见 [`docs/theme-plugin-spec.md`](docs/theme-plugin-spec.md)）。
 
-桌面应用 productName 为 **multi-muse**，identifier 为 `com.zzzzes.multimuse`，macOS / Windows / Linux 应用数据目录统一使用 `com.zzzzes.multimuse`，本地 Browser Bridge 默认端口为 `17895`（旧版 AgentMe 为 `17865`），可与运行中的 `/Applications/AgentMe.app` 安全并行双开。Android 原生插件内部 Kotlin 包名仍保留 `com.yangxule1707.accountmanager`（与 App identifier 独立，保障插件注册与共存安装）。面向用户界面与品牌标识统一为 **multi-muse**，版本以 `package.json` 为准（当前 2.2.0，Apache-2.0）。完整架构见 [`docs/architecture.md`](docs/architecture.md)。
+桌面应用 productName 为 **multi-muse**，identifier 为 `com.zzzzes.multimuse`，macOS / Windows / Linux 应用数据目录统一使用 `com.zzzzes.multimuse`，本地 Browser Bridge 默认端口为 `17895`（旧版 AgentMe 为 `17865`），可与运行中的 `/Applications/AgentMe.app` 安全并行双开。Android 原生插件内部 Kotlin 包名仍保留 `com.yangxule1707.accountmanager`（与 App identifier 独立，保障插件注册与共存安装）。面向用户界面与品牌标识统一为 **multi-muse**，版本以 `package.json` 为准（当前 3.0.1，Apache-2.0）。完整架构见 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 目录地图
 
@@ -18,7 +18,7 @@ multi-muse 是基于 Tauri 2 + 原生 TypeScript/Vite 的跨平台（macOS / Win
 | `src/views/workbenchUx.ts` | 工作台产品体验纯视图模块（零副作用，只返回 HTML 字符串）：4 类可操作账号异常分类 `classifyAccountIssue`（需重新登录 / 线路不可用 / 连接异常 / 额度已满）、「继续上次」轻提示条、WebView 42px 顶栏内嵌恢复胶囊、258px 详情抽屉诊断卡与「网页 / 原生」模式切换、首用 3 步引导舞台与「回到工作」舞台；恢复入口只能落在 42px 顶栏或 258px 抽屉内，不得侵入原生子 WebView 区域 |
 | `src/utils/isolationAudit.ts` | 多账号防封隔离纯审计模块（零副作用）：严格 BCP-47 区域语言校验与 IANA 时区匹配推荐（`suggestLocaleForTimezone`）、代理凭据脱敏（`redactProxyCredentials`）、与 Rust `normalized_proxy_group` 同口径的同平台同出口风险检测（`auditSameExitPeers` / `renderSameExitWarningBanner`）及同平台群聊并发预警（`detectSamePlatformGroupConcurrency`） |
 | `src/styles/theme-host.css` | 主题宿主样式层（`data-theme` × `--mm-*` 语义 Token，纯 CSS 零外链，首行声明 `@layer mm-guard` 锁定 5 条 Alma 原生 WebView 几何红线），并承载 `.alma-sidebar` / `.alma-composer-card` / `.alma-settings-*` 的 Token 级润色 |
-| `src/styles/alma-desktop.css` | Alma 桌面视觉系统：所有规则限定在 `.desktop-shell.wx-desktop` / `.alma-shell` / `.alma-settings-modal` 下，不触碰 `.wx-mobile` 依赖的共享原子类；仅消费 `--mm-*` Token，文件内 `--alma-*` 为桌面私有派生量（不属于主题插件契约）；在 `mobile-wx.css` 之后、`theme-host.css` 之前引入，几何与 `main.ts` 的 `DESKTOP_TOPBAR_HEIGHT = 42` / `getDesktopLeftPaneWidth()`（侧栏默认 `256`，范围 `200`–`380`）对齐 |
+| `src/styles/alma-desktop.css` | Alma 桌面视觉系统：所有规则限定在 `.desktop-shell.wx-desktop` / `.alma-shell` / `.alma-settings-modal` 下，不触碰 `.wx-mobile` 依赖的共享原子类；仅消费 `--mm-*` Token，文件内 `--alma-*` 为桌面私有派生量（不属于主题插件契约）；在 `mobile-wx.css` 之后、`theme-host.css` 之前引入，几何与 `main.ts` 的 `DESKTOP_TOPBAR_HEIGHT = 42` / `getDesktopLeftPaneWidth()`（侧栏默认 `330` = 56px rail + 274px 账号列，范围 `200`–`380`）对齐 |
 | `src/main.ts` | 约 1.99 万行的前端巨石：UI 状态、事件订阅、`callCommand`、`render`、`bootstrap` |
 | `src/locales/en.ts` | 英文映射，中文原文即 key |
 | `src-tauri/src/lib.rs` | 应用装配与全部 `#[tauri::command]`、`generate_handler![]` |

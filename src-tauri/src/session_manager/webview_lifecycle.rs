@@ -5,13 +5,95 @@ use super::*;
 pub(super) struct WebviewReadiness {
   pub paint_ready: bool,
   pub input_ready: bool,
+  pub probe_ok: bool,
+  pub blocked: bool,
 }
 
 #[cfg(desktop)]
 impl WebviewReadiness {
-  pub(super) fn ready_before_finish(&self, started_url: &Url, current_url: Option<&Url>) -> bool {
-    self.input_ready && current_url == Some(started_url)
+  pub(super) fn ready_before_finish(
+    &self,
+    spec: &ProviderSpec,
+    current_url: Option<&Url>,
+  ) -> bool {
+    if !self.probe_ok || self.blocked || !(self.paint_ready || self.input_ready) {
+      return false;
+    }
+    let Some(url) = current_url else {
+      return false;
+    };
+    classify_top_level_url(spec, url, false) == NavigationDecision::AllowHttps
   }
+}
+
+#[cfg(desktop)]
+#[derive(Debug, Clone, Copy)]
+pub(super) struct SameCommittedDesktopSlotInput<'a> {
+  pub is_native_stage: bool,
+  pub slot_committed: bool,
+  pub slot_matches_key: bool,
+  pub slot_view_instance_id: u64,
+  pub warm_webview_alive: bool,
+  pub warm_paint_ready: bool,
+  pub warm_view_instance_id: u64,
+  pub warm_timezone_at_load: Option<&'a str>,
+  pub warm_locale_at_load: Option<&'a str>,
+  pub warm_label: Option<&'a str>,
+  pub account_timezone: Option<&'a str>,
+  pub account_locale: Option<&'a str>,
+  pub proxy_exit_guard_ok: bool,
+}
+
+#[cfg(desktop)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DesktopWarmEntryAction {
+  InstantWarm,
+  AwaitWarmLoading,
+  RecreateCold,
+}
+
+#[cfg(desktop)]
+#[derive(Debug, Clone, Copy)]
+pub(super) struct InPlaceReloadDesktopInput<'a> {
+  pub warm_entry_exists: bool,
+  pub webview_alive: bool,
+  pub profile_verified: bool,
+  pub has_page_error: bool,
+  pub timezone_at_load: Option<&'a str>,
+  pub locale_at_load: Option<&'a str>,
+  pub account_timezone: Option<&'a str>,
+  pub account_locale: Option<&'a str>,
+  pub active_slot_committed: bool,
+  pub active_slot_matches_key: bool,
+}
+
+#[cfg(desktop)]
+#[derive(Debug, Clone, Copy)]
+pub(super) struct EarlyRevealPageStartedInput<'a> {
+  pub profile_verified: bool,
+  pub navigation_reached: bool,
+  pub started_gen: u64,
+  pub slot_present: bool,
+  pub slot_committed: bool,
+  pub slot_matches_key: bool,
+  pub slot_view_instance_id: u64,
+  pub view_instance_id: u64,
+  pub spec: &'a ProviderSpec,
+  pub started_url: &'a Url,
+}
+
+#[cfg(desktop)]
+#[derive(Debug, Clone, Copy)]
+pub(super) struct RevealForegroundBeforeFinishInput {
+  pub before_load_finished: bool,
+  pub is_foreground_waiting: bool,
+  pub paint_ready: bool,
+  pub input_ready: bool,
+  pub probe_ok: bool,
+  pub blocked: bool,
+  pub elapsed_ms: u64,
+  pub profile_verified: bool,
+  pub url_allowed: bool,
 }
 
 impl SessionManager {
@@ -635,6 +717,146 @@ impl SessionManager {
     }
   }
 
+  #[cfg(desktop)]
+  pub(super) fn can_reuse_same_committed_desktop_slot(
+    input: SameCommittedDesktopSlotInput<'_>,
+  ) -> bool {
+    if !input.slot_committed || !input.slot_matches_key {
+      return false;
+    }
+    if input.is_native_stage {
+      return true;
+    }
+    if !input.proxy_exit_guard_ok {
+      return false;
+    }
+    input.warm_webview_alive
+      && input.warm_paint_ready
+      && input.slot_view_instance_id == input.warm_view_instance_id
+      && input.warm_timezone_at_load == input.account_timezone
+      && input.warm_locale_at_load == input.account_locale
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn same_committed_desktop_wake_label(
+    is_native_stage: bool,
+    modal_active: bool,
+    warm_label: Option<&str>,
+  ) -> Option<String> {
+    if is_native_stage || modal_active {
+      return None;
+    }
+    warm_label.map(ToString::to_string)
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn desktop_warm_entry_action(
+    entry: Option<&WarmDesktopEntry>,
+    webview_alive: bool,
+    account_timezone: Option<&str>,
+    account_locale: Option<&str>,
+  ) -> DesktopWarmEntryAction {
+    match entry {
+      Some(entry)
+        if webview_alive
+          && entry.timezone_at_load.as_deref() == account_timezone
+          && entry.locale_at_load.as_deref() == account_locale =>
+      {
+        if entry.paint_ready {
+          DesktopWarmEntryAction::InstantWarm
+        } else {
+          DesktopWarmEntryAction::AwaitWarmLoading
+        }
+      }
+      _ => DesktopWarmEntryAction::RecreateCold,
+    }
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn clear_pending_open_url_for_warm_reuse_locked(
+    locked: &mut InnerState,
+    key: &AccountKey,
+  ) {
+    locked.pending_open_urls.remove(key);
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn can_in_place_reload_desktop_account(
+    input: InPlaceReloadDesktopInput<'_>,
+  ) -> bool {
+    input.warm_entry_exists
+      && input.webview_alive
+      && input.profile_verified
+      && !input.has_page_error
+      && input.timezone_at_load == input.account_timezone
+      && input.locale_at_load == input.account_locale
+      && input.active_slot_committed
+      && input.active_slot_matches_key
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn should_start_early_reveal_on_page_started(
+    input: EarlyRevealPageStartedInput<'_>,
+  ) -> bool {
+    input.profile_verified
+      && !input.navigation_reached
+      && input.started_gen <= 4
+      && input.slot_present
+      && !input.slot_committed
+      && input.slot_matches_key
+      && input.slot_view_instance_id == input.view_instance_id
+      && classify_top_level_url(input.spec, input.started_url, false)
+        == NavigationDecision::AllowHttps
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn should_reveal_foreground_before_finish(
+    input: RevealForegroundBeforeFinishInput,
+  ) -> bool {
+    if !input.before_load_finished || !input.is_foreground_waiting {
+      return false;
+    }
+    if !input.profile_verified || !input.url_allowed {
+      return false;
+    }
+    if !input.probe_ok || input.blocked {
+      // Probe failure is not paint, and explicit error/Unauthorized pages must
+      // never be treated as a finished first screen by the timeout fallback.
+      return false;
+    }
+    if input.paint_ready || input.input_ready {
+      return true;
+    }
+    input.elapsed_ms >= 900
+  }
+
+  #[cfg_attr(not(desktop), allow(dead_code))]
+  pub(super) fn account_needs_singbox_runtime(acc: &AccountRecord) -> bool {
+    acc.proxy_pool_id
+      .as_deref()
+      .is_some_and(|s| !s.trim().is_empty())
+      || acc.proxy_via_relay
+  }
+
+  #[cfg(desktop)]
+  pub(super) fn should_defer_prewarm_for_singbox(&self, acc: &AccountRecord) -> bool {
+    Self::account_needs_singbox_runtime(acc) && !self.singbox_ready.load(Ordering::Acquire)
+  }
+
+  #[cfg(desktop)]
+  pub(super) async fn wait_for_singbox_ready(&self, timeout_ms: u64) -> bool {
+    let notified = self.singbox_ready_notify.notified();
+    if self.singbox_ready.load(Ordering::Acquire) {
+      return true;
+    }
+    let _ = tokio::time::timeout(
+      std::time::Duration::from_millis(timeout_ms),
+      notified,
+    )
+    .await;
+    self.singbox_ready.load(Ordering::Acquire)
+  }
+
   pub(super) async fn switch_account_internal(
     self: &Arc<Self>,
     app: &AppHandle,
@@ -658,57 +880,77 @@ impl SessionManager {
         return Ok(Self::snapshot_from_locked(&locked));
       }
       if locked.active_group_id.is_none() && !is_cold_start && !locked.store.profile_cleanup_pending(&key) {
-        let is_native_stage = locked
+        let account = locked
           .store
           .accounts
           .iter()
-          .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
-          .is_some_and(Self::uses_native_direct_stage);
+          .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid);
+        let is_native_stage = account.is_some_and(Self::uses_native_direct_stage);
         #[cfg(desktop)]
-        let warm_alive = is_native_stage
-          || locked
-            .warm_pool
-            .get(&key)
-            .is_some_and(|e| app.get_webview(&e.webview_label).is_some());
-        #[cfg(not(desktop))]
-        let warm_alive = true;
-        let same_committed = warm_alive
-          && locked
-            .active_slot
-            .as_ref()
-            .is_some_and(|slot| slot.committed && slot.account_key == key);
-        if same_committed {
-          if let Some(slot) = &mut locked.active_slot {
-            slot.switch_seq = next_seq;
-          }
-          #[cfg(desktop)]
-          let (wake_label, snap) = {
+        {
+          let slot = locked.active_slot.as_ref();
+          let warm_entry = locked.warm_pool.get(&key);
+          let warm_webview_alive = is_native_stage
+            || warm_entry.is_some_and(|e| app.get_webview(&e.webview_label).is_some());
+          let reuse = Self::can_reuse_same_committed_desktop_slot(SameCommittedDesktopSlotInput {
+            is_native_stage,
+            slot_committed: slot.is_some_and(|s| s.committed),
+            slot_matches_key: slot.is_some_and(|s| s.account_key == key),
+            slot_view_instance_id: slot.map(|s| s.view_instance_id).unwrap_or(0),
+            warm_webview_alive,
+            warm_paint_ready: warm_entry.is_some_and(|e| e.paint_ready),
+            warm_view_instance_id: warm_entry.map(|e| e.view_instance_id).unwrap_or(0),
+            warm_timezone_at_load: warm_entry.and_then(|e| e.timezone_at_load.as_deref()),
+            warm_locale_at_load: warm_entry.and_then(|e| e.locale_at_load.as_deref()),
+            warm_label: warm_entry.map(|e| e.webview_label.as_str()),
+            account_timezone: account.and_then(|a| a.timezone.as_deref()),
+            account_locale: account.and_then(|a| a.locale.as_deref()),
+            // Webpage slots must still pass `ensure_proxy_exit_guard` below before opening.
+            proxy_exit_guard_ok: is_native_stage,
+          });
+          if reuse {
+            let warm_label = warm_entry.map(|e| e.webview_label.clone());
+            if let Some(slot) = &mut locked.active_slot {
+              slot.switch_seq = next_seq;
+            }
             *locked
               .last_applied_layout
               .lock()
               .unwrap_or_else(|e| e.into_inner()) = None;
             Self::apply_desktop_layout_locked(app, &locked);
-            let label = (!locked.modal_active)
-              .then(|| {
-                locked
-                  .warm_pool
-                  .get(&key)
-                  .map(|e| e.webview_label.clone())
-              })
-              .flatten();
-            (label, Self::snapshot_from_locked(&locked))
-          };
-          #[cfg(not(desktop))]
-          let snap = Self::snapshot_from_locked(&locked);
-          drop(locked);
-          #[cfg(desktop)]
-          if let Some(label) = wake_label {
-            self.wake_foreground_desktop_webview(app, next_seq, key, &label, false);
+            let wake_label = Self::same_committed_desktop_wake_label(
+              is_native_stage,
+              locked.modal_active,
+              warm_label.as_deref(),
+            );
+            let snap = Self::snapshot_from_locked(&locked);
+            drop(locked);
+            if let Some(label) = wake_label {
+              self.wake_foreground_desktop_webview(app, next_seq, key, &label, false);
+            }
+            return Ok(snap);
           }
-          return Ok(snap);
+        }
+        #[cfg(not(desktop))]
+        {
+          let same_committed = locked
+            .active_slot
+            .as_ref()
+            .is_some_and(|slot| slot.committed && slot.account_key == key);
+          if same_committed {
+            if let Some(slot) = &mut locked.active_slot {
+              slot.switch_seq = next_seq;
+            }
+            let snap = Self::snapshot_from_locked(&locked);
+            drop(locked);
+            return Ok(snap);
+          }
         }
       }
     }
+
+    // 切号前真实出口校验：带代理账号必须通过出口探测且未检测到 IP 泄漏，否则阻断打开。
+    self.ensure_proxy_exit_guard(&key).await?;
 
     let (needs_cue_probe, needs_lw_probe, should_resume_pull) = {
       let locked = self.inner.lock().await;
@@ -756,6 +998,33 @@ impl SessionManager {
     }
     if (needs_cue_probe || needs_lw_probe) && self.current_seq.load(Ordering::SeqCst) != next_seq {
       return Ok(self.get_snapshot().await);
+    }
+
+    #[cfg(desktop)]
+    {
+      let same_proxy_victims = {
+        let locked = self.inner.lock().await;
+        if locked.store.settings.isolate_same_proxy_keep_alive {
+          let target_native = locked
+            .store
+            .accounts
+            .iter()
+            .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
+            .is_some_and(Self::uses_native_direct_stage);
+          if target_native {
+            Self::same_proxy_warm_victims_for_native_switch_locked(&locked, &key)
+          } else {
+            Self::same_proxy_warm_victims_locked(&locked, &key)
+          }
+        } else {
+          Vec::new()
+        }
+      };
+      if !same_proxy_victims.is_empty() {
+        self
+          .backup_warm_cookies_before_evict(app, &same_proxy_victims)
+          .await;
+      }
     }
 
     #[cfg(desktop)]
@@ -854,10 +1123,19 @@ impl SessionManager {
           locked.prewarm_failed.remove(&key);
           if Self::uses_native_direct_stage(&locked.store.accounts[account_idx]) {
             let authenticated = locked.store.accounts[account_idx].auth_state == AuthState::Authenticated;
+            let cur_url = locked
+              .warm_pool
+              .get(&key)
+              .and_then(|entry| app.get_webview(&entry.webview_label))
+              .and_then(|wv| wv.url().ok())
+              .map(|u| u.to_string());
+            let threads_dirty = Self::keep_warm_entry_for_lightweight_locked(
+              &mut locked,
+              &key,
+              cur_url.as_deref(),
+              now_ms(),
+            );
             self.hide_foreground_slot(app, next_seq, &mut locked).await;
-            if let Some(entry) = locked.warm_pool.remove(&key) {
-              Self::close_warm_entry(app, entry);
-            }
             let vid = self.view_counter.fetch_add(1, Ordering::SeqCst);
             locked.active_slot = Some(ActiveSessionSlot {
               account_key: key.clone(),
@@ -866,6 +1144,9 @@ impl SessionManager {
               committed: true,
             });
             self.active_view_id.store(vid, Ordering::SeqCst);
+            if locked.store.settings.isolate_same_proxy_keep_alive {
+              Self::evict_same_proxy_group_warm_entries(app, &mut locked, &key);
+            }
             if let Some(main_win) = app.get_window("main") {
               let _ = main_win.set_title(&format!(
                 "{} · {}",
@@ -874,8 +1155,22 @@ impl SessionManager {
               ));
             }
             Self::apply_desktop_layout_locked(app, &locked);
+            if threads_dirty {
+              self.schedule_debounced_store_save();
+            }
             let snap = Self::snapshot_from_locked(&locked);
             drop(locked);
+            Self::invalidate_account_cookie_cache(&key);
+            if authenticated {
+              let mgr_cookie = Arc::clone(self);
+              let app_cookie = app.clone();
+              let key_cookie = key.clone();
+              tauri::async_runtime::spawn(async move {
+                mgr_cookie
+                  .backup_account_cookies_to_vault(&app_cookie, key_cookie, true)
+                  .await;
+              });
+            }
             if key.provider_id.is_cue() {
               let mgr_bg = Arc::clone(self);
               let app_bg = app.clone();
@@ -899,30 +1194,37 @@ impl SessionManager {
             Self::evict_same_proxy_group_warm_entries(app, &mut locked, &key);
           }
 
-          let warm_state = locked.warm_pool.get(&key).and_then(|entry| {
-            // A sync can update the account while its cached page is still open.
-            // Recreate the view on selection so its document-start script matches.
-            if entry.timezone_at_load != locked.store.accounts[account_idx].timezone
-              || entry.locale_at_load != locked.store.accounts[account_idx].locale
-            {
-              return None;
-            }
-            if app.get_webview(&entry.webview_label).is_some() {
-              Some((
+          let (warm_action, vid, watcher_running, probe_notify) = match locked.warm_pool.get(&key) {
+            Some(entry) => {
+              // A sync can update the account while its cached page is still open.
+              // Recreate the view on selection so its document-start script matches.
+              let alive = app.get_webview(&entry.webview_label).is_some();
+              let action = Self::desktop_warm_entry_action(
+                Some(entry),
+                alive,
+                locked.store.accounts[account_idx].timezone.as_deref(),
+                locked.store.accounts[account_idx].locale.as_deref(),
+              );
+              (
+                action,
                 entry.view_instance_id,
-                entry.paint_ready,
                 entry.watcher_running,
                 Arc::clone(&entry.probe_notify),
-              ))
-            } else {
-              None
+              )
             }
-          });
+            None => (
+              DesktopWarmEntryAction::RecreateCold,
+              0,
+              false,
+              Arc::new(tokio::sync::Notify::new()),
+            ),
+          };
 
-          if let Some((vid, paint_ready, watcher_running, probe_notify)) = warm_state {
-            if paint_ready {
+          match warm_action {
+            DesktopWarmEntryAction::InstantWarm => {
               Self::close_active_slot_popups_locked(app, &mut locked);
               locked.pending_external_auth = None;
+              Self::clear_pending_open_url_for_warm_reuse_locked(&mut locked, &key);
               let need_save_last_committed = locked.store.last_committed.as_ref() != Some(&key);
               if need_save_last_committed {
                 locked.store.last_committed = Some(key.clone());
@@ -974,9 +1276,11 @@ impl SessionManager {
                 probe_notify,
                 snapshot,
               }
-            } else {
+            }
+            DesktopWarmEntryAction::AwaitWarmLoading => {
               Self::close_active_slot_popups_locked(app, &mut locked);
               locked.pending_external_auth = None;
+              Self::clear_pending_open_url_for_warm_reuse_locked(&mut locked, &key);
               if let Some(entry) = locked.warm_pool.get_mut(&key) {
                 entry.last_used_ms = now_ms();
               }
@@ -994,17 +1298,18 @@ impl SessionManager {
                 snapshot,
               }
             }
-          } else {
-            self.hide_foreground_slot(app, next_seq, &mut locked).await;
-            if let Some(entry) = locked.warm_pool.remove(&key) {
-              Self::close_warm_entry(app, entry);
-            }
-            let vid = self.view_counter.fetch_add(1, Ordering::SeqCst);
-            let dir = locked.app_data_dir.clone();
-            DesktopSwitchPlan::CreateCold {
-              account: locked.store.accounts[account_idx].clone(),
-              app_data_dir: dir,
-              view_instance_id: vid,
+            DesktopWarmEntryAction::RecreateCold => {
+              self.hide_foreground_slot(app, next_seq, &mut locked).await;
+              if let Some(entry) = locked.warm_pool.remove(&key) {
+                Self::close_warm_entry(app, entry);
+              }
+              let vid = self.view_counter.fetch_add(1, Ordering::SeqCst);
+              let dir = locked.app_data_dir.clone();
+              DesktopSwitchPlan::CreateCold {
+                account: locked.store.accounts[account_idx].clone(),
+                app_data_dir: dir,
+                view_instance_id: vid,
+              }
             }
           }
         }
@@ -1423,6 +1728,8 @@ impl SessionManager {
     proxy_url: Option<&Url>,
     timezone: Option<&str>,
     locale: Option<&str>,
+    fingerprint_js: &str,
+    webrtc_guard: bool,
     webview_label: &str,
     view_instance_id: u64,
     allow_blank: Arc<AtomicBool>,
@@ -1543,13 +1850,19 @@ impl SessionManager {
     }
     let popup_locale_js = locale_js;
 
-    // 仅带代理的账号注入 WebRTC 防泄漏脚本，无代理账号零影响。
+    // 稳定账号指纹：按 uuid + fingerprintResetNonce 确定性派生，全帧注入（含 iframe）。
     #[cfg(not(windows))]
-    if proxy_url.is_some() {
+    {
+      builder = builder.initialization_script_for_all_frames(fingerprint_js);
+    }
+    let popup_fingerprint_js = fingerprint_js.to_string();
+    // 带代理账号默认注入 WebRTC 防泄漏脚本（账号设置可切换，默认开启）。
+    #[cfg(not(windows))]
+    if webrtc_guard {
       builder = builder
         .initialization_script_for_all_frames(platform::build_webrtc_leak_guard_init_js());
     }
-    let popup_needs_webrtc_guard = proxy_url.is_some();
+    let popup_needs_webrtc_guard = webrtc_guard;
 
     let mut builder = builder
     .on_navigation(move |url| {
@@ -1700,6 +2013,7 @@ impl SessionManager {
       let popup_pending_dl = Arc::clone(&pending_for_popup_dl);
       let popup_tz_js = popup_timezone_js.clone();
       let popup_loc_js = popup_locale_js.clone();
+      let popup_fp_js = popup_fingerprint_js.clone();
 
       let popup_builder = tauri::WebviewWindowBuilder::new(
         &app_for_popup,
@@ -1724,6 +2038,8 @@ impl SessionManager {
         popup_builder
       };
       #[cfg(not(windows))]
+      let popup_builder = popup_builder.initialization_script_for_all_frames(popup_fp_js.as_str());
+      #[cfg(not(windows))]
       let popup_builder = if popup_needs_webrtc_guard {
         popup_builder
           .initialization_script_for_all_frames(platform::build_webrtc_leak_guard_init_js())
@@ -1731,7 +2047,7 @@ impl SessionManager {
         popup_builder
       };
       #[cfg(windows)]
-      let _ = (popup_loc_js, popup_needs_webrtc_guard);
+      let _ = (popup_loc_js, popup_fp_js, popup_needs_webrtc_guard);
       let popup_builder = popup_builder
       .title(&popup_title)
       .on_download(move |_wv, event| {
@@ -1861,27 +2177,39 @@ impl SessionManager {
           let started_url = payload.url().clone();
           let app_started = app_for_load.clone();
           tauri::async_runtime::spawn(async move {
-            let mut locked = mgr_reset.inner.lock().await;
-            let Some(entry) = locked.warm_pool.get_mut(&key_reset) else { return };
-            if entry.view_instance_id != view_instance_id
-              || entry.load_gen.load(Ordering::SeqCst) != started_gen
-            {
-              return;
-            }
-            entry.paint_ready = false;
-            entry.input_ready = false;
-            entry.identity_probe = Arc::default();
-            // Only a new, verified foreground view can be shown before all subresources
-            // finish. Windows proxy views still require the native navigation result.
-            if started_gen != 1 || !entry.profile_verified
-              || entry.navigation_reached || entry.last_url.is_some()
-              || !locked.active_slot.as_ref().is_some_and(|slot| {
-                !slot.committed && slot.view_instance_id == view_instance_id && slot.account_key == key_reset
+            let should_early_reveal = {
+              let mut locked = mgr_reset.inner.lock().await;
+              let Some(entry) = locked.warm_pool.get_mut(&key_reset) else { return };
+              if entry.view_instance_id != view_instance_id
+                || entry.load_gen.load(Ordering::SeqCst) != started_gen
+              {
+                return;
+              }
+              entry.paint_ready = false;
+              entry.input_ready = false;
+              entry.identity_probe = Arc::default();
+              let (profile_verified, navigation_reached) =
+                (entry.profile_verified, entry.navigation_reached);
+              let Some(spec) = resolve_provider(&key_reset.provider_id) else { return };
+              let slot = locked.active_slot.as_ref();
+              Self::should_start_early_reveal_on_page_started(EarlyRevealPageStartedInput {
+                profile_verified,
+                navigation_reached,
+                started_gen,
+                slot_present: slot.is_some(),
+                slot_committed: slot.is_some_and(|s| s.committed),
+                slot_matches_key: slot.is_some_and(|s| s.account_key == key_reset),
+                slot_view_instance_id: slot.map(|s| s.view_instance_id).unwrap_or(0),
+                view_instance_id,
+                spec: &spec,
+                started_url: &started_url,
               })
-            {
+            };
+            // Only a new, verified foreground view can be shown before all subresources
+            // finish. Redirects during the first navigation keep the same foreground slot.
+            if !should_early_reveal {
               return;
             }
-            drop(locked);
             mgr_reset.wait_paint_and_finalize_desktop(
               &app_started, key_reset, view_instance_id, started_url, started_gen, true,
             ).await;
@@ -1960,6 +2288,7 @@ impl SessionManager {
     if !Self::is_view_instance_valid(locked, key, view_instance_id) {
       return false;
     }
+    locked.pending_open_urls.remove(key);
     if let Some(entry) = locked.warm_pool.remove(key) {
       Self::close_warm_entry(app, entry);
     }
@@ -2106,7 +2435,7 @@ impl SessionManager {
     alive_flag: &Arc<AtomicBool>,
     load_gen: &Arc<AtomicU64>,
   ) -> Result<Option<tauri::Error>, String> {
-    let (proxy_url, timezone, locale, provider_spec, paint_flag, input_flag) = {
+    let (proxy_url, timezone, locale, provider_spec, paint_flag, input_flag, fingerprint_js, webrtc_guard) = {
       let locked = self.inner.lock().await;
       if !Self::is_view_instance_valid(&locked, key, view_instance_id) {
         return Ok(None);
@@ -2124,6 +2453,12 @@ impl SessionManager {
         .get(key)
         .map(|e| (Arc::clone(&e.paint_ready_flag), Arc::clone(&e.input_ready_flag)))
         .unwrap_or_else(|| (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false))));
+      let has_proxy = account.proxy_pool_id.is_some() || account.proxy_url.is_some();
+      let profile = crate::account_env::fingerprint_profile_for(
+        &account.uuid,
+        account.fingerprint_reset_nonce.unwrap_or(0),
+        current_platform_name(),
+      );
       (
         Self::resolve_account_effective_proxy(&locked.store, account)?,
         account.timezone.clone(),
@@ -2131,6 +2466,8 @@ impl SessionManager {
         spec,
         pf,
         inf,
+        crate::account_env::build_fingerprint_init_js(&profile),
+        account.webrtc_guard.unwrap_or(has_proxy),
       )
     };
     let builder = self.build_desktop_account_webview(
@@ -2142,6 +2479,8 @@ impl SessionManager {
       proxy_url.as_ref(),
       timezone.as_deref(),
       locale.as_deref(),
+      fingerprint_js.as_str(),
+      webrtc_guard,
       webview_label,
       view_instance_id,
       Arc::new(AtomicBool::new(true)),
@@ -2247,16 +2586,22 @@ impl SessionManager {
     load_gen: &Arc<AtomicU64>,
   ) -> Result<(), String> {
     let _ = load_gen;
-    let (proxy_url, timezone, locale, uuid, profile_dir, entry_url_str) = {
+    let (proxy_url, timezone, locale, uuid, profile_dir, entry_url_str, fingerprint_js) = {
       let mut locked = self.inner.lock().await;
       if !Self::is_view_instance_valid(&locked, key, view_instance_id) {
+        locked.pending_open_urls.remove(key);
         drop(locked);
         let _ = webview.close();
         return Ok(());
       }
       let spec = resolve_provider(&key.provider_id)
         .ok_or_else(|| "未找到对应的服务配置".to_string())?;
-      let pending_url = locked.pending_open_urls.remove(key);
+      let target_url = Self::take_pending_open_url_for_navigation_locked(
+        &mut locked,
+        key,
+        &spec,
+        now_ms(),
+      );
       let account = locked
         .store
         .accounts
@@ -2266,9 +2611,15 @@ impl SessionManager {
       let proxy_url = Self::resolve_account_effective_proxy(&locked.store, account)?;
       let timezone = account.timezone.clone();
       let locale = account.locale.clone();
+      let profile = crate::account_env::fingerprint_profile_for(
+        &account.uuid,
+        account.fingerprint_reset_nonce.unwrap_or(0),
+        current_platform_name(),
+      );
+      let fingerprint_js = crate::account_env::build_fingerprint_init_js(&profile);
       let uuid = Uuid::parse_str(&key.uuid).map_err(|err| format!("非法 UUID: {err}"))?;
       let profile_dir = locked.app_data_dir.join("profiles").join(&key.uuid);
-      (proxy_url, timezone, locale, uuid, profile_dir, pending_url.unwrap_or(spec.info.entry_url))
+      (proxy_url, timezone, locale, uuid, profile_dir, target_url, fingerprint_js)
     };
     let uses_proxy = proxy_url.is_some();
 
@@ -2282,6 +2633,7 @@ impl SessionManager {
         &profile_dir,
         timezone.as_deref(),
         locale.as_deref(),
+        Some(fingerprint_js.as_str()),
       )
       .await?;
     }
@@ -2313,6 +2665,8 @@ impl SessionManager {
       };
       platform::verify_and_configure_macos_webview(webview, uuid, proxy_url, on_failed).await?;
     }
+    #[cfg(not(windows))]
+    let _ = &fingerprint_js;
     #[cfg(all(not(windows), not(target_os = "macos")))]
     {
       let _ = (timezone, locale);
@@ -2503,9 +2857,33 @@ impl SessionManager {
       uuid: account.uuid.clone(),
     };
 
+    #[cfg(desktop)]
+    {
+      let pre_evict_keys = {
+        let locked = self.inner.lock().await;
+        let max_warm = Self::runtime_warm_pool_cap(&locked.store.settings);
+        if locked.warm_pool.len() >= max_warm {
+          let needs_auth_members = Self::group_needs_auth_members(&locked);
+          let max_remove = locked
+            .warm_pool
+            .len()
+            .saturating_sub(max_warm.saturating_sub(1));
+          Self::select_warm_pool_victims(&locked, Some(&key), max_remove, &needs_auth_members)
+        } else {
+          Vec::new()
+        }
+      };
+      if !pre_evict_keys.is_empty() {
+        self
+          .backup_warm_cookies_before_evict(app, &pre_evict_keys)
+          .await;
+      }
+    }
+
     let loading_snap = {
       let mut locked = self.inner.lock().await;
       if self.current_seq.load(Ordering::SeqCst) != expected_seq {
+        locked.pending_open_urls.remove(&key);
         return Ok(Self::snapshot_from_locked(&locked));
       }
       if let Some(entry) = locked.warm_pool.remove(&key) {
@@ -2626,6 +3004,8 @@ impl SessionManager {
       return WebviewReadiness {
         paint_ready: true,
         input_ready: true,
+        probe_ok: true,
+        blocked: false,
       };
     }
     let val = serde_json::from_str::<String>(trimmed)
@@ -2633,12 +3013,26 @@ impl SessionManager {
       .and_then(|inner| serde_json::from_str::<serde_json::Value>(&inner).ok())
       .or_else(|| serde_json::from_str::<serde_json::Value>(trimmed).ok());
     if let Some(v) = val {
-      let input_ready = v.get("inputReady").and_then(|b| b.as_bool()).unwrap_or(false);
-      let paint_ready = v.get("paintReady").and_then(|b| b.as_bool()).unwrap_or(input_ready) || input_ready;
-      return WebviewReadiness {
-        paint_ready,
-        input_ready,
-      };
+      if v.is_boolean() {
+        return WebviewReadiness {
+          paint_ready: false,
+          input_ready: false,
+          probe_ok: true,
+          blocked: false,
+        };
+      }
+      if v.is_object() {
+        let input_ready = v.get("inputReady").and_then(|b| b.as_bool()).unwrap_or(false);
+        let paint_ready = v.get("paintReady").and_then(|b| b.as_bool()).unwrap_or(input_ready) || input_ready;
+        let probe_ok = !v.get("probeFailed").and_then(|b| b.as_bool()).unwrap_or(false);
+        let blocked = v.get("blocked").and_then(|b| b.as_bool()).unwrap_or(false);
+        return WebviewReadiness {
+          paint_ready,
+          input_ready,
+          probe_ok,
+          blocked,
+        };
+      }
     }
     WebviewReadiness::default()
   }
@@ -2764,6 +3158,7 @@ impl SessionManager {
       if classify_top_level_url(&spec, &loaded_url, false) != NavigationDecision::AllowHttps {
         return;
       }
+      let spec_for_wait = spec.clone();
       locked.warm_pool.get_mut(&key).and_then(|e| {
         if e.view_instance_id == view_instance_id
           && e.load_gen.load(Ordering::SeqCst) == expected_load_gen
@@ -2776,6 +3171,7 @@ impl SessionManager {
             e.paint_ready && e.input_ready,
             Arc::clone(&e.alive_flag),
             Arc::clone(&e.load_gen),
+            spec_for_wait,
           ))
         } else {
           None
@@ -2783,7 +3179,7 @@ impl SessionManager {
       })
     };
 
-    let Some((wv_label, already_ready, alive_flag, load_gen)) = wait_params else {
+    let Some((wv_label, already_ready, alive_flag, load_gen, provider_spec)) = wait_params else {
       return;
     };
 
@@ -2795,14 +3191,18 @@ impl SessionManager {
       WebviewReadiness {
         paint_ready: true,
         input_ready: true,
+        probe_ok: true,
+        blocked: false,
       }
     } else {
       WebviewReadiness::default()
     };
     let mut fg_timed_out = false;
+    let mut fg_progressive_reveal = false;
 
     if !already_ready || before_load_finished {
       let mut fg_wait_started: Option<std::time::Instant> = None;
+      let mut fg_loading_wait_started: Option<std::time::Instant> = None;
       let mut bg_paint_ready_since: Option<std::time::Instant> = None;
       for tick in 0..100 {
         if !alive_flag.load(Ordering::SeqCst)
@@ -2810,22 +3210,27 @@ impl SessionManager {
         {
           return;
         }
-        let is_fg_now = {
+        let (is_fg_now, fg_profile_verified) = {
           let cur_seq = self.current_seq.load(Ordering::SeqCst);
           let locked = self.inner.lock().await;
-          locked.active_slot.as_ref().is_some_and(|s| {
+          let is_fg = locked.active_slot.as_ref().is_some_and(|s| {
             s.account_key == key
               && s.view_instance_id == view_instance_id
               && s.switch_seq == cur_seq
               && !s.committed
-          })
+          });
+          let profile_verified = locked
+            .warm_pool
+            .get(&key)
+            .is_some_and(|entry| entry.profile_verified);
+          (is_fg, profile_verified)
         };
         if before_load_finished && !is_fg_now {
           return;
         }
         if is_fg_now {
           let started = fg_wait_started.get_or_insert_with(std::time::Instant::now);
-          let fg_cap_ms: u64 = 2200;
+          let fg_cap_ms: u64 = if before_load_finished { 4500 } else { 2200 };
           if started.elapsed() >= std::time::Duration::from_millis(fg_cap_ms) {
             if before_load_finished {
               return;
@@ -2840,7 +3245,7 @@ impl SessionManager {
           return;
         };
         let sleep_ms = if before_load_finished {
-          60
+          if tick < 25 { 40 } else { 80 }
         } else if is_fg_now {
           if tick < 20 { 30 } else { 60 }
         } else if tick < 20 {
@@ -2850,13 +3255,57 @@ impl SessionManager {
         };
         #[cfg(target_os = "macos")]
         if !before_load_finished && platform::is_macos_webview_loading(&wv).await {
-          tokio::time::sleep(std::time::Duration::from_millis(sleep_ms)).await;
-          continue;
+          // 前景页面已画好但仍有长连接/异步资源加载时，等待 800ms 后主动探测并露出，
+          // 不再让后台资源把前景网页一直压在遮罩后面。
+          let allow_probe = if is_fg_now {
+            let started = fg_loading_wait_started.get_or_insert_with(std::time::Instant::now);
+            started.elapsed() >= std::time::Duration::from_millis(800)
+          } else {
+            false
+          };
+          if !allow_probe {
+            tokio::time::sleep(std::time::Duration::from_millis(sleep_ms)).await;
+            continue;
+          }
+        } else if !before_load_finished {
+          fg_loading_wait_started = None;
         }
         let probed = Self::eval_readiness_state(&wv).await;
-        if before_load_finished && !probed.input_ready {
-          tokio::time::sleep(std::time::Duration::from_millis(sleep_ms)).await;
-          continue;
+        if before_load_finished {
+          // Re-read the native URL after the JS readiness probe so a navigation to
+          // about:blank or an external origin can never trigger an early reveal.
+          let current_url = wv.url().ok();
+          let url_allowed = current_url.as_ref().is_some_and(|u| {
+            u.as_str() != "about:blank"
+              && classify_top_level_url(&provider_spec, u, false)
+                == NavigationDecision::AllowHttps
+          });
+          let elapsed_ms = fg_wait_started
+            .map(|started| started.elapsed().as_millis() as u64)
+            .unwrap_or(0);
+          let reveal = Self::should_reveal_foreground_before_finish(
+            RevealForegroundBeforeFinishInput {
+              before_load_finished,
+              is_foreground_waiting: is_fg_now,
+              paint_ready: probed.paint_ready,
+              input_ready: probed.input_ready,
+              probe_ok: probed.probe_ok,
+              blocked: probed.blocked,
+              elapsed_ms,
+              profile_verified: fg_profile_verified,
+              url_allowed,
+            },
+          );
+          if !reveal {
+            tokio::time::sleep(std::time::Duration::from_millis(sleep_ms)).await;
+            continue;
+          }
+          if !(probed.paint_ready || probed.input_ready) {
+            // Cold-start graduated reveal: after the short fallback window, expose the
+            // real page's native loading UI and keep probing paint/input in background.
+            fg_progressive_reveal = true;
+            break;
+          }
         }
         if probed.paint_ready {
           readiness.paint_ready = true;
@@ -2868,6 +3317,8 @@ impl SessionManager {
           readiness = WebviewReadiness {
             paint_ready: true,
             input_ready: true,
+            probe_ok: true,
+            blocked: false,
           };
           tokio::time::sleep(std::time::Duration::from_millis(16)).await;
           if !alive_flag.load(Ordering::SeqCst)
@@ -2904,7 +3355,16 @@ impl SessionManager {
 
     if before_load_finished {
       let Some(wv) = app.get_webview(&wv_label) else { return };
-      if !readiness.ready_before_finish(&loaded_url, wv.url().ok().as_ref()) {
+      let current_url = wv.url().ok();
+      let ready_before_finish =
+        readiness.ready_before_finish(&provider_spec, current_url.as_ref());
+      let progressive_ok = fg_progressive_reveal
+        && current_url.as_ref().is_some_and(|u| {
+          u.as_str() != "about:blank"
+            && classify_top_level_url(&provider_spec, u, false)
+              == NavigationDecision::AllowHttps
+        });
+      if !ready_before_finish && !progressive_ok {
         return;
       }
     }
@@ -2995,7 +3455,10 @@ impl SessionManager {
       let wv_label;
       let probe_notify;
       let paint_ok = if is_foreground_waiting {
-        readiness.paint_ready || readiness.input_ready || fg_timed_out
+        readiness.paint_ready
+          || readiness.input_ready
+          || fg_timed_out
+          || fg_progressive_reveal
       } else {
         readiness.paint_ready || readiness.input_ready
       };
@@ -3228,6 +3691,78 @@ impl SessionManager {
       provider_id: account.provider_id,
       uuid: account.uuid.clone(),
     };
+    if let Err(err) = self.ensure_proxy_exit_guard(&key).await {
+      let keep_ready = {
+        let mut locked = self.inner.lock().await;
+        let keep_ready = locked
+          .store
+          .accounts
+          .iter()
+          .any(|a| a.provider_id == key.provider_id && a.uuid == key.uuid && a.keep_ready);
+        if keep_ready {
+          locked.keep_ready_errors.insert(key.clone(), err.clone());
+          locked.keep_ready_waiting_reasons.remove(&key);
+        }
+        keep_ready
+      };
+      crate::applog!(
+        "[webview] prewarm skipped for {}:{} (exit guard): {}",
+        key.provider_id.as_str(),
+        key.uuid,
+        err
+      );
+      if keep_ready {
+        let snap = {
+          let locked = self.inner.lock().await;
+          Self::snapshot_from_locked(&locked)
+        };
+        self.emit_snapshot(app, &snap);
+      }
+      return if mode == PrewarmMode::GroupChat {
+        Err(err)
+      } else {
+        Ok(())
+      };
+    }
+    #[cfg(desktop)]
+    {
+      let pre_evict_keys = {
+        let locked = self.inner.lock().await;
+        let mut keys = Vec::new();
+        if locked.store.settings.isolate_same_proxy_keep_alive
+          && Self::has_warm_proxy_conflict(&locked, &key)
+        {
+          keys.extend(Self::same_proxy_warm_victims_locked(&locked, &key));
+        }
+        if allow_evict_for_group {
+          let configured_max = Self::effective_max_warm_views(&locked.store.settings);
+          let max_warm = if ignore_memory_pressure {
+            configured_max
+          } else {
+            Self::runtime_warm_pool_cap(&locked.store.settings)
+          };
+          if locked.warm_pool.len() >= max_warm {
+            let max_remove = locked
+              .warm_pool
+              .len()
+              .saturating_sub(max_warm.saturating_sub(1));
+            let needs_auth_members = Self::group_needs_auth_members(&locked);
+            keys.extend(Self::select_warm_pool_victims(
+              &locked,
+              Some(&key),
+              max_remove,
+              &needs_auth_members,
+            ));
+          }
+        }
+        keys
+      };
+      if !pre_evict_keys.is_empty() {
+        self
+          .backup_warm_cookies_before_evict(app, &pre_evict_keys)
+          .await;
+      }
+    }
     let (app_data_dir, initial_keep_ready_gen, was_keep_ready) = {
       let mut locked = self.inner.lock().await;
       if locked.warm_pool.contains_key(&key) {
@@ -3675,7 +4210,7 @@ impl SessionManager {
             {
               return false;
             }
-            if a.provider_id.is_cue() || a.provider_id.is_xiaodou() || a.provider_id.is_dot() || a.lightweight_chat {
+            if a.provider_id.is_cue() || a.provider_id.is_xiaodou() || a.provider_id.is_dot() || Self::uses_native_direct_stage(a) {
               return false;
             }
             if !resolve_provider(&a.provider_id).is_some_and(|s| s.info.enabled) {
@@ -3705,6 +4240,17 @@ impl SessionManager {
       };
 
       if let Some(account) = next_cold {
+        if mgr.should_defer_prewarm_for_singbox(&account) {
+          let ready = mgr.wait_for_singbox_ready(4500).await;
+          if !ready {
+            crate::applog!(
+              "[webview] prewarm deferred for {}:{} (Mihomo runtime not ready)",
+              account.provider_id.as_str(),
+              account.uuid
+            );
+            return;
+          }
+        }
         let failed_key = AccountKey {
           provider_id: account.provider_id.clone(),
           uuid: account.uuid.clone(),
@@ -3769,6 +4315,8 @@ impl SessionManager {
     timezone: Option<&str>,
     has_proxy: bool,
     auto_approve: bool,
+    webrtc_guard: bool,
+    fingerprint_js: Option<&str>,
   ) -> Option<String> {
     let flag = if auto_approve { "true" } else { "false" };
     let approve_js = format!(
@@ -3783,8 +4331,11 @@ impl SessionManager {
         parts.push(tz_js);
       }
     }
-    // 仅带代理的账号注入 WebRTC 防泄漏脚本，无代理账号零影响。
-    if has_proxy {
+    if let Some(fp_js) = fingerprint_js.map(str::trim).filter(|s| !s.is_empty()) {
+      parts.push(fp_js.to_string());
+    }
+    // 带代理账号默认注入 WebRTC 防泄漏脚本（账号设置可切换）。
+    if has_proxy && webrtc_guard {
       parts.push(platform::build_webrtc_leak_guard_init_js().to_string());
     }
     parts.push(approve_js);
@@ -3833,6 +4384,7 @@ impl SessionManager {
     let (spec, target_entry_url) = {
       let mut locked = self.inner.lock().await;
       if self.current_seq.load(Ordering::SeqCst) != expected_seq {
+        locked.pending_open_urls.remove(&key);
         return Ok(Self::snapshot_from_locked(&locked));
       }
       if locked.store.profile_cleanup_pending(&key) {
@@ -3841,10 +4393,12 @@ impl SessionManager {
       }
       let spec = resolve_provider(&account.provider_id)
         .ok_or_else(|| "未找到对应的服务配置".to_string())?;
-      let target_entry_url = locked
-        .pending_open_urls
-        .remove(&key)
-        .unwrap_or_else(|| spec.info.entry_url.clone());
+      let target_entry_url = Self::take_pending_open_url_for_navigation_locked(
+        &mut locked,
+        &key,
+        &spec,
+        now_ms(),
+      );
       locked.active_slot = Some(ActiveSessionSlot {
         account_key: key,
         view_instance_id,
@@ -3880,11 +4434,20 @@ impl SessionManager {
         return Ok(Self::snapshot_from_locked(&locked));
       }
     };
+    let mobile_has_proxy = resolved_mobile_proxy.is_some();
+    let mobile_fp_profile = crate::account_env::fingerprint_profile_for(
+      &account.uuid,
+      account.fingerprint_reset_nonce.unwrap_or(0),
+      current_platform_name(),
+    );
+    let mobile_fp_js = crate::account_env::build_fingerprint_init_js(&mobile_fp_profile);
     let timezone_init_script = Self::build_mobile_session_init_script(
       account.locale.as_deref(),
       account.timezone.as_deref(),
-      resolved_mobile_proxy.is_some(),
+      mobile_has_proxy,
       self.auto_approve.load(Ordering::SeqCst),
+      account.webrtc_guard.unwrap_or(mobile_has_proxy),
+      Some(mobile_fp_js.as_str()),
     );
     let payload = crate::platform::mobile::OpenMobileAccountPayload {
       provider_id: account.provider_id.as_str().to_string(),
@@ -4579,7 +5142,7 @@ impl SessionManager {
       return;
     };
 
-    let (proxy, profile_dir, timezone, locale) = {
+    let (proxy, profile_dir, timezone, locale, meta_fp_js, meta_webrtc_guard) = {
       let locked = self.inner.lock().await;
       if !Self::is_view_instance_valid(&locked, &key, view_instance_id) {
         return;
@@ -4600,7 +5163,20 @@ impl SessionManager {
         return;
       };
       let p_dir = locked.app_data_dir.join("profiles").join(&key.uuid);
-      (proxy_opt, p_dir, acc.timezone.clone(), acc.locale.clone())
+      let meta_has_proxy = acc.proxy_pool_id.is_some() || acc.proxy_url.is_some();
+      let meta_profile = crate::account_env::fingerprint_profile_for(
+        &acc.uuid,
+        acc.fingerprint_reset_nonce.unwrap_or(0),
+        current_platform_name(),
+      );
+      (
+        proxy_opt,
+        p_dir,
+        acc.timezone.clone(),
+        acc.locale.clone(),
+        crate::account_env::build_fingerprint_init_js(&meta_profile),
+        acc.webrtc_guard.unwrap_or(meta_has_proxy),
+      )
     };
 
     let root_meta_url = Url::parse("https://www.meta.com/").unwrap_or_else(|_| meta_home_url.clone());
@@ -4688,13 +5264,14 @@ impl SessionManager {
           builder =
             builder.initialization_script_for_all_frames(platform::build_locale_override_init_js(loc));
         }
-        if proxy.is_some() {
+        builder = builder.initialization_script_for_all_frames(meta_fp_js.as_str());
+        if meta_webrtc_guard {
           builder = builder
             .initialization_script_for_all_frames(platform::build_webrtc_leak_guard_init_js());
         }
       }
       #[cfg(windows)]
-      let _ = (&timezone, &locale);
+      let _ = (&timezone, &locale, &meta_fp_js, meta_webrtc_guard);
 
       #[cfg(target_os = "macos")]
       {
@@ -5867,6 +6444,18 @@ impl SessionManager {
     }
 
     if became_authenticated {
+      Self::invalidate_account_cookie_cache(&key);
+      #[cfg(desktop)]
+      {
+        let mgr_cookie = Arc::clone(self);
+        let app_cookie = app.clone();
+        let key_cookie = key.clone();
+        tauri::async_runtime::spawn(async move {
+          mgr_cookie
+            .backup_account_cookies_to_vault(&app_cookie, key_cookie, true)
+            .await;
+        });
+      }
       if key.provider_id.is_muse() {
         #[cfg(desktop)]
         {
