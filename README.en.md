@@ -1,79 +1,79 @@
 <p align="center">
-  <img src="website/assets/app-logo.png" width="112" height="112" alt="multi-muse app icon">
+  <img src="website/assets/app-logo.png" width="104" height="104" alt="multi-muse">
 </p>
 
 <h1 align="center">multi-muse</h1>
 
 <p align="center"><a href="README.md">简体中文</a> | <strong>English</strong></p>
 
-<p align="center">Cross-platform isolated multi-account AI workbench built with Tauri 2 and native TypeScript / Vite.<br>
-v3.0.1 · Apache-2.0 · <a href="https://github.com/zzzzes/multi-muse">zzzzes/multi-muse</a></p>
+<p align="center">
+  <a href="https://github.com/zzzzes/multi-muse/releases"><img src="https://img.shields.io/badge/Release-v3.0.1-blue?style=flat-square" alt="Release v3.0.1"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-green?style=flat-square" alt="License Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Android%20%C2%B7%20iOS-64748b?style=flat-square" alt="Platforms macOS · Windows · Android · iOS">
+</p>
 
-> See [`docs/v3.0.1-release-notes.md`](docs/v3.0.1-release-notes.md) for the complete v3.0.1 changelog.
+<p align="center">A cross-platform workspace for isolating and coordinating multiple AI accounts, built with Tauri 2.</p>
 
-## Highlights
+## Core Features
 
-- **Single-column multi-account workspace**: collaboration groups and platform accounts live in one resizable sidebar, with account status, weekly quota, light/dark themes, and a unified brand icon.
-- **Account management & collaboration**: card-based account settings, per-account default roles and custom avatars, weekly quota progress, and one-click Cookie import/export.
-- **Stronger routes & proxy pools**: local Clash configuration integration, concurrent per-account latency tests and exit-IP checks, inline route switching from the top bar, plus per-account environment checks, stable fingerprint profiles, and WebRTC / IPv6 leak protection.
-- **Original web experience & faster switching**: isolated original web stages for Muse / Hark; multi-source concurrent exit probing, direct-exit caching, background prewarming, and flicker-free in-place refresh.
-- **Customizable performance & keep-alive**: toggleable same-exit anti-risk-control isolation, 1–24 resident web pages, three-tier memory pressure reclaim, and 0–180 minute idle release.
-- **Cross-platform & ecosystem**: macOS Universal, Windows x64, Android ARM64, and iOS packaging; native protocol direct chat, multi-agent group chat, zero-knowledge sync, built-in browser + Chrome MV3 extension, and theme plugins.
+- **Isolated multi-account workspace**: Manage accounts across Muse, Hark, Cue, Dot, Xiaodou, and other platforms in one place. Each account has its own WebView session storage, cookies, and a browser fingerprint that stays stable across restarts, keeping accounts separate. A resizable single-column sidebar shows online status, weekly quota progress, and reset time at a glance.
+- **Granular proxy controls and leak prevention**: Built-in dual-kernel proxy pools for Mihomo and Xray, with support for integrating the local Clash configuration. Configure per-account routes (proxy-pool node / dedicated proxy / follow system), a global front route, and concurrent latency tests with IP checks across accounts. Includes automatic timezone and language alignment to the exit region, WebRTC leak prevention, IPv6 outbound blocking for proxied accounts, and real exit verification that blocks account switching when checks fail.
+- **Original web experience and multi-agent collaboration**: Dedicated isolated original web stages for Muse and Hark, with native direct chat for Dot, Cue, and Xiaodou. Create multi-account collaboration groups with parallel, relay, and review modes, and configure default account roles and per-group responsibilities.
+- **Customizable performance and keep-alive**: Background keep-alive, cold-start prewarming, and flicker-free in-place refresh. Fine-tune the same-exit anti-risk-control isolation switch, a resident web page limit of 1–24, three memory-pressure reclaim tiers, and idle release from 0–180 minutes.
+- **Local-first with clear security boundaries**: Account cookies are protected by a local AES-256-GCM encrypted vault, with passphrase-encrypted backup and cookie import/export. Optional end-to-end encrypted sync is off by default and keeps data on this device. Zero telemetry; user conversations and credentials are never uploaded.
 
-## Installation
+## Download & Installation
 
-### Prebuilt Installers
+Download installers from **[GitHub Releases](https://github.com/zzzzes/multi-muse/releases)**; release notes for each version are available in the corresponding Release / Tag description.
 
-Download platform builds from **[GitHub Releases](https://github.com/zzzzes/multi-muse/releases)**:
+| Platform | Package | Notes |
+| --- | --- | --- |
+| macOS (Universal Apple Silicon + Intel) | `multi-muse-macos-universal.dmg` / `multi-muse-macos-universal.app.tar.gz` | Universal binary for both Apple Silicon and Intel |
+| Windows (x64) | `multi-muse-windows-x64-setup.exe` | x64 installer |
+| Android (ARM64) | `multi-muse-android-arm64-release.apk` | Signed ARM64 APK |
+| iOS (unsigned IPA) | `multi-muse-ios-unsigned.ipa` | Unsigned IPA |
+| Chrome extension (MV3) | `multi-muse-browser-extension.zip` | Manifest V3 browser extension |
 
-- **macOS**: download `multi-muse-macos-universal.dmg` or `multi-muse-macos-universal.app.tar.gz`. If Gatekeeper blocks an unnotarized build, allow it in System Settings or run:
-  ```bash
-  xattr -rd com.apple.quarantine /Applications/multi-muse.app
-  ```
-- **Windows**: run the `multi-muse-windows-x64-setup.exe` installer.
-- **Android / iOS**: download `multi-muse-android-arm64-release.apk` (signed ARM64 release) or `multi-muse-ios-unsigned.ipa` (unsigned, for self-signing).
-- **Browser extension**: download `multi-muse-browser-extension.zip`.
+- If an unnotarized macOS build triggers a Gatekeeper prompt, allow it in System Settings or run `xattr -rd com.apple.quarantine /Applications/multi-muse.app`.
+- The unsigned iOS IPA must be installed with a self-signing tool such as AltStore, SideStore, or Sideloadly.
 
-### Build from Source
+## Security & Privacy
 
-Requirements: Node.js 22+, Rust 1.85+ (Xcode on macOS; Android SDK / NDK for Android builds).
+- **Local execution and encrypted vault**: The app runs locally, with account cookies stored in a local AES-256-GCM encrypted vault.
+- **Leak-safe proxy defaults**: Proxied accounts use remote DNS resolution by default, block IPv6 outbound traffic, and enable WebRTC leak prevention.
+- **Sync disabled by default**: Optional end-to-end encrypted sync is off by default and keeps data on this device; when enabled, synced data is end-to-end encrypted.
+- **Minimal local bridge**: The local browser extension bridge listens only on `127.0.0.1` and requires token authentication.
+
+## Build from Source
+
+Requirements: Node.js 22+, Rust 1.85+, and Xcode on macOS.
 
 ```bash
-# 1. Install dependencies and fetch proxy sidecars
+# Install frontend dependencies and fetch proxy sidecars
 npm ci
 node scripts/fetch-mihomo.mjs
 node scripts/fetch-xray.mjs
 
-# 2. Run in desktop dev mode
+# Run in development mode
 npm run tauri -- dev
 
-# 3. Build desktop installer
+# Package the desktop installer
 npm run build:desktop
 ```
 
-Verification commands:
+Core source directories:
 
-```bash
-npm test                          # version check + frontend build + Node/script tests
-npm run test:all                  # above + desktop Rust and sync-server Rust tests
-npm run build:desktop -- --check  # preflight check only
-npm run check:version             # verify build versions match
-```
-
-## Architecture
-
-See [`docs/architecture.md`](docs/architecture.md) for detailed module boundaries and data flows.
-
-| Path | Responsibility |
+| Directory | Purpose |
 | --- | --- |
-| `src/` | Native TypeScript + Vite frontend (desktop shell, views, utilities, i18n, and stylesheets) |
-| `src-tauri/src/` | Tauri 2 Rust backend (IPC commands, session & WebView lifecycle, direct chat, group chat, proxy kernels, encrypted sync, and security boundaries) |
-| `browser-extension/`, `browser-connector/` | Chrome MV3 browser extension and local relay |
-| `sync-server/`, `sync-server-cf/`, `relay-worker/` | Rust sync server, Cloudflare Workers sync, and relay |
-| `website/` | Project showcase site and local static assets |
-| `scripts/`, `docs/`, `updates/` | Build/verification scripts, architecture/release docs, and update manifest |
+| `src/` | Frontend UI and interactions (TypeScript + Vite) |
+| `src-tauri/` | Tauri 2 Rust backend, session isolation, proxy, and local security |
+| `browser-extension/` | Chrome MV3 browser extension |
+| `browser-connector/` | Local browser connector bridge |
+| `sync-server/` | Self-hosted Rust sync server |
+| `sync-server-cf/` | Cloudflare Workers sync service |
+| `relay-worker/` | Cloudflare Workers relay service |
 
-## References & License
+## Acknowledgments & License
 
-- **References**: multi-muse is inspired by and evolved from **[Agent-Me](https://github.com/YANGXULE1412/Agent-Me)** (Apache-2.0). Upstream acknowledgements are preserved: [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager), [qybaihe/botark](https://github.com/qybaihe/botark), and [Resinat/Resin](https://github.com/Resinat/Resin).
-- **License**: released under **[Apache-2.0](LICENSE)**. Third-party notices live in [`src-tauri/notices/`](src-tauri/notices).
+- **Acknowledgments**: Thanks to the open-source projects that provide the foundation and inspiration for multi-muse: [Agent-Me](https://github.com/YANGXULE1412/Agent-Me), [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager), [qybaihe/botark](https://github.com/qybaihe/botark), and [Resinat/Resin](https://github.com/Resinat/Resin).
+- **License**: Released under [Apache-2.0](LICENSE). Third-party component notices are available in [`src-tauri/notices/`](src-tauri/notices).
