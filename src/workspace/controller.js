@@ -16,6 +16,7 @@ import {
   mergeManagerEvent,
   mergeMetaPatch,
   normalizeSnapshot,
+  normalizeSidebarGroup,
   parseKey,
   proxyFingerprint,
   proxyPatchFor,
@@ -553,6 +554,9 @@ export function createController({ invoke, listen, onChange = () => {} }) {
     if (patch.defaultRole !== undefined) {
       cleanPatch.defaultRole = String(patch.defaultRole ?? "").trim().slice(0, 800);
     }
+    if (patch.sidebarGroup !== undefined) {
+      cleanPatch.sidebarGroup = normalizeSidebarGroup(patch.sidebarGroup);
+    }
     if (patch.customAvatar !== undefined) {
       cleanPatch.customAvatar = String(patch.customAvatar ?? "").trim();
     }
@@ -561,6 +565,28 @@ export function createController({ invoke, listen, onChange = () => {} }) {
       providerId: acc.providerId,
       uuid: acc.uuid,
       patch: cleanPatch,
+    });
+  }
+
+  async function setAccountSidebarGroup(accOrKey, sidebarGroup) {
+    const acc =
+      typeof accOrKey === "string" ? findAccount(state.snapshot, accOrKey) : accOrKey;
+    if (!acc) return { ok: false, error: "未找到对应的账号" };
+    return runSnapshotCommand("save_account_workspace_settings", {
+      providerId: acc.providerId,
+      uuid: acc.uuid,
+      patch: { sidebarGroup: normalizeSidebarGroup(sidebarGroup) },
+    });
+  }
+
+  async function reorderAllAccounts(orderedKeys) {
+    const keys = (Array.isArray(orderedKeys) ? orderedKeys : [])
+      .map((key) => String(key ?? "").trim())
+      .filter(Boolean);
+    if (!keys.length) return { ok: false, error: "没有可调整的账号" };
+    return runSnapshotCommand("reorder_accounts", {
+      providerId: "*",
+      orderedUuids: keys,
     });
   }
 
@@ -1223,6 +1249,8 @@ export function createController({ invoke, listen, onChange = () => {} }) {
     addAccount,
     renameAccount,
     saveAccountWorkspace,
+    setAccountSidebarGroup,
+    reorderAllAccounts,
     setCustomAvatar,
     setKeepReady,
     copyCookie,

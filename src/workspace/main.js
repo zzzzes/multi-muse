@@ -23,11 +23,13 @@ import {
   compactResetLabel,
   compactSidebarRouteLabel,
   computeDesktopLayout,
+  computeDropAccountOrder,
   computeNativeOverlayHidden,
   defaultRolePrompt,
   directBusy,
   directChatFor,
   directTopics,
+  existingSidebarGroups,
   findAccount,
   findAccountError,
   findProvider,
@@ -48,8 +50,11 @@ import {
   modeIndex,
   modeKey,
   modeName,
+  moveAccountOrder,
+  moveGroupOrder,
   nodeLatencyFor,
   normalizeProxyLines,
+  normalizeSidebarGroup,
   normalizeUserBubbleSelection,
   parseNodeFilterTerms,
   pendingDirectMessage,
@@ -65,6 +70,7 @@ import {
   resolvePoolNodeDisplayName,
   routeMatrixLabel,
   safeCustomAvatarUrl,
+  sidebarAccountSections,
   sidebarRouteLabel,
   sortPoolByLatency,
   supportsDirectChat,
@@ -361,6 +367,7 @@ function loadUiPrefs() {
     enterSend: true,
     sidebarWidth: SIDEBAR_DEFAULT_WIDTH,
     artOverrides: {},
+    collapsedGroups: {},
     lastView: null,
   };
   try {
@@ -372,6 +379,10 @@ function loadUiPrefs() {
       ...(parsed && typeof parsed === "object" ? parsed : {}),
       sidebarWidth: clampSidebarWidth(parsed?.sidebarWidth),
       artOverrides: parsed?.artOverrides && typeof parsed.artOverrides === "object" ? parsed.artOverrides : {},
+      collapsedGroups:
+        parsed?.collapsedGroups && typeof parsed.collapsedGroups === "object" && !Array.isArray(parsed.collapsedGroups)
+          ? parsed.collapsedGroups
+          : {},
       lastView: parsed?.lastView && typeof parsed.lastView === "object" ? parsed.lastView : null,
     };
   } catch {
@@ -426,8 +437,13 @@ let bootstrapped = false;
 const refreshingAccountKeys = new Set();
 let sheetError = "";
 let openSheet = null;
+let renderedSheetKey = null;
 let prefFocus = null;
 let wasNarrow = innerWidth <= 760;
+let sidebarOrganize = false;
+let sidebarOrderBusy = false;
+let sidebarRenderDeferred = false;
+let acctDrag = null;
 const domMemo = { side: "", head: "", title: "", scroll: "", writebox: "" };
 let renderTimer = 0;
 
@@ -463,6 +479,7 @@ function createRouteUiState() {
     envBusyKeys: {},
     envReports: {},
     focusAccountKey: "",
+    pendingFocusScroll: false,
     routeDraft: null,
     routeTestResults: {},
     nodeLatency: {},
@@ -682,11 +699,96 @@ function syncInert() {
   $("preferences").inert = sheetOpen;
 }
 
+function groupIsCollapsed(groupId) {
+  const map =
+    uiPrefs.collapsedGroups && typeof uiPrefs.collapsedGroups === "object"
+      ? uiPrefs.collapsedGroups
+      : {};
+  const key = String(groupId ?? "");
+  return Boolean(Object.prototype.hasOwnProperty.call(map, key) && map[key]);
+}
+
+function setGroupCollapsed(groupId, collapsed) {
+  const key = String(groupId ?? "");
+  const next = {
+    ...(uiPrefs.collapsedGroups && typeof uiPrefs.collapsedGroups === "object"
+      ? uiPrefs.collapsedGroups
+      : {}),
+  };
+  if (collapsed) next[key] = true;
+  else delete next[key];
+  uiPrefs.collapsedGroups = next;
+  saveUiPrefs();
+}
+
+function sidebarAccountListHtml(accs) {
+  const view = sidebarAccountSections(accs);
+  if (!view.grouped) {
+    const flat = view.sections[0]?.accounts || [];
+    return flat
+      .map((acc, idx) =>
+        accountItem(acc, {
+          moveUpDisabled: idx === 0,
+          moveDownDisabled: idx === flat.length - 1,
+        }),
+      )
+      .join("");
+  }
+  return view.sections
+    .map((section, sectionIndex) => {
+      const collapsed = groupIsCollapsed(section.id);
+      const arrow = collapsed ? "▸" : "▾";
+      const moves = sidebarOrganize
+        ? `<span class="acctGroupMoves">
+            <button type="button" class="acctMoveBtn" data-act="groupMove:up:${enc(section.id)}" ${
+              sectionIndex === 0 ? "disabled" : ""
+            } aria-label="上移分组" title="上移分组">↑</button>
+            <button type="button" class="acctMoveBtn" data-act="groupMove:down:${enc(section.id)}" ${
+              sectionIndex === view.sections.length - 1 ? "disabled" : ""
+            } aria-label="下移分组" title="下移分组">↓</button>
+          </span>`
+        : "";
+      const rows = collapsed
+        ? ""
+        : section.accounts
+            .map((acc, idx) =>
+              accountItem(acc, {
+                moveUpDisabled: idx === 0,
+                moveDownDisabled: idx === section.accounts.length - 1,
+              }),
+            )
+            .join("");
+      return `<div class="acctGroup" data-group-id="${esc(section.id)}">
+        <div class="acctGroupHead${section.ungrouped ? " ungrouped" : ""}" data-group-id="${esc(section.id)}">
+          <button type="button" class="acctGroupToggle" data-act="toggleGroup:${enc(section.id)}" aria-expanded="${
+            collapsed ? "false" : "true"
+          }">
+            <span class="acctGroupArrow" aria-hidden="true">${arrow}</span>
+            <span class="acctGroupName cut">${esc(section.label)}</span>
+            <span class="acctGroupCount">${section.accounts.length}</span>
+          </button>
+          ${moves}
+        </div>
+        ${rows ? `<div class="acctGroupRows">${rows}</div>` : ""}
+      </div>`;
+    })
+    .join("");
+}
+
 function sidebar() {
+  if (acctDrag?.active) {
+    sidebarRenderDeferred = true;
+    return;
+  }
   const snap = snapshot();
   const accs = snap?.accounts || [];
   const grps = snap?.groupChats || [];
   const old = $("lists")?.scrollTop || 0;
+  const organizeControl = accs.length
+    ? `<button type="button" class="secAct${sidebarOrganize ? " on" : ""}" data-act="toggleOrganize" aria-pressed="${
+        sidebarOrganize ? "true" : "false"
+      }">${sidebarOrganize ? "完成" : "整理"}</button>`
+    : "";
   const html = `<div class="brand row" data-drag="1"><div class="wordmark"><img src="/logos/multi-muse-logo.png" alt="multi-muse">multi-muse</div><div class="grow"></div></div><div class="tools"><button class="primary grow" data-act="new">${ic("edit")}新对话</button><button class="searchBtn" data-act="search" title="搜索 · ⌘K" aria-label="搜索">${ic("search")}</button></div><div class="lists" id="lists"><div class="sec"><div>协作群<small>${grps.length}</small></div>${ico(
     "createGroup",
     "plus",
@@ -694,8 +796,19 @@ function sidebar() {
     "新建协作群",
   )}</div>${
     grps.map(roomItem).join("") || `<div class="sideEmpty">尚未创建协作群</div>`
-  }<div class="sec"><div>账号<small>${accs.length}</small></div>${ico("addAccount", "plus", "mini", "添加账号")}</div>${
-    accs.map(accountItem).join("") || `<div class="sideEmpty">尚无账号，点击 + 添加并登录</div>`
+  }<div class="sec"><div>账号<small>${accs.length}</small></div><div class="secTools">${organizeControl}${ico(
+    "addAccount",
+    "plus",
+    "mini",
+    "添加账号",
+  )}</div></div>${
+    sidebarOrganize && accs.length
+      ? `<div class="acctOrganizeHint">拖动或点上下按钮调整顺序，跨组拖动可切换分组</div>`
+      : ""
+  }${
+    accs.length
+      ? sidebarAccountListHtml(accs)
+      : `<div class="sideEmpty">尚无账号，点击 + 添加并登录</div>`
   }</div><div class="sideFoot">${btn("routes", ic("route") + "线路管理", "mini")}<div class="row">${ico(
     "theme",
     night ? "sun" : "moon",
@@ -718,9 +831,10 @@ function roomItem(group) {
   }</small></span></button>${ico(`roster:${enc(group.id)}`, "right", "mini", "群成员与规则")}</div>`;
 }
 
-function accountItem(acc) {
+function accountItem(acc, opts = {}) {
   const snap = snapshot();
   const key = accountKey(acc);
+  const groupId = normalizeSidebarGroup(acc.sidebarGroup);
   const err = findAccountError(snap, acc);
   const logged = isAuthenticated(acc);
   const risky = !logged || Boolean(err);
@@ -744,22 +858,30 @@ function accountItem(acc) {
   const quotaText = String(acc.quotaText || "").trim();
   const fullResetNote = planSub || quotaText;
   const shortResetNote = compactResetLabel(fullResetNote);
-  return `<div class="entry acctRow ${chosen ? "chosen" : ""}" data-account-key="${esc(key)}"><button class="pick" data-act="account:${enc(
+  const label = accountName(acc, snap);
+  const tailControl = sidebarOrganize
+    ? `<span class="acctMoveBtns">
+        <button type="button" class="acctMoveBtn" data-act="acctMove:up:${enc(key)}" ${
+          opts.moveUpDisabled ? "disabled" : ""
+        } aria-label="上移 ${esc(label)}" title="上移">↑</button>
+        <button type="button" class="acctMoveBtn" data-act="acctMove:down:${enc(key)}" ${
+          opts.moveDownDisabled ? "disabled" : ""
+        } aria-label="下移 ${esc(label)}" title="下移">↓</button>
+      </span>`
+    : ico(`inspect:${enc(key)}`, "settings", "mini", "账号设置 " + label);
+  return `<div class="entry acctRow ${chosen ? "chosen" : ""}${
+    sidebarOrganize ? " organizing" : ""
+  }" data-account-key="${esc(key)}" data-group-id="${esc(groupId)}"><button class="pick" data-act="account:${enc(
     key,
   )}">${avatar(acc, accountDot(snap, acc) || "ok")}<span class="grow acctMain"><span class="acctHead"><span class="acctNameWrap"><strong>${esc(
-    accountName(acc, snap),
+    label,
   )}</strong>${singleTag}</span>${showQuota ? `<span class="pct">${esc(quota.text)}</span>` : ""}</span>${bar}<span class="acctMeta"><span class="acctRoute" title="${esc(
     fullRouteText,
   )}">${esc(shortRouteText)}</span>${
     shortResetNote
       ? `<span class="acctReset" title="${esc(fullResetNote)}">${esc(shortResetNote)}</span>`
       : ""
-  }</span></span></button>${ico(
-    `inspect:${enc(key)}`,
-    "settings",
-    "mini",
-    "账号设置 " + accountName(acc, snap),
-  )}</div>`;
+  }</span></span></button>${tailControl}</div>`;
 }
 
 function renderHead(title) {
@@ -844,6 +966,7 @@ function render(bottom = false) {
   const focus =
     field && document.activeElement === field ? [field.selectionStart, field.selectionEnd] : null;
   const oldScroll = $("scroll").scrollTop;
+  const prevScreen = $("main").dataset.screen || "";
   $("main").dataset.screen = screen;
   $("scroll").classList.toggle("webScroll", screen === "accountWeb");
   $("scroll").classList.toggle("settingsScroll", screen === "settings");
@@ -861,7 +984,12 @@ function render(bottom = false) {
   if (screen === "welcome") {
     renderWelcome();
   } else if (screen === "routes") {
-    renderRoutes();
+    const nestedScrolls = captureNestedScrolls($("scroll"));
+    const located = renderRoutes();
+    if (!located) {
+      restoreNestedScrolls($("scroll"), nestedScrolls);
+      $("scroll").scrollTop = prevScreen === "routes" ? oldScroll : 0;
+    }
   } else if (screen === "accountWeb") {
     renderAccountWeb();
   } else if (screen === "group") {
@@ -1595,14 +1723,18 @@ function renderRoutes() {
     $("scroll"),
     `<div class="content">${routesBodyHtml(snap, routeUi, routeHelpers())}</div>`,
   );
-  if (routeUi.focusAccountKey) {
+  let located = false;
+  if (routeUi.focusAccountKey && routeUi.pendingFocusScroll) {
     const row = $("scroll").querySelector(
       `.routeAccRow[data-account-key="${CSS.escape(routeUi.focusAccountKey)}"]`,
     );
     if (row && typeof row.scrollIntoView === "function") {
       row.scrollIntoView({ block: "nearest" });
+      located = true;
     }
   }
+  routeUi.pendingFocusScroll = false;
+  return located;
 }
 
 // ---------- account route configuration (single home for proxy settings) ----------
@@ -1648,19 +1780,14 @@ function renderRouteConfigSheet() {
   const meta = routeConfigMeta(acc);
   sheetError = draft.error || "";
   openSheet = "routeConfig";
-  $("shade").hidden = false;
-  $("sheet").className = "wide";
-  $("sheet").innerHTML = `<div class="shead between"><div class="grow"><h2 id="heading">${esc(
+  sheet(
     meta.title,
-  )}</h2><small>${esc(meta.sub)}</small></div>${ico("close", "close", "", "关闭")}</div>${
-    sheetError ? `<div class="note warn" role="alert">${esc(sheetError)}</div>` : ""
-  }${routeConfigBodyHtml(acc, snap, draft, routeHelpers(), {
-    showOpenRoutes: screen !== "routes",
-  })}`;
-  $("sheet").scrollTop = 0;
-  syncInert();
-  scheduleNativeSync();
-  $("sheet").querySelector("button")?.focus({ preventScroll: true });
+    meta.sub,
+    routeConfigBodyHtml(acc, snap, draft, routeHelpers(), {
+      showOpenRoutes: screen !== "routes",
+    }),
+    true,
+  );
 }
 
 function openRoutesForAccount(keyValue, edit = false) {
@@ -1674,6 +1801,7 @@ function openRoutesForAccount(keyValue, edit = false) {
   if (!preferences.hidden) exitSettings();
   screen = "routes";
   routeUi.focusAccountKey = key;
+  routeUi.pendingFocusScroll = true;
   render(true);
   scheduleNativeSync();
   if (edit) openRouteConfig(key);
@@ -1741,20 +1869,129 @@ async function handleEnvReset(keyValue) {
 
 // ---------- sheets ----------
 
+const NESTED_SCROLL_SELECTOR =
+  ".poolSourceBox, .draftAccList, .poolBindList, .draftNodeList, .draftManualList";
+
+function currentSheetInstanceKey(title) {
+  switch (openSheet) {
+    case "inspect":
+      return `inspect:${inspectDraft?.key || ""}`;
+    case "routeConfig":
+      return `routeConfig:${routeUi.routeDraft?.key || ""}`;
+    case "proxyPool":
+      return `proxyPool:${routeUi.poolSheet?.id || "new"}`;
+    case "botSettings":
+      return `botSettings:${botDraft?.key || ""}`;
+    case "note":
+      return `note:${noteDraft?.groupId || noteDraft?.targetGroupId || ""}`;
+    case "groupForm":
+      return `groupForm:${groupDraft?.id || "new"}`;
+    case "memberRole":
+      return `memberRole:${memberDraft?.groupId || ""}:${memberDraft?.memberKey || ""}`;
+    case "memory":
+      return `memory:${memoryDraft?.groupId || ""}`;
+    case "addAccount":
+      return `addAccount:${addDraft?.providerId || ""}`;
+    case "renameAccount":
+      return `renameAccount:${renameDraft?.key || ""}`;
+    default:
+      return `${openSheet || ""}:${title || ""}`;
+  }
+}
+
+function captureNestedScrolls(root) {
+  if (!root) return [];
+  return [...root.querySelectorAll(NESTED_SCROLL_SELECTOR)].map((node) => ({
+    cls: node.classList[0] || "",
+    scrollTop: node.scrollTop,
+  }));
+}
+
+function restoreNestedScrolls(root, saved = []) {
+  if (!root || !saved.length) return;
+  const nodes = [...root.querySelectorAll(NESTED_SCROLL_SELECTOR)];
+  const used = new Set();
+  for (const item of saved) {
+    if (!item.cls || !(item.scrollTop > 0)) continue;
+    const idx = nodes.findIndex((node, i) => !used.has(i) && node.classList.contains(item.cls));
+    if (idx < 0) continue;
+    used.add(idx);
+    nodes[idx].scrollTop = item.scrollTop;
+  }
+}
+
+function captureSheetFocus(sheetEl) {
+  const active = document.activeElement;
+  if (!sheetEl || !active || !sheetEl.contains(active)) return null;
+  return {
+    id: active.id || "",
+    act: active.dataset?.act || "",
+    roleInput: active.getAttribute?.("data-group-role-input") || "",
+    selection:
+      typeof active.selectionStart === "number"
+        ? [active.selectionStart, active.selectionEnd]
+        : null,
+  };
+}
+
+function restoreSheetFocus(sheetEl, saved) {
+  if (!sheetEl || !saved) return;
+  let el = null;
+  if (saved.id) el = sheetEl.querySelector(`#${CSS.escape(saved.id)}`);
+  if (!el && saved.act) {
+    el =
+      [...sheetEl.querySelectorAll("[data-act]")].find(
+        (node) => node.dataset.act === saved.act,
+      ) || null;
+  }
+  if (!el && saved.roleInput) {
+    el =
+      [...sheetEl.querySelectorAll("[data-group-role-input]")].find(
+        (node) => node.getAttribute("data-group-role-input") === saved.roleInput,
+      ) || null;
+  }
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  if (saved.selection && typeof el.setSelectionRange === "function") {
+    try {
+      el.setSelectionRange(saved.selection[0], saved.selection[1]);
+    } catch {
+      // ignore non-selectable inputs
+    }
+  }
+}
+
 function sheet(title, sub, body, wide = false) {
-  if ($("shade").hidden) activeFocus = document.activeElement;
+  const sheetEl = $("sheet");
+  const wasOpen = !$("shade").hidden;
+  const nextKey = currentSheetInstanceKey(title);
+  const sameSheet = wasOpen && renderedSheetKey !== null && renderedSheetKey === nextKey;
+  if (!wasOpen) activeFocus = document.activeElement;
+  const prevScroll = sameSheet ? sheetEl.scrollTop : 0;
+  const prevScrolls = sameSheet ? captureNestedScrolls(sheetEl) : [];
+  const prevFocus = sameSheet ? captureSheetFocus(sheetEl) : null;
   $("shade").hidden = false;
-  $("sheet").className = wide ? "wide" : "";
-  $("sheet").innerHTML = `<div class="shead between"><div class="grow"><h2 id="heading">${esc(
+  sheetEl.className = wide ? "wide" : "";
+  sheetEl.innerHTML = `<div class="shead between"><div class="grow"><h2 id="heading">${esc(
     title,
   )}</h2><small>${esc(sub)}</small></div>${ico("close", "close", "", "关闭")}</div>${
     sheetError ? `<div class="note warn" role="alert">${esc(sheetError)}</div>` : ""
   }${body}`;
-  $("sheet").scrollTop = 0;
+  if (sameSheet) {
+    sheetEl.scrollTop = prevScroll;
+    restoreNestedScrolls(sheetEl, prevScrolls);
+  } else {
+    sheetEl.scrollTop = 0;
+  }
+  renderedSheetKey = nextKey;
   syncInert();
   scheduleNativeSync();
-  const auto = $("sheet").querySelector("[autofocus]") || $("sheet").querySelector("button");
-  auto?.focus({ preventScroll: true });
+  if (sameSheet) {
+    restoreSheetFocus(sheetEl, prevFocus);
+  } else {
+    const auto = sheetEl.querySelector("[autofocus]") || sheetEl.querySelector("button");
+    auto?.focus({ preventScroll: true });
+  }
 }
 
 function closeSheet() {
@@ -1762,6 +1999,7 @@ function closeSheet() {
   $("shade").hidden = true;
   sheetError = "";
   openSheet = null;
+  renderedSheetKey = null;
   addDraft = null;
   renameDraft = null;
   botDraft = null;
@@ -1882,11 +2120,14 @@ function openInspect(key, tab = 0) {
   const acc = accountByKey(key);
   if (!acc) return;
   const keyValue = accountKey(acc);
+  const initialAlias = accountName(acc, snapshot());
   inspectDraft = {
     key: keyValue,
-    alias: accountName(acc, snapshot()),
+    alias: initialAlias,
+    initialAlias,
     art: artOf(keyValue),
     defaultRole: defaultRolePrompt(acc),
+    sidebarGroup: normalizeSidebarGroup(acc.sidebarGroup),
     groupRoles: {},
     cookieOpen: false,
     cookieText: "",
@@ -1915,6 +2156,7 @@ function syncInspectDraftFromDom() {
   if (!draft) return null;
   if ($("accountAliasInput")) draft.alias = $("accountAliasInput").value;
   if ($("accountDefaultRole")) draft.defaultRole = $("accountDefaultRole").value;
+  if ($("accountSidebarGroup")) draft.sidebarGroup = normalizeSidebarGroup($("accountSidebarGroup").value);
   if ($("accountCookieInput")) draft.cookieText = $("accountCookieInput").value;
   if (!$("shade").hidden) {
     const nextRoles = { ...(draft.groupRoles || {}) };
@@ -1990,6 +2232,28 @@ function renderInspectSheet() {
         )
         .join("")}</div>`
     : "";
+  const currentSidebarGroup = normalizeSidebarGroup(draft.sidebarGroup);
+  const suggestedSidebarGroups = ["主力工作", "日常聊天", "备用"];
+  const extraSidebarGroups = existingSidebarGroups(snap.accounts || []).filter(
+    (group) => !suggestedSidebarGroups.includes(group),
+  );
+  const sidebarGroupChips = [...suggestedSidebarGroups, ...extraSidebarGroups]
+    .map(
+      (group) =>
+        `<button type="button" class="acctGroupChip${
+          currentSidebarGroup === group ? " on" : ""
+        }" data-act="sidebarGroupPick:${enc(group)}" data-group-value="${esc(
+          group,
+        )}" ${busy ? "disabled" : ""}>${esc(group)}</button>`,
+    )
+    .concat(
+      `<button type="button" class="acctGroupChip clear${
+        currentSidebarGroup === "" ? " on" : ""
+      }" data-act="sidebarGroupPick:" data-group-value="" ${
+        busy ? "disabled" : ""
+      }>不分组</button>`,
+    )
+    .join("");
   const quotaBlock =
     q.kind === "none"
       ? `<div class="quotaCardModel"><div class="between"><strong>${esc(q.title)}</strong><span class="quotaBig">${esc(
@@ -2014,6 +2278,12 @@ function renderInspectSheet() {
       <label>账号名称 / 备注<input id="accountAliasInput" type="text" maxlength="32" value="${esc(
         draft.alias,
       )}" ${busy ? "disabled" : ""}></label>
+      <label>侧栏分组（可选，用于区分用途）<input id="accountSidebarGroup" type="text" maxlength="16" value="${esc(
+        currentSidebarGroup,
+      )}" placeholder="例如：主力工作、日常聊天、备用（留空为未分组）" autocomplete="off" ${
+        busy ? "disabled" : ""
+      }></label>
+      <div class="acctGroupChips" id="accountGroupChips">${sidebarGroupChips}</div>
       <div class="acctAvatarBox">
         <img class="acctAvatarPreview" src="${esc(previewSrc)}" alt="当前头像预览">
         <div class="acctAvatarControls">
@@ -4248,8 +4518,68 @@ function act(cmd, el = null) {
     case "inspect":
       openInspect(v, w === "" ? 0 : Number(w));
       return;
+    case "toggleOrganize":
+      sidebarOrganize = !sidebarOrganize;
+      sidebar();
+      return;
+    case "toggleGroup":
+      setGroupCollapsed(v, !groupIsCollapsed(v));
+      sidebar();
+      return;
+    case "acctMove": {
+      if (sidebarOrderBusy) return;
+      const direction = v === "up" ? -1 : v === "down" ? 1 : 0;
+      if (!direction) return;
+      const orderedKeys = moveAccountOrder(snapshot()?.accounts || [], w, direction);
+      if (!orderedKeys) return;
+      sidebarOrderBusy = true;
+      void (async () => {
+        const result = await controller.reorderAllAccounts(orderedKeys);
+        sidebarOrderBusy = false;
+        if (!result.ok) {
+          toast(`调整顺序失败：${shortError(result.error)}`);
+          render(false);
+          return;
+        }
+        render(false);
+      })();
+      return;
+    }
+    case "groupMove": {
+      if (sidebarOrderBusy) return;
+      const direction = v === "up" ? -1 : v === "down" ? 1 : 0;
+      if (!direction) return;
+      const orderedKeys = moveGroupOrder(snapshot()?.accounts || [], w, direction);
+      if (!orderedKeys) return;
+      sidebarOrderBusy = true;
+      void (async () => {
+        const result = await controller.reorderAllAccounts(orderedKeys);
+        sidebarOrderBusy = false;
+        if (!result.ok) {
+          toast(`调整分组顺序失败：${shortError(result.error)}`);
+          render(false);
+          return;
+        }
+        render(false);
+      })();
+      return;
+    }
+    case "sidebarGroupPick": {
+      if (!inspectDraft) return;
+      syncInspectDraftFromDom();
+      const next = normalizeSidebarGroup(v);
+      inspectDraft.sidebarGroup = next;
+      inspectDraft.error = "";
+      const input = $("accountSidebarGroup");
+      if (input) input.value = next;
+      document.querySelectorAll("#accountGroupChips .acctGroupChip").forEach((chip) => {
+        chip.classList.toggle("on", normalizeSidebarGroup(chip.dataset.groupValue) === next);
+      });
+      return;
+    }
     case "tab":
       if (inspectDraft) {
+        syncInspectDraftFromDom();
         inspectDraft.tab = Number(v) || 0;
         inspectDraft.probe = null;
         inspectDraft.error = "";
@@ -4760,6 +5090,7 @@ function act(cmd, el = null) {
       return;
     }
     case "quotaSync":
+      if (inspectDraft) syncInspectDraftFromDom();
       void controller.triggerQuotaSync().then((result) => {
         if (!result.ok) toast(`刷新额度失败：${shortError(result.error)}`);
         else toast("已触发额度同步");
@@ -4849,9 +5180,17 @@ function act(cmd, el = null) {
     case "accountCookieToggle":
       if (inspectDraft) {
         syncInspectDraftFromDom();
-        inspectDraft.cookieOpen = !inspectDraft.cookieOpen;
+        const opening = !inspectDraft.cookieOpen;
+        inspectDraft.cookieOpen = opening;
         inspectDraft.error = "";
         renderInspectSheet();
+        if (opening) {
+          const input = $("accountCookieInput");
+          if (input) {
+            input.scrollIntoView({ block: "nearest" });
+            input.focus({ preventScroll: true });
+          }
+        }
       }
       return;
     case "accountCookieCancel":
@@ -4864,6 +5203,7 @@ function act(cmd, el = null) {
       return;
     case "copyAccountCookie": {
       if (!inspectDraft) return;
+      syncInspectDraftFromDom();
       const acc = accountByKey(inspectDraft.key);
       if (!acc) return;
       void (async () => {
@@ -4924,10 +5264,16 @@ function act(cmd, el = null) {
       renderInspectSheet();
       void (async () => {
         const key = accountKey(acc);
-        const saved = await controller.saveAccountWorkspace(acc, {
-          alias: draft.alias,
+        const patch = {
           defaultRole: draft.defaultRole,
-        });
+          sidebarGroup: draft.sidebarGroup,
+        };
+        if (
+          String(draft.alias || "").trim() !== String(draft.initialAlias || "").trim()
+        ) {
+          patch.alias = draft.alias;
+        }
+        const saved = await controller.saveAccountWorkspace(acc, patch);
         if (!saved.ok) {
           draft.saving = false;
           draft.error = saved.error || "保存失败";
@@ -5405,6 +5751,14 @@ document.addEventListener("input", (e) => {
     else if (openSheet === "renameAccount" && renameDraft) renameDraft.alias = value;
     return;
   }
+  if (id === "accountSidebarGroup" && inspectDraft) {
+    const next = normalizeSidebarGroup(value);
+    inspectDraft.sidebarGroup = next;
+    document.querySelectorAll("#accountGroupChips .acctGroupChip").forEach((chip) => {
+      chip.classList.toggle("on", normalizeSidebarGroup(chip.dataset.groupValue) === next);
+    });
+    return;
+  }
   if (id === "botName" && botDraft) {
     botDraft.alias = value;
     return;
@@ -5831,6 +6185,284 @@ window.addEventListener("resize", () => {
       void syncNativeNow();
     });
   }
+}
+
+// Pointer-based account drag sorting (avoids macOS WKWebView native HTML5 DnD conflicts).
+let suppressSideClick = false;
+
+function clearAccountDropHighlight() {
+  const side = $("side");
+  if (!side) return;
+  side
+    .querySelectorAll(".acctRow.dropBefore, .acctRow.dropAfter")
+    .forEach((row) => row.classList.remove("dropBefore", "dropAfter"));
+  side
+    .querySelectorAll(".acctGroupHead.dropInto")
+    .forEach((head) => head.classList.remove("dropInto"));
+}
+
+function resolveAccountDropTarget(ev, drag) {
+  const side = $("side");
+  if (!side) return null;
+  const sideRect = side.getBoundingClientRect();
+  const listRect = $("lists")?.getBoundingClientRect() || null;
+  const tolX = 24;
+  const withinSide =
+    ev.clientX >= sideRect.left - tolX &&
+    ev.clientX <= sideRect.right + tolX &&
+    ev.clientY >= sideRect.top &&
+    ev.clientY <= sideRect.bottom;
+  const withinList =
+    !listRect || (ev.clientY >= listRect.top && ev.clientY <= listRect.bottom);
+  if (!withinSide || !withinList) return null;
+  const heads = [...side.querySelectorAll(".acctGroupHead")];
+  for (const head of heads) {
+    const rect = head.getBoundingClientRect();
+    if (
+      rect.height > 0 &&
+      ev.clientY >= rect.top &&
+      ev.clientY <= rect.bottom &&
+      ev.clientX >= rect.left - tolX &&
+      ev.clientX <= rect.right + tolX
+    ) {
+      const groupId = normalizeSidebarGroup(head.dataset.groupId);
+      return {
+        targetKey: groupId,
+        placement: "intoGroup",
+        targetGroupOverride: groupId,
+        head,
+      };
+    }
+  }
+  const ownRow =
+    side.querySelector(`.acctRow[data-account-key="${CSS.escape(drag.key)}"]`) || drag.row;
+  if (ownRow) {
+    const rect = ownRow.getBoundingClientRect();
+    if (rect.height > 0 && ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+      return null;
+    }
+  }
+  const rows = [...side.querySelectorAll(".acctRow")].filter(
+    (row) => row.dataset.accountKey !== drag.key && !row.classList.contains("dragging"),
+  );
+  if (!rows.length) {
+    if (!heads.length) return null;
+    let best = null;
+    let bestDist = Infinity;
+    for (const head of heads) {
+      const rect = head.getBoundingClientRect();
+      if (rect.height <= 0) continue;
+      const mid = (rect.top + rect.bottom) / 2;
+      const dist = Math.abs(ev.clientY - mid);
+      if (dist <= rect.height / 2 + 12 && dist < bestDist) {
+        bestDist = dist;
+        best = head;
+      }
+    }
+    if (!best) return null;
+    const groupId = normalizeSidebarGroup(best.dataset.groupId);
+    return {
+      targetKey: groupId,
+      placement: "intoGroup",
+      targetGroupOverride: groupId,
+      head: best,
+    };
+  }
+  let targetRow = null;
+  for (const row of rows) {
+    const rect = row.getBoundingClientRect();
+    if (
+      rect.height > 0 &&
+      ev.clientY >= rect.top &&
+      ev.clientY <= rect.bottom &&
+      ev.clientX >= rect.left - tolX &&
+      ev.clientX <= rect.right + tolX
+    ) {
+      targetRow = row;
+      break;
+    }
+  }
+  if (!targetRow) {
+    let bestDist = Infinity;
+    for (const row of rows) {
+      const rect = row.getBoundingClientRect();
+      if (rect.height <= 0) continue;
+      const mid = (rect.top + rect.bottom) / 2;
+      const dist = Math.abs(ev.clientY - mid);
+      if (dist <= rect.height / 2 + 24 && dist < bestDist) {
+        bestDist = dist;
+        targetRow = row;
+      }
+    }
+  }
+  if (!targetRow) return null;
+  const rect = targetRow.getBoundingClientRect();
+  const placement = ev.clientY < rect.top + rect.height / 2 ? "before" : "after";
+  return {
+    targetKey: targetRow.dataset.accountKey || "",
+    placement,
+    targetGroupOverride: undefined,
+    row: targetRow,
+  };
+}
+
+function applyAccountDropHighlight(drop) {
+  clearAccountDropHighlight();
+  if (!drop) return;
+  if (drop.head) drop.head.classList.add("dropInto");
+  else if (drop.row) {
+    drop.row.classList.add(drop.placement === "before" ? "dropBefore" : "dropAfter");
+  }
+}
+
+async function applyAccountDrop(dragKey, drop) {
+  if (!dragKey || !drop || sidebarOrderBusy) return;
+  const result = computeDropAccountOrder(
+    snapshot()?.accounts || [],
+    dragKey,
+    drop.targetKey,
+    drop.placement,
+    drop.targetGroupOverride,
+  );
+  if (!result.groupChanged && !result.orderChanged) return;
+  const acc = accountByKey(dragKey);
+  if (!acc) return;
+  sidebarOrderBusy = true;
+  try {
+    if (result.groupChanged) {
+      const groupRes = await controller.setAccountSidebarGroup(acc, result.nextGroup);
+      if (!groupRes.ok) {
+        toast(`调整分组失败：${shortError(groupRes.error)}`);
+        render(false);
+        return;
+      }
+    }
+    if (result.groupChanged || result.orderChanged) {
+      const orderRes = await controller.reorderAllAccounts(result.orderedKeys);
+      if (!orderRes.ok) {
+        toast(`调整顺序失败：${shortError(orderRes.error)}`);
+        render(false);
+        return;
+      }
+    }
+    render(false);
+  } finally {
+    sidebarOrderBusy = false;
+  }
+}
+
+{
+  const side = $("side");
+  if (side) {
+    side.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 || sheetOpenBool()) return;
+      const target = ev.target instanceof Element ? ev.target : null;
+      if (!target) return;
+      const row = target.closest(".acctRow");
+      if (!row || !row.dataset.accountKey) return;
+      if (target.closest("button:not(.pick), [data-act]:not(.pick)")) return;
+      if (acctDrag) return;
+      acctDrag = {
+        pointerId: typeof ev.pointerId === "number" ? ev.pointerId : null,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        key: row.dataset.accountKey,
+        row,
+        active: false,
+        drop: null,
+        lastDropKey: "",
+      };
+      suppressSideClick = false;
+    });
+    side.addEventListener(
+      "click",
+      (ev) => {
+        if (!suppressSideClick) return;
+        suppressSideClick = false;
+        ev.preventDefault();
+        ev.stopPropagation();
+      },
+      true,
+    );
+  }
+  const onMove = (ev) => {
+    if (!acctDrag) return;
+    if (
+      acctDrag.pointerId !== null &&
+      typeof ev.pointerId === "number" &&
+      ev.pointerId !== acctDrag.pointerId
+    ) {
+      return;
+    }
+    const dx = ev.clientX - acctDrag.startX;
+    const dy = ev.clientY - acctDrag.startY;
+    if (!acctDrag.active) {
+      if (Math.hypot(dx, dy) <= 6) return;
+      acctDrag.active = true;
+      suppressSideClick = true;
+      $("app")?.classList.add("acctDragging");
+      const currentRow = $("side")?.querySelector(
+        `.acctRow[data-account-key="${CSS.escape(acctDrag.key)}"]`,
+      );
+      if (currentRow) {
+        acctDrag.row = currentRow;
+        currentRow.classList.add("dragging");
+      }
+      if (acctDrag.row && acctDrag.pointerId !== null) {
+        try {
+          acctDrag.row.setPointerCapture(acctDrag.pointerId);
+        } catch {
+          // synthetic pointer events may not have an active pointer id
+        }
+      }
+    }
+    if (typeof ev.preventDefault === "function") ev.preventDefault();
+    const drop = resolveAccountDropTarget(ev, acctDrag);
+    const stamp = drop
+      ? `${drop.placement}:${drop.targetKey}:${drop.row ? drop.row.dataset.accountKey : ""}`
+      : "";
+    if (stamp !== acctDrag.lastDropKey) {
+      acctDrag.drop = drop;
+      acctDrag.lastDropKey = stamp;
+      applyAccountDropHighlight(drop);
+    }
+  };
+  const finish = (ev, cancelled) => {
+    if (!acctDrag) return;
+    if (
+      acctDrag.pointerId !== null &&
+      typeof ev?.pointerId === "number" &&
+      ev.pointerId !== acctDrag.pointerId
+    ) {
+      return;
+    }
+    const drag = acctDrag;
+    acctDrag = null;
+    clearAccountDropHighlight();
+    $("app")?.classList.remove("acctDragging");
+    drag.row?.classList.remove("dragging");
+    if (drag.row && drag.pointerId !== null) {
+      try {
+        drag.row.releasePointerCapture(drag.pointerId);
+      } catch {
+        // ignore release errors
+      }
+    }
+    if (sidebarRenderDeferred) {
+      sidebarRenderDeferred = false;
+      sidebar();
+    }
+    if (!drag.active) return;
+    const shouldSuppress = suppressSideClick;
+    setTimeout(() => {
+      if (suppressSideClick === shouldSuppress) suppressSideClick = false;
+    }, 0);
+    if (cancelled || !drag.drop) return;
+    void applyAccountDrop(drag.key, drag.drop);
+  };
+  window.addEventListener("pointermove", onMove, { passive: false });
+  window.addEventListener("pointerup", (ev) => finish(ev, false));
+  window.addEventListener("pointercancel", (ev) => finish(ev, true));
 }
 
 // ---------- boot ----------

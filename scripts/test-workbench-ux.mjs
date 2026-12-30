@@ -104,6 +104,7 @@ const vite = await createServer({
 const i18n = await vite.ssrLoadModule("/src/i18n.ts");
 const pop = await vite.ssrLoadModule("/src/utils/almaPopovers.ts");
 const ux = await vite.ssrLoadModule("/src/views/workbenchUx.ts");
+const core = await vite.ssrLoadModule("/src/workspace/core.js");
 const { renderAlmaSidebar } = await vite.ssrLoadModule("/src/views/almaSidebar.ts");
 const { GROUP_WORKFLOW_PRESETS } = await vite.ssrLoadModule("/src/views/groupWorkflowPresets.ts");
 await i18n.ensureLanguageLoaded("en");
@@ -726,4 +727,295 @@ console.log("main.ts integration wiring passed.");
   assert.match(css, /height: var\(--alma-topbar-h, 42px\);/);
 }
 console.log("alma-desktop.css visual hierarchy, new components and scoping passed.");
+
+// ---------------------------------------------------------------------------
+// 10. workspace/core.js：侧栏分组首现顺序与排序 / 跨组拖拽纯函数
+// ---------------------------------------------------------------------------
+{
+  const acc = (uuid, sidebarGroup) => ({ providerId: "muse", uuid, sidebarGroup });
+  const keysOf = (list) => list.map((a) => core.accountKey(a));
+  const applyOrder = (list, keys) => {
+    const byKey = new Map(list.map((a) => [core.accountKey(a), a]));
+    return keys.map((k) => byKey.get(k));
+  };
+  const sectionIds = (list) =>
+    core.sidebarAccountSections(list).sections.map((section) => section.id);
+
+  // normalizeSidebarGroup：去控制字符与首尾空白，最多 16 个字符，空串归一为空分组。
+  assert.equal(core.normalizeSidebarGroup(""), "");
+  assert.equal(core.normalizeSidebarGroup(null), "");
+  assert.equal(core.normalizeSidebarGroup("  主力\r\n工作\t "), "主力工作");
+  assert.equal(
+    core.normalizeSidebarGroup("一二三四五六七八九十一二三四五六七八"),
+    "一二三四五六七八九十一二三四五六",
+  );
+
+  // existingSidebarGroups：按首次出现顺序去重，忽略空分组。
+  const groupSource = [
+    acc("u1", ""),
+    acc("u2", "主力工作"),
+    acc("u3", "  日常聊天 "),
+    acc("u4", "主力工作"),
+    acc("u5", ""),
+    acc("u6", "备用"),
+  ];
+  assert.deepEqual(core.existingSidebarGroups(groupSource), ["主力工作", "日常聊天", "备用"]);
+  assert.deepEqual(core.existingSidebarGroups([acc("x", ""), acc("y", "  ")]), []);
+
+  // sidebarAccountSections：没有命名分组时保持平铺；有命名分组时「未分组」按首次出现顺序参与。
+  const flatView = core.sidebarAccountSections([acc("a", ""), acc("b", "")]);
+  assert.equal(flatView.grouped, false);
+  assert.equal(flatView.sections.length, 1);
+  assert.equal(flatView.sections[0].id, "");
+  assert.equal(flatView.sections[0].label, "");
+  assert.equal(flatView.sections[0].ungrouped, true);
+  assert.deepEqual(flatView.sections[0].accounts.map((a) => a.uuid), ["a", "b"]);
+
+  const mixedAccounts = [
+    acc("a", ""),
+    acc("b", "主力工作"),
+    acc("c", "日常聊天"),
+    acc("d", ""),
+    acc("e", "主力工作"),
+    acc("f", "备用"),
+  ];
+  const mixedView = core.sidebarAccountSections(mixedAccounts);
+  assert.equal(mixedView.grouped, true);
+  assert.deepEqual(
+    mixedView.sections.map((s) => s.id),
+    ["", "主力工作", "日常聊天", "备用"],
+    "未分组应和命名分组一起按首次出现顺序排列（置顶）",
+  );
+  assert.deepEqual(
+    mixedView.sections.map((s) => s.label),
+    ["未分组", "主力工作", "日常聊天", "备用"],
+  );
+  assert.deepEqual(mixedView.sections.map((s) => s.ungrouped), [true, false, false, false]);
+  assert.deepEqual(
+    mixedView.sections.map((s) => s.accounts.map((a) => a.uuid)),
+    [["a", "d"], ["b", "e"], ["c"], ["f"]],
+  );
+  assert.deepEqual(
+    sectionIds([acc("x", "主力工作"), acc("y", ""), acc("z", "日常聊天")]),
+    ["主力工作", "", "日常聊天"],
+    "未分组也可位于中间",
+  );
+
+  // moveAccountOrder：平铺与分组内移动；不跨组，边界返回 null。
+  const flatAccounts = [acc("a", ""), acc("b", ""), acc("c", "")];
+  assert.deepEqual(core.moveAccountOrder(flatAccounts, "muse:b", -1), [
+    "muse:b",
+    "muse:a",
+    "muse:c",
+  ]);
+  assert.deepEqual(core.moveAccountOrder(flatAccounts, "muse:b", 1), [
+    "muse:a",
+    "muse:c",
+    "muse:b",
+  ]);
+  assert.equal(core.moveAccountOrder(flatAccounts, "muse:a", -1), null);
+  assert.equal(core.moveAccountOrder(flatAccounts, "muse:c", 1), null);
+  assert.equal(core.moveAccountOrder(flatAccounts, "muse:missing", 1), null);
+
+  const groupedAccounts = [
+    acc("a", "主力工作"),
+    acc("b", "主力工作"),
+    acc("c", "日常聊天"),
+    acc("d", "日常聊天"),
+    acc("e", ""),
+  ];
+  assert.deepEqual(core.moveAccountOrder(groupedAccounts, "muse:b", -1), [
+    "muse:b",
+    "muse:a",
+    "muse:c",
+    "muse:d",
+    "muse:e",
+  ]);
+  assert.deepEqual(core.moveAccountOrder(groupedAccounts, "muse:c", 1), [
+    "muse:a",
+    "muse:b",
+    "muse:d",
+    "muse:c",
+    "muse:e",
+  ]);
+  assert.equal(core.moveAccountOrder(groupedAccounts, "muse:a", -1), null);
+  assert.equal(core.moveAccountOrder(groupedAccounts, "muse:b", 1), null);
+  assert.equal(core.moveAccountOrder(groupedAccounts, "muse:d", 1), null);
+  assert.equal(core.moveAccountOrder(groupedAccounts, "muse:e", -1), null);
+
+  // moveGroupOrder：未分组上移与命名分组下移后，按返回 key 重排账号再渲染，
+  // sidebarAccountSections 的展示顺序必须与预期完全一致。
+  const renderAfterOrder = (list, keys) => {
+    const reordered = applyOrder(list, keys);
+    const view = core.sidebarAccountSections(reordered);
+    return {
+      keys: keysOf(reordered),
+      ids: view.sections.map((s) => s.id),
+      groups: view.sections.map((s) => s.accounts.map((a) => a.uuid)),
+    };
+  };
+  const groupOrderAccounts = [
+    acc("a", "主力工作"),
+    acc("b", "主力工作"),
+    acc("c", "备用"),
+    acc("d", "备用"),
+    acc("e", ""),
+  ];
+  assert.deepEqual(sectionIds(groupOrderAccounts), ["主力工作", "备用", ""]);
+  const ungroupedUp = core.moveGroupOrder(groupOrderAccounts, "", -1);
+  assert.deepEqual(ungroupedUp, ["muse:a", "muse:b", "muse:e", "muse:c", "muse:d"]);
+  assert.deepEqual(renderAfterOrder(groupOrderAccounts, ungroupedUp), {
+    keys: ["muse:a", "muse:b", "muse:e", "muse:c", "muse:d"],
+    ids: ["主力工作", "", "备用"],
+    groups: [["a", "b"], ["e"], ["c", "d"]],
+  });
+  const namedDown = core.moveGroupOrder(groupOrderAccounts, "主力工作", 1);
+  assert.deepEqual(namedDown, ["muse:c", "muse:d", "muse:a", "muse:b", "muse:e"]);
+  assert.deepEqual(renderAfterOrder(groupOrderAccounts, namedDown), {
+    keys: ["muse:c", "muse:d", "muse:a", "muse:b", "muse:e"],
+    ids: ["备用", "主力工作", ""],
+    groups: [["c", "d"], ["a", "b"], ["e"]],
+  });
+  // 未分组位于中间时同样可上移 / 命名分组可下移。
+  const middleGroupAccounts = [acc("a", "主力工作"), acc("b", ""), acc("c", "备用")];
+  assert.deepEqual(sectionIds(middleGroupAccounts), ["主力工作", "", "备用"]);
+  const middleUngroupedUp = core.moveGroupOrder(middleGroupAccounts, "", -1);
+  assert.deepEqual(middleUngroupedUp, ["muse:b", "muse:a", "muse:c"]);
+  assert.deepEqual(renderAfterOrder(middleGroupAccounts, middleUngroupedUp).ids, [
+    "",
+    "主力工作",
+    "备用",
+  ]);
+  const middleRenamedDown = core.moveGroupOrder(middleGroupAccounts, "主力工作", 1);
+  assert.deepEqual(middleRenamedDown, ["muse:b", "muse:a", "muse:c"]);
+  assert.deepEqual(renderAfterOrder(middleGroupAccounts, middleRenamedDown).ids, [
+    "",
+    "主力工作",
+    "备用",
+  ]);
+  assert.equal(core.moveGroupOrder(groupOrderAccounts, "主力工作", -1), null);
+  assert.equal(core.moveGroupOrder(groupOrderAccounts, "", 1), null);
+  assert.equal(core.moveGroupOrder(groupOrderAccounts, "不存在", 1), null);
+  assert.equal(core.moveGroupOrder([acc("a", ""), acc("b", "")], "", 1), null);
+
+  // computeDropAccountOrder：组内排序、跨组改分组、拖到分组头、无变化 noop。
+  const dropAccounts = [
+    acc("a", "主力工作"),
+    acc("b", "主力工作"),
+    acc("c", "日常聊天"),
+    acc("d", ""),
+  ];
+  assert.deepEqual(
+    core.computeDropAccountOrder(dropAccounts, "muse:a", "muse:b", "after", undefined),
+    {
+      orderedKeys: ["muse:b", "muse:a", "muse:c", "muse:d"],
+      nextGroup: "主力工作",
+      groupChanged: false,
+      orderChanged: true,
+    },
+  );
+  assert.deepEqual(
+    core.computeDropAccountOrder(dropAccounts, "muse:a", "muse:b", "before", undefined),
+    {
+      orderedKeys: ["muse:a", "muse:b", "muse:c", "muse:d"],
+      nextGroup: "主力工作",
+      groupChanged: false,
+      orderChanged: false,
+    },
+  );
+  assert.deepEqual(
+    core.computeDropAccountOrder(dropAccounts, "muse:a", "muse:c", "after", undefined),
+    {
+      orderedKeys: ["muse:b", "muse:c", "muse:a", "muse:d"],
+      nextGroup: "日常聊天",
+      groupChanged: true,
+      orderChanged: true,
+    },
+  );
+  assert.deepEqual(
+    core.computeDropAccountOrder(dropAccounts, "muse:a", "muse:c", "before", undefined),
+    {
+      orderedKeys: ["muse:b", "muse:a", "muse:c", "muse:d"],
+      nextGroup: "日常聊天",
+      groupChanged: true,
+      orderChanged: true,
+    },
+  );
+  // 拖到「未分组」分组头：保留分组顺序，未分组已存在则加入并移到对应位置。
+  assert.deepEqual(
+    core.computeDropAccountOrder(dropAccounts, "muse:a", "", "intoGroup", ""),
+    {
+      orderedKeys: ["muse:b", "muse:c", "muse:d", "muse:a"],
+      nextGroup: "",
+      groupChanged: true,
+      orderChanged: true,
+    },
+  );
+  // 拖到命名分组头：放入该分组末尾。
+  const intoNamed = core.computeDropAccountOrder(
+    dropAccounts,
+    "muse:d",
+    "主力工作",
+    "intoGroup",
+    "主力工作",
+  );
+  assert.deepEqual(intoNamed, {
+    orderedKeys: ["muse:a", "muse:b", "muse:d", "muse:c"],
+    nextGroup: "主力工作",
+    groupChanged: true,
+    orderChanged: true,
+  });
+  // 拖到自身且分组未变：noop。
+  assert.deepEqual(
+    core.computeDropAccountOrder(dropAccounts, "muse:a", "muse:a", "after", undefined),
+    {
+      orderedKeys: ["muse:a", "muse:b", "muse:c", "muse:d"],
+      nextGroup: "主力工作",
+      groupChanged: false,
+      orderChanged: false,
+    },
+  );
+  // 目标不存在 / 被拖账号不存在：返回原顺序。
+  assert.deepEqual(
+    core.computeDropAccountOrder(dropAccounts, "muse:missing", "muse:a", "after", undefined),
+    {
+      orderedKeys: ["muse:a", "muse:b", "muse:c", "muse:d"],
+      nextGroup: "",
+      groupChanged: false,
+      orderChanged: false,
+    },
+  );
+  assert.deepEqual(
+    core.computeDropAccountOrder(dropAccounts, "muse:a", "muse:none", "after", undefined),
+    {
+      orderedKeys: ["muse:a", "muse:b", "muse:c", "muse:d"],
+      nextGroup: "主力工作",
+      groupChanged: false,
+      orderChanged: false,
+    },
+  );
+  // 将唯一未分组账号拖入命名分组后，按结果重排并改组时应只保留仍非空的分组。
+  const afterCross = core.computeDropAccountOrder(
+    dropAccounts,
+    "muse:d",
+    "muse:a",
+    "after",
+    undefined,
+  );
+  assert.deepEqual(afterCross, {
+    orderedKeys: ["muse:a", "muse:d", "muse:b", "muse:c"],
+    nextGroup: "主力工作",
+    groupChanged: true,
+    orderChanged: true,
+  });
+  const crossApplied = applyOrder(dropAccounts, afterCross.orderedKeys).map((item) =>
+    item.uuid === "d" ? { ...item, sidebarGroup: afterCross.nextGroup } : item,
+  );
+  assert.deepEqual(sectionIds(crossApplied), ["主力工作", "日常聊天"]);
+  assert.deepEqual(
+    core.sidebarAccountSections(crossApplied).sections[0].accounts.map((a) => a.uuid),
+    ["a", "d", "b"],
+  );
+}
+console.log("workspace/core.js sidebar grouping and ordering passed.");
 console.log("All workbench UX checks passed.");

@@ -76,6 +76,204 @@ export function sameAccountMember(memberKey, acc) {
   return Boolean(base && base.providerId === acc.providerId && base.uuid === acc.uuid);
 }
 
+// ---- sidebar grouping & ordering (pure) ----
+
+export function normalizeSidebarGroup(raw) {
+  const cleaned = String(raw ?? "")
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
+    .trim();
+  return Array.from(cleaned).slice(0, 16).join("").trim();
+}
+
+export function existingSidebarGroups(accounts) {
+  const out = [];
+  const seen = new Set();
+  for (const acc of Array.isArray(accounts) ? accounts : []) {
+    const group = normalizeSidebarGroup(acc?.sidebarGroup);
+    if (!group || seen.has(group)) continue;
+    seen.add(group);
+    out.push(group);
+  }
+  return out;
+}
+
+export function sidebarAccountSections(accounts) {
+  const list = Array.isArray(accounts) ? accounts : [];
+  const groups = existingSidebarGroups(list);
+  if (!groups.length) {
+    return {
+      grouped: false,
+      sections: [{ id: "", label: "", ungrouped: true, accounts: [...list] }],
+    };
+  }
+  const byGroup = new Map();
+  for (const acc of list) {
+    const group = normalizeSidebarGroup(acc?.sidebarGroup);
+    if (!byGroup.has(group)) byGroup.set(group, []);
+    byGroup.get(group).push(acc);
+  }
+  const sections = [...byGroup.entries()].map(([group, accs]) => ({
+    id: group,
+    label: group || "未分组",
+    ungrouped: !group,
+    accounts: accs,
+  }));
+  return { grouped: true, sections };
+}
+
+function sectionAccountKeys(sections) {
+  return sections.flatMap((section) => section.accounts.map((acc) => accountKey(acc)));
+}
+
+export function moveAccountOrder(accounts, key, direction) {
+  const dir = Number(direction) < 0 ? -1 : Number(direction) > 0 ? 1 : 0;
+  if (!dir) return null;
+  const view = sidebarAccountSections(accounts);
+  const sections = view.sections.map((section) => ({
+    ...section,
+    accounts: [...section.accounts],
+  }));
+  if (!view.grouped) {
+    const flat = sections[0].accounts;
+    const idx = flat.findIndex((acc) => accountKey(acc) === key);
+    if (idx < 0) return null;
+    const next = idx + dir;
+    if (next < 0 || next >= flat.length) return null;
+    [flat[idx], flat[next]] = [flat[next], flat[idx]];
+    return flat.map((acc) => accountKey(acc));
+  }
+  const section = sections.find((item) =>
+    item.accounts.some((acc) => accountKey(acc) === key),
+  );
+  if (!section) return null;
+  const idx = section.accounts.findIndex((acc) => accountKey(acc) === key);
+  const next = idx + dir;
+  if (next < 0 || next >= section.accounts.length) return null;
+  [section.accounts[idx], section.accounts[next]] = [
+    section.accounts[next],
+    section.accounts[idx],
+  ];
+  return sectionAccountKeys(sections);
+}
+
+export function moveGroupOrder(accounts, groupId, direction) {
+  const dir = Number(direction) < 0 ? -1 : Number(direction) > 0 ? 1 : 0;
+  if (!dir) return null;
+  const view = sidebarAccountSections(accounts);
+  if (!view.grouped) return null;
+  const sections = view.sections.map((section) => ({
+    ...section,
+    accounts: [...section.accounts],
+  }));
+  const id = normalizeSidebarGroup(groupId);
+  const idx = sections.findIndex((section) => section.id === id);
+  if (idx < 0) return null;
+  const next = idx + dir;
+  if (next < 0 || next >= sections.length) return null;
+  [sections[idx], sections[next]] = [sections[next], sections[idx]];
+  return sectionAccountKeys(sections);
+}
+
+export function computeDropAccountOrder(
+  accounts,
+  draggedKey,
+  targetKey,
+  placement,
+  targetGroupOverride,
+) {
+  const list = Array.isArray(accounts) ? accounts : [];
+  const beforeKeys = sectionAccountKeys(sidebarAccountSections(list).sections);
+  const noop = (nextGroup = "", groupChanged = false) => ({
+    orderedKeys: beforeKeys,
+    nextGroup,
+    groupChanged,
+    orderChanged: false,
+  });
+  const drag = list.find((acc) => accountKey(acc) === draggedKey);
+  if (!drag) return noop("", false);
+  const dragGroup = normalizeSidebarGroup(drag.sidebarGroup);
+  const mode =
+    placement === "before" || placement === "after" || placement === "intoGroup"
+      ? placement
+      : "after";
+  const targetAcc = targetKey
+    ? list.find((acc) => accountKey(acc) === targetKey) || null
+    : null;
+  let nextGroup = dragGroup;
+  if (targetGroupOverride !== undefined && targetGroupOverride !== null) {
+    nextGroup = normalizeSidebarGroup(targetGroupOverride);
+  } else if (mode === "intoGroup") {
+    nextGroup = targetAcc
+      ? normalizeSidebarGroup(targetAcc.sidebarGroup)
+      : normalizeSidebarGroup(targetKey);
+  } else if (targetAcc) {
+    nextGroup = normalizeSidebarGroup(targetAcc.sidebarGroup);
+  } else {
+    return noop(dragGroup, false);
+  }
+  const groupChanged = nextGroup !== dragGroup;
+  // 保留原分组顺序；只把被拖动账号从旧分组移到目标分组（新分组追加到末尾）。
+  const sections = sidebarAccountSections(list).sections.map((section) => ({
+    ...section,
+    accounts: section.accounts.filter((acc) => accountKey(acc) !== draggedKey),
+  }));
+  const dragAcc = drag;
+
+  const findOrCreateSection = (groupId) => {
+    let section = sections.find((item) => item.id === groupId);
+    if (!section) {
+      section = {
+        id: groupId,
+        label: groupId === "" ? "未分组" : groupId,
+        ungrouped: groupId === "",
+        accounts: [],
+      };
+      sections.push(section);
+    }
+    return section;
+  };
+
+  if (mode === "intoGroup") {
+    findOrCreateSection(nextGroup).accounts.push(dragAcc);
+  } else if (targetKey === draggedKey) {
+    if (!groupChanged) {
+      return {
+        orderedKeys: beforeKeys,
+        nextGroup,
+        groupChanged: false,
+        orderChanged: false,
+      };
+    }
+    findOrCreateSection(nextGroup).accounts.push(dragAcc);
+  } else {
+    const targetAccGroup = targetAcc ? normalizeSidebarGroup(targetAcc.sidebarGroup) : "";
+    if (targetAcc && nextGroup !== targetAccGroup) {
+      // 明确覆盖为目标分组时，无法跨组定位到目标行，放入目标分组末尾保持分组一致。
+      findOrCreateSection(nextGroup).accounts.push(dragAcc);
+    } else {
+      let targetSection = null;
+      let targetIndex = -1;
+      for (const section of sections) {
+        const idx = section.accounts.findIndex((acc) => accountKey(acc) === targetKey);
+        if (idx >= 0) {
+          targetSection = section;
+          targetIndex = idx;
+          break;
+        }
+      }
+      if (!targetSection) return noop(dragGroup, false);
+      const insertAt = mode === "before" ? targetIndex : targetIndex + 1;
+      targetSection.accounts.splice(insertAt, 0, dragAcc);
+    }
+  }
+
+  const orderedKeys = sectionAccountKeys(sections);
+  const orderChanged =
+    orderedKeys.length !== beforeKeys.length ||
+    orderedKeys.some((key, idx) => key !== beforeKeys[idx]);
+  return { orderedKeys, nextGroup, groupChanged, orderChanged };
+}
+
 export function artIndex(key) {
   return hashString(key) % ART_COUNT;
 }

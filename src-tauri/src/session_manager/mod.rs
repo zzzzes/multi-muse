@@ -6226,6 +6226,7 @@ impl SessionManager {
           tags: Vec::new(),
           color: None,
           default_role: None,
+          sidebar_group: None,
           proxy_auto_align: None,
           proxy_dns_remote: None,
           proxy_block_ipv6: None,
@@ -9925,6 +9926,9 @@ impl SessionManager {
     raw_provider: &str,
     ordered_uuids: Vec<String>,
   ) -> Result<ManagerSnapshot, String> {
+    if raw_provider.trim() == "*" {
+      return self.reorder_all_accounts(ordered_uuids).await;
+    }
     let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     let mut locked = self.inner.lock().await;
     if !locked.conflicts.is_empty() {
@@ -9986,6 +9990,95 @@ impl SessionManager {
     self.mark_store_dirty();
     let locked = self.inner.lock().await;
     Ok(Self::snapshot_from_locked(&locked))
+  }
+
+  async fn reorder_all_accounts(&self, ordered_keys: Vec<String>) -> Result<ManagerSnapshot, String> {
+    let mut locked = self.inner.lock().await;
+    if !locked.conflicts.is_empty() {
+      return Err("存在 UUID 归属冲突，请先处理冲突后再调整顺序".to_string());
+    }
+    let total = locked.store.accounts.len();
+    if ordered_keys.len() != total {
+      return Err("账号数量变化，请刷新后重试".to_string());
+    }
+    let existing_by_key: HashMap<String, usize> = locked
+      .store
+      .accounts
+      .iter()
+      .enumerate()
+      .map(|(idx, acc)| (format!("{}:{}", acc.provider_id.as_str(), acc.uuid), idx))
+      .collect();
+    if existing_by_key.len() != total {
+      return Err("存在重复的账号记录，请先处理".to_string());
+    }
+    let mut seen = HashSet::with_capacity(total);
+    let mut order_indices = Vec::with_capacity(total);
+    for raw in ordered_keys {
+      let raw = raw.trim();
+      let Some((raw_pid, raw_uuid)) = raw.split_once(':') else {
+        return Err("无效的账号排序项".to_string());
+      };
+      let provider_id =
+        ProviderId::parse(raw_pid).ok_or_else(|| "无效的服务标识".to_string())?;
+      let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+      let key = format!("{}:{}", provider_id.as_str(), uuid);
+      if !seen.insert(key.clone()) {
+        return Err("存在重复的账号排序项".to_string());
+      }
+      let &src_idx = existing_by_key
+        .get(&key)
+        .ok_or_else(|| "账号列表已变更，请刷新后重试".to_string())?;
+      order_indices.push(src_idx);
+    }
+    if order_indices.len() != total || seen.len() != total {
+      return Err("账号列表已变更，请刷新后重试".to_string());
+    }
+    let unchanged = order_indices
+      .iter()
+      .enumerate()
+      .all(|(slot, &src_idx)| slot == src_idx);
+    if unchanged {
+      return Ok(Self::snapshot_from_locked(&locked));
+    }
+    let previous_keys: Vec<(ProviderId, String)> = locked
+      .store
+      .accounts
+      .iter()
+      .map(|acc| (acc.provider_id.clone(), acc.uuid.clone()))
+      .collect();
+    let reordered: Vec<AccountRecord> = order_indices
+      .iter()
+      .map(|&idx| locked.store.accounts[idx].clone())
+      .collect();
+    locked.store.accounts = reordered;
+    let save_rev = self.bump_store_disk_revision();
+    drop(locked);
+    if let Err(err) = self.persist_store_serialized(save_rev).await {
+      let mut locked = self.inner.lock().await;
+      Self::restore_all_account_order_locked(&mut locked.store.accounts, &previous_keys);
+      return Err(err);
+    }
+    self.mark_store_dirty();
+    let locked = self.inner.lock().await;
+    Ok(Self::snapshot_from_locked(&locked))
+  }
+
+  fn restore_all_account_order_locked(
+    accounts: &mut Vec<AccountRecord>,
+    previous_keys: &[(ProviderId, String)],
+  ) {
+    let mut current = std::mem::take(accounts);
+    let mut restored: Vec<AccountRecord> = Vec::with_capacity(current.len());
+    for (provider_id, uuid) in previous_keys {
+      if let Some(pos) = current
+        .iter()
+        .position(|acc| acc.provider_id == *provider_id && acc.uuid == *uuid)
+      {
+        restored.push(current.remove(pos));
+      }
+    }
+    restored.extend(current);
+    *accounts = restored;
   }
 
   fn restore_provider_account_order_locked(

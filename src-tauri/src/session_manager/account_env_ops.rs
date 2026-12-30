@@ -8,8 +8,8 @@
 use super::*;
 use crate::account_env::{self, FingerprintProfile};
 use crate::storage::{
-  normalize_account_color, normalize_account_tags, PROXY_MODE_MANUAL, PROXY_MODE_POOL,
-  PROXY_MODE_SYSTEM,
+  normalize_account_color, normalize_account_tags, normalize_sidebar_group, PROXY_MODE_MANUAL,
+  PROXY_MODE_POOL, PROXY_MODE_SYSTEM,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
@@ -165,6 +165,9 @@ pub struct AccountWorkspacePatch {
   /// 账号默认角色 / 人设提示词（空字符串表示清除）。
   #[serde(default)]
   pub default_role: Option<String>,
+  /// 侧栏分组名（None 表示不改动，空字符串表示清除，其他值按规范化后保存）。
+  #[serde(default)]
+  pub sidebar_group: Option<String>,
   #[serde(default)]
   pub custom_avatar: Option<String>,
   #[serde(default)]
@@ -322,6 +325,18 @@ impl SessionManager {
     raw_uuid: &str,
     patch: AccountWorkspacePatch,
   ) -> Result<ManagerSnapshot, String> {
+    self
+      .update_account_workspace_settings_with_app(Some(app), raw_provider, raw_uuid, patch)
+      .await
+  }
+
+  pub(super) async fn update_account_workspace_settings_with_app(
+    self: &Arc<Self>,
+    app: Option<&AppHandle>,
+    raw_provider: &str,
+    raw_uuid: &str,
+    patch: AccountWorkspacePatch,
+  ) -> Result<ManagerSnapshot, String> {
     let provider_id =
       ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
@@ -338,23 +353,12 @@ impl SessionManager {
         .cloned()
         .ok_or_else(|| "未找到匹配的账号记录".to_string())?
     };
-    let prev_mode = account_proxy_mode(&prev);
-    let requested_mode = patch
-      .proxy_mode
-      .as_deref()
-      .map(|s| s.trim().to_ascii_lowercase())
-      .filter(|s| {
-        matches!(
-          s.as_str(),
-          PROXY_MODE_POOL | PROXY_MODE_MANUAL | PROXY_MODE_SYSTEM
-        )
-      })
-      .unwrap_or_else(|| prev_mode.clone());
     let alias_patch = patch
       .alias
       .as_deref()
       .map(str::trim)
       .filter(|s| !s.is_empty());
+    let alias_changed = alias_patch.is_some_and(|alias| alias != prev.alias);
     let tags_update = patch.tags.clone().map(normalize_account_tags);
     let color_update: Option<Option<String>> = match patch.color.as_deref() {
       Some("") => Some(None),
@@ -376,7 +380,121 @@ impl SessionManager {
       Some(raw) => Some(crate::storage::validate_and_normalize_custom_avatar(raw)?),
       None => None,
     };
-
+    let sidebar_group_update: Option<Option<String>> = patch
+      .sidebar_group
+      .as_deref()
+      .map(normalize_sidebar_group);
+    let env_patch_requested = patch.proxy_mode.is_some()
+      || patch.proxy_url.is_some()
+      || patch.proxy_pool_id.is_some()
+      || patch.proxy_pool_node_id.is_some()
+      || patch.proxy_via_relay.is_some()
+      || patch.timezone.is_some()
+      || patch.locale.is_some()
+      || patch.proxy_auto_align.is_some()
+      || patch.proxy_dns_remote.is_some()
+      || patch.proxy_block_ipv6.is_some()
+      || patch.webrtc_guard.is_some()
+      || patch.proxy_verified.is_some()
+      || patch.proxy_probe_token.is_some();
+    // 纯资料字段更新（sidebarGroup / 标签 / 颜色 / 默认角色 / 头像，且别名未变）：
+    // 不进入代理测活门禁、出口校验或 WebView 重建流程，直接原子落盘并回滚失败变更。
+    if !env_patch_requested
+      && patch.keep_ready.is_none()
+      && patch.lightweight_chat.is_none()
+      && !alias_changed
+    {
+      let mut locked = self.inner.lock().await;
+      let Some(cur) = locked
+        .store
+        .accounts
+        .iter_mut()
+        .find(|a| a.provider_id == provider_id && a.uuid == uuid)
+      else {
+        return Err("未找到匹配的账号记录".to_string());
+      };
+      let prev_sidebar_group = cur.sidebar_group.clone();
+      let prev_tags = cur.tags.clone();
+      let prev_color = cur.color.clone();
+      let prev_default_role = cur.default_role.clone();
+      let prev_custom_avatar = cur.custom_avatar.clone();
+      let mut changed = false;
+      if let Some(group) = &sidebar_group_update {
+        if cur.sidebar_group != *group {
+          cur.sidebar_group = group.clone();
+          changed = true;
+        }
+      }
+      if let Some(tags) = &tags_update {
+        if cur.tags != *tags {
+          cur.tags = tags.clone();
+          changed = true;
+        }
+      }
+      if let Some(color) = &color_update {
+        if cur.color != *color {
+          cur.color = color.clone();
+          changed = true;
+        }
+      }
+      if let Some(role) = &default_role_update {
+        if cur.default_role != *role {
+          cur.default_role = role.clone();
+          changed = true;
+        }
+      }
+      if let Some(avatar) = &custom_avatar_update {
+        if cur.custom_avatar != *avatar {
+          cur.custom_avatar = avatar.clone();
+          changed = true;
+        }
+      }
+      if !changed {
+        return Ok(Self::snapshot_from_locked(&locked));
+      }
+      let save_rev = self.bump_store_disk_revision();
+      drop(locked);
+      if let Err(err) = self.persist_store_serialized(save_rev).await {
+        let mut locked = self.inner.lock().await;
+        if let Some(cur) = locked
+          .store
+          .accounts
+          .iter_mut()
+          .find(|a| a.provider_id == provider_id && a.uuid == uuid)
+        {
+          cur.sidebar_group = prev_sidebar_group;
+          cur.tags = prev_tags;
+          cur.color = prev_color;
+          cur.default_role = prev_default_role;
+          cur.custom_avatar = prev_custom_avatar;
+        }
+        return Err(err);
+      }
+      self.mark_store_dirty();
+      let snap = {
+        let locked = self.inner.lock().await;
+        Self::snapshot_from_locked(&locked)
+      };
+      if let Some(app) = app {
+        self.emit_snapshot(app, &snap);
+      }
+      return Ok(snap);
+    }
+    let Some(app) = app else {
+      return Err("缺少应用运行时上下文".to_string());
+    };
+    let prev_mode = account_proxy_mode(&prev);
+    let requested_mode = patch
+      .proxy_mode
+      .as_deref()
+      .map(|s| s.trim().to_ascii_lowercase())
+      .filter(|s| {
+        matches!(
+          s.as_str(),
+          PROXY_MODE_POOL | PROXY_MODE_MANUAL | PROXY_MODE_SYSTEM
+        )
+      })
+      .unwrap_or_else(|| prev_mode.clone());
     let (proxy_url, pool_id, pool_node_id, via_relay) = match requested_mode.as_str() {
       PROXY_MODE_POOL => {
         let pid = patch
@@ -505,6 +623,9 @@ impl SessionManager {
         if let Some(role) = &default_role_update {
           cur.default_role = role.clone();
         }
+        if let Some(group) = &sidebar_group_update {
+          cur.sidebar_group = group.clone();
+        }
         if let Some(avatar) = &custom_avatar_update {
           cur.custom_avatar = avatar.clone();
         }
@@ -555,7 +676,7 @@ impl SessionManager {
       } else {
         None
       };
-      self
+      if let Err(err) = self
         .update_account_settings(
           app,
           provider_id.as_str(),
@@ -570,7 +691,19 @@ impl SessionManager {
           patch.lightweight_chat,
           patch.keep_ready,
         )
-        .await?;
+        .await
+      {
+        let mut locked = self.inner.lock().await;
+        if let Some(cur) = locked
+          .store
+          .accounts
+          .iter_mut()
+          .find(|a| a.provider_id == provider_id && a.uuid == uuid)
+        {
+          cur.sidebar_group = prev.sidebar_group.clone();
+        }
+        return Err(err);
+      }
     }
 
     {
@@ -598,6 +731,9 @@ impl SessionManager {
       }
       if let Some(role) = &default_role_update {
         cur.default_role = role.clone();
+      }
+      if let Some(group) = &sidebar_group_update {
+        cur.sidebar_group = group.clone();
       }
       if let Some(avatar) = &custom_avatar_update {
         cur.custom_avatar = avatar.clone();

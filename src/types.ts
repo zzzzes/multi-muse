@@ -472,6 +472,8 @@ export interface AccountRecord {
   tags?: string[];
   color?: string | null;
   defaultRole?: string | null;
+  /** 侧栏自定义分组名；空 / null 表示未分组。 */
+  sidebarGroup?: string | null;
   customAvatar?: string | null;
   proxyAutoAlign?: boolean | null;
   proxyDnsRemote?: boolean | null;
@@ -1064,6 +1066,7 @@ export interface AccountWorkspacePatch {
   tags?: string[] | null;
   color?: string | null;
   defaultRole?: string | null;
+  sidebarGroup?: string | null;
   customAvatar?: string | null;
   proxyMode?: "pool" | "manual" | "system" | null;
   proxyUrl?: string | null;

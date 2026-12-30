@@ -667,6 +667,10 @@ impl SessionManager {
         incoming.uuid = norm_uuid.clone();
         incoming.agent_name =
           Self::sanitize_synced_agent_name(&incoming.provider_id, incoming.agent_name.as_deref());
+        incoming.sidebar_group = incoming
+          .sidebar_group
+          .as_deref()
+          .and_then(crate::storage::normalize_sidebar_group);
         if locked.store.accounts.iter().any(|existing| {
           existing.uuid == norm_uuid && existing.provider_id != incoming.provider_id
         }) {

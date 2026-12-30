@@ -64,6 +64,37 @@ html[data-platform="windows"] .winControls{display:flex}
 .acctRow .acctReset{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)}
 .acctRow .pick{padding:7px 2px 7px 8px;gap:8px}
 .acctRow>.icon{padding:5px;margin-right:2px;flex:none}
+.secTools{display:flex;align-items:center;gap:2px}
+.secAct{height:22px;padding:0 8px;font-size:11px;font-weight:560;line-height:1;color:var(--muted);border:1px solid var(--line);background:var(--card);border-radius:7px}
+.secAct:hover{color:var(--jade);background:var(--mint);border-color:color-mix(in srgb,var(--jade) 35%,var(--line))}
+.secAct.on{color:var(--jade);background:var(--mint);border-color:var(--jade);font-weight:650}
+.acctOrganizeHint{font-size:11px;line-height:1.5;color:var(--muted);padding:4px 7px 5px;margin:2px 0 5px;border-radius:8px;background:color-mix(in srgb,var(--mint) 55%,transparent)}
+.acctGroup{margin:2px 0}
+.acctGroupHead{display:flex;align-items:center;gap:3px;min-height:24px;padding:2px 2px 2px 5px;border-top:1px solid var(--line);border-radius:8px;color:var(--muted)}
+.acctGroupHead.ungrouped{color:color-mix(in srgb,var(--muted) 86%,var(--ink))}
+.acctGroupToggle{flex:1;min-width:0;justify-content:flex-start;gap:5px;padding:2px 3px;font-size:11.5px;font-weight:580;color:inherit;border-radius:6px}
+.acctGroupToggle:hover{background:var(--hover);color:var(--ink)}
+.acctGroupArrow{width:10px;flex:none;text-align:center;font-size:10px;line-height:1;color:var(--muted)}
+.acctGroupName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acctGroupCount{flex:none;font-size:10.5px;line-height:15px;padding:0 5px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--muted);font-weight:500}
+.acctGroupHead.dropInto{background:var(--mint);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--jade) 42%,transparent)}
+.acctGroupHead.dropInto .acctGroupToggle{color:var(--jade)}
+.acctGroupMoves,.acctMoveBtns{display:inline-flex;align-items:center;gap:2px;flex:none}
+.acctMoveBtn{width:22px;height:22px;padding:0;font-size:11px;line-height:1;font-weight:620;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--muted)}
+.acctMoveBtn:hover:not(:disabled){color:var(--jade);background:var(--mint);border-color:color-mix(in srgb,var(--jade) 35%,var(--line))}
+.acctMoveBtn:disabled{opacity:.28}
+.acctRow .acctMoveBtns{margin-right:2px}
+.acctRow.organizing .pick{cursor:grab}
+#app.acctDragging,#app.acctDragging *{cursor:grabbing!important;user-select:none!important}
+.acctRow.dragging{opacity:.48;background:var(--mint)}
+.acctRow.dropBefore:after,.acctRow.dropAfter:after{content:'';position:absolute;left:4px;right:4px;height:2px;border-radius:2px;background:var(--jade);box-shadow:0 0 0 1px color-mix(in srgb,var(--jade) 18%,transparent);pointer-events:none;z-index:2}
+.acctRow.dropBefore:after{top:-1px}
+.acctRow.dropAfter:after{bottom:-1px}
+.acctGroupChips{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0 4px}
+.acctGroupChip{font-size:11px;line-height:1.25;padding:3px 8px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--muted);white-space:nowrap}
+.acctGroupChip:hover{color:var(--jade);background:var(--mint);border-color:color-mix(in srgb,var(--jade) 35%,var(--line))}
+.acctGroupChip.on{color:var(--jade);background:var(--mint);border-color:var(--jade);font-weight:600}
+.acctGroupChip.clear{color:var(--muted)}
 .modeTag{display:inline-flex;align-items:center;font-size:9.5px;line-height:1;font-weight:600;color:var(--jade);background:var(--mint);border-radius:4px;padding:2px 5px;flex:none}
 .modeSwitch{display:inline-flex;align-items:center;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--side);gap:2px;flex:none}
 .modeSwitch button{padding:3px 8px;font-size:11.5px;border-radius:6px;color:var(--muted);white-space:nowrap}

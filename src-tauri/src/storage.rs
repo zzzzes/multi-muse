@@ -664,6 +664,18 @@ pub fn normalize_account_proxy_mode(
   }
 }
 
+/// 侧栏分组名归一：去除控制字符与首尾空白，截断到 16 个字符；空串返回 None。
+pub fn normalize_sidebar_group(raw: &str) -> Option<String> {
+  let cleaned: String = raw.chars().filter(|ch| !ch.is_control()).collect();
+  let taken: String = cleaned.trim().chars().take(16).collect();
+  let value = taken.trim();
+  if value.is_empty() {
+    None
+  } else {
+    Some(value.to_string())
+  }
+}
+
 /// 账号标签归一：去空白、去重、截断到 8 个 × 24 字符。
 pub fn normalize_account_tags(raw: Vec<String>) -> Vec<String> {
   let mut out = Vec::new();
@@ -803,6 +815,9 @@ pub struct AccountRecord {
   /// 账号默认角色 / 人设提示词：协作群未单独设置本群分工时作为默认角色（原生对话平台如 Dot 同步生效）。
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub default_role: Option<String>,
+  /// 侧栏自定义分组名（可选，如「主力工作」「日常聊天」「备用」；None 表示未分组）。
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub sidebar_group: Option<String>,
   /// 随出口地区自动对齐时区 / 语言。
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub proxy_auto_align: Option<bool>,
@@ -1935,6 +1950,11 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(ToString::to_string);
+      let sidebar_group = item_obj
+        .get("sidebarGroup")
+        .or_else(|| item_obj.get("sidebar_group"))
+        .and_then(|v| v.as_str())
+        .and_then(normalize_sidebar_group);
       let agent_name = item_obj
         .get("agentName")
         .or_else(|| item_obj.get("agent_name"))
@@ -1980,6 +2000,7 @@ fn migrate_from_value(root: Value) -> Result<(AccountsStoreFile, bool), String> 
         tags,
         color,
         default_role,
+        sidebar_group,
         proxy_auto_align,
         proxy_dns_remote,
         proxy_block_ipv6,
@@ -4671,6 +4692,7 @@ mod tests {
       tags: Vec::new(),
       color: None,
       default_role: None,
+      sidebar_group: None,
       proxy_auto_align: None,
       proxy_dns_remote: None,
       proxy_block_ipv6: None,
@@ -4855,6 +4877,7 @@ mod default_role_migration_tests {
 mod custom_avatar_security_tests {
   use super::*;
   use base64::Engine as _;
+  use serde_json::json;
 
   fn make_png(width: u32, height: u32, idat_payload: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
@@ -4939,5 +4962,99 @@ mod custom_avatar_security_tests {
     let reloaded = load_or_migrate_store(&store_path).store;
     assert_eq!(reloaded.accounts[0].custom_avatar.as_deref(), Some(data_url.as_str()));
     let _ = std::fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn sidebar_group_normalizes_and_serializes_camel_case_compatibly() {
+    assert_eq!(super::normalize_sidebar_group(""), None);
+    assert_eq!(super::normalize_sidebar_group(" \t\r\n "), None);
+    assert_eq!(super::normalize_sidebar_group("  主力\r\n工作\t "), Some("主力工作".to_owned()));
+    assert_eq!(
+      super::normalize_sidebar_group("ABCDEFGHIJKLMNOPQRSTUV"),
+      Some("ABCDEFGHIJKLMNOP".to_owned())
+    );
+    assert_eq!(
+      super::normalize_sidebar_group("一二三四五六七八九十一二三四五六七八"),
+      Some("一二三四五六七八九十一二三四五六".to_owned())
+    );
+    assert_eq!(super::normalize_sidebar_group("123456789012345 678"), Some("123456789012345".to_owned()));
+
+    // 旧数据缺少 sidebarGroup 字段时按 None 反序列化。
+    let legacy: super::AccountRecord = serde_json::from_value(json!({
+      "providerId": "muse",
+      "uuid": "00000000-0000-4000-8000-000000000001",
+      "alias": "测试账号 A",
+      "createdAtMs": 1
+    }))
+    .expect("legacy account without sidebarGroup");
+    assert_eq!(legacy.sidebar_group, None);
+
+    let mut acc = legacy;
+    acc.sidebar_group = Some("主力工作".to_owned());
+    let serialized = serde_json::to_value(&acc).expect("serialize account");
+    assert_eq!(
+      serialized.get("sidebarGroup").and_then(|v| v.as_str()),
+      Some("主力工作")
+    );
+    let roundtrip: super::AccountRecord =
+      serde_json::from_value(serialized).expect("deserialize account");
+    assert_eq!(roundtrip.sidebar_group.as_deref(), Some("主力工作"));
+
+    acc.sidebar_group = None;
+    let without_group = serde_json::to_value(&acc).expect("serialize account without group");
+    assert!(without_group.get("sidebarGroup").is_none());
+  }
+
+  #[test]
+  fn migrate_from_value_parses_normalizes_and_keeps_sidebar_group() {
+    let raw = json!({
+      "version": 2,
+      "accounts": [
+        {
+          "providerId": "muse",
+          "uuid": "00000000-0000-4000-8000-000000000011",
+          "alias": "camel",
+          "sidebarGroup": "  主力\r\n工作  "
+        },
+        {
+          "providerId": "muse",
+          "uuid": "00000000-0000-4000-8000-000000000012",
+          "alias": "snake",
+          "sidebar_group": "日常聊天"
+        },
+        {
+          "providerId": "muse",
+          "uuid": "00000000-0000-4000-8000-000000000013",
+          "alias": "blank",
+          "sidebarGroup": " \n\t "
+        },
+        {
+          "providerId": "muse",
+          "uuid": "00000000-0000-4000-8000-000000000014",
+          "alias": "truncate",
+          "sidebarGroup": "ABCDEFGHIJKLMNOPQRSTUV"
+        },
+        {
+          "providerId": "muse",
+          "uuid": "00000000-0000-4000-8000-000000000015",
+          "alias": "missing"
+        },
+        {
+          "providerId": "muse",
+          "uuid": "00000000-0000-4000-8000-000000000016",
+          "alias": "bad_type",
+          "sidebarGroup": 42
+        }
+      ]
+    });
+
+    let (store, _) = migrate_from_value(raw).expect("migrate sidebarGroup accounts");
+    assert_eq!(store.accounts.len(), 6);
+    assert_eq!(store.accounts[0].sidebar_group.as_deref(), Some("主力工作"));
+    assert_eq!(store.accounts[1].sidebar_group.as_deref(), Some("日常聊天"));
+    assert_eq!(store.accounts[2].sidebar_group, None);
+    assert_eq!(store.accounts[3].sidebar_group.as_deref(), Some("ABCDEFGHIJKLMNOP"));
+    assert_eq!(store.accounts[4].sidebar_group, None);
+    assert_eq!(store.accounts[5].sidebar_group, None);
   }
 }

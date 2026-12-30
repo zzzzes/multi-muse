@@ -34,6 +34,7 @@
       tags: Vec::new(),
       color: None,
       default_role: None,
+      sidebar_group: None,
       proxy_auto_align: None,
       proxy_dns_remote: None,
       proxy_block_ipv6: None,
@@ -488,6 +489,362 @@
       .await
       .is_err());
 
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[tokio::test]
+  async fn reorder_accounts_global_cross_provider_persists_and_rejects_invalid() {
+    let temp_dir = std::env::temp_dir().join(format!("maam-reorder-global-test-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+    let store_path = temp_dir.join("accounts.json");
+
+    let m1 = "00000000-0000-4000-8000-000000000011";
+    let d1 = "00000000-0000-4000-8000-000000000012";
+    let h1 = "00000000-0000-4000-8000-000000000013";
+    let m2 = "00000000-0000-4000-8000-000000000014";
+    let mut m1_acc = make_test_account(ProviderId::muse(), m1, "muse1");
+    m1_acc.sidebar_group = Some("主力工作".to_owned());
+
+    let initial = AccountsStoreFile {
+      version: crate::storage::STORE_VERSION,
+      accounts: vec![
+        m1_acc,
+        make_test_account(ProviderId::dot(), d1, "dot1"),
+        make_test_account(ProviderId::hark(), h1, "hark1"),
+        make_test_account(ProviderId::muse(), m2, "muse2"),
+      ],
+      last_committed: None,
+      pending_cleanup: Vec::new(),
+      pending_login_clear: Vec::new(),
+      group_chats: Default::default(),
+      external_agents: Vec::new(),
+      cue_direct_chats: Default::default(),
+      proxy_pools: Vec::new(),
+      custom_providers: Vec::new(),
+      prompt_templates: Vec::new(),
+      notes: Vec::new(),
+      scheduled_tasks: Vec::new(),
+      usage_metrics: Vec::new(),
+      settings: AppSettings::default(),
+    };
+    save_store_atomic(&store_path, &initial).unwrap();
+
+    let mgr = SessionManager::new(temp_dir.clone());
+    let global_keys = vec![
+      format!("dot:{d1}"),
+      format!("muse:{m2}"),
+      format!("hark:{h1}"),
+      format!("muse:{m1}"),
+    ];
+    let snap = mgr.reorder_accounts("*", global_keys).await.unwrap();
+    let keys: Vec<String> = snap
+      .accounts
+      .iter()
+      .map(|a| format!("{}:{}", a.provider_id.as_str(), a.uuid))
+      .collect();
+    assert_eq!(
+      keys,
+      vec![
+        format!("dot:{d1}"),
+        format!("muse:{m2}"),
+        format!("hark:{h1}"),
+        format!("muse:{m1}")
+      ]
+    );
+    assert_eq!(snap.accounts[3].alias, "muse1");
+    assert_eq!(snap.accounts[3].sidebar_group.as_deref(), Some("主力工作"));
+
+    let on_disk = crate::storage::load_or_migrate_store(&store_path).store;
+    let disk_keys: Vec<String> = on_disk
+      .accounts
+      .iter()
+      .map(|a| format!("{}:{}", a.provider_id.as_str(), a.uuid))
+      .collect();
+    assert_eq!(disk_keys, keys);
+    assert_eq!(on_disk.accounts[3].sidebar_group.as_deref(), Some("主力工作"));
+
+    // 合法顺序应保持原顺序（幂等）。
+    let same = mgr.reorder_accounts("*", keys.clone()).await.unwrap();
+    assert_eq!(
+      same.accounts.iter().map(|a| a.uuid.as_str()).collect::<Vec<_>>(),
+      vec![d1, m2, h1, m1]
+    );
+
+    // 重复 key、缺失/多出账号、未知账号、非法 provider/uuid/格式均拒绝，且不破坏原顺序。
+    let rejected = vec![
+      vec![
+        format!("dot:{d1}"),
+        format!("dot:{d1}"),
+        format!("hark:{h1}"),
+        format!("muse:{m1}"),
+      ],
+      vec![format!("dot:{d1}"), format!("muse:{m2}"), format!("hark:{h1}")],
+      vec![
+        format!("dot:{d1}"),
+        format!("muse:{m2}"),
+        format!("hark:{h1}"),
+        format!("muse:{m1}"),
+        format!("muse:{m2}"),
+      ],
+      vec![
+        format!("dot:{d1}"),
+        format!("muse:{m2}"),
+        format!("hark:{h1}"),
+        format!("muse:00000000-0000-4000-8000-000000000099"),
+      ],
+      vec![
+        format!("dot:{d1}"),
+        format!("muse:{m2}"),
+        format!("hark:{h1}"),
+        "not-a-key".to_owned(),
+      ],
+      vec![
+        format!("dot:{d1}"),
+        format!("muse:{m2}"),
+        format!("hark:{h1}"),
+        format!("bogus:{m1}"),
+      ],
+      vec![
+        format!("dot:{d1}"),
+        format!("muse:{m2}"),
+        format!("hark:{h1}"),
+        format!("muse:not-a-uuid"),
+      ],
+    ];
+    for bad in rejected {
+      let err = mgr.reorder_accounts("*", bad).await.unwrap_err();
+      assert!(!err.is_empty());
+      let current = mgr.get_snapshot().await;
+      assert_eq!(
+        current.accounts.iter().map(|a| a.uuid.as_str()).collect::<Vec<_>>(),
+        vec![d1, m2, h1, m1]
+      );
+    }
+
+    // 持久化失败时必须回滚内存顺序。
+    mgr.force_disk_write_error.store(true, Ordering::Release);
+    let err = mgr
+      .reorder_accounts(
+        "*",
+        vec![
+          format!("muse:{m1}"),
+          format!("hark:{h1}"),
+          format!("muse:{m2}"),
+          format!("dot:{d1}"),
+        ],
+      )
+      .await
+      .unwrap_err();
+    assert!(err.contains("失败"));
+    let rolled_back = mgr.get_snapshot().await;
+    assert_eq!(
+      rolled_back.accounts.iter().map(|a| a.uuid.as_str()).collect::<Vec<_>>(),
+      vec![d1, m2, h1, m1]
+    );
+    mgr.force_disk_write_error.store(false, Ordering::Release);
+
+    // 原单平台重排分支保持可用，仅调整 Muse 槽位。
+    let single = mgr
+      .reorder_accounts("muse", vec![m1.to_owned(), m2.to_owned()])
+      .await
+      .unwrap();
+    assert_eq!(
+      single.accounts.iter().map(|a| a.uuid.as_str()).collect::<Vec<_>>(),
+      vec![d1, m1, h1, m2]
+    );
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[tokio::test]
+  async fn reorder_all_accounts_rollback_preserves_concurrent_updates_and_new_accounts() {
+    let temp_dir =
+      std::env::temp_dir().join(format!("maam-reorder-global-rollback-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+    let store_path = temp_dir.join("accounts.json");
+    let u1 = "00000000-0000-4000-8000-000000000021";
+    let u2 = "00000000-0000-4000-8000-000000000022";
+    let u3 = "00000000-0000-4000-8000-000000000023";
+
+    let initial = AccountsStoreFile {
+      version: crate::storage::STORE_VERSION,
+      accounts: vec![
+        make_test_account(ProviderId::muse(), u1, "One"),
+        make_test_account(ProviderId::muse(), u2, "Two"),
+      ],
+      last_committed: None,
+      pending_cleanup: Vec::new(),
+      pending_login_clear: Vec::new(),
+      group_chats: Default::default(),
+      external_agents: Vec::new(),
+      cue_direct_chats: Default::default(),
+      proxy_pools: Vec::new(),
+      custom_providers: Vec::new(),
+      prompt_templates: Vec::new(),
+      notes: Vec::new(),
+      scheduled_tasks: Vec::new(),
+      usage_metrics: Vec::new(),
+      settings: AppSettings::default(),
+    };
+    save_store_atomic(&store_path, &initial).unwrap();
+
+    let mgr = Arc::new(SessionManager::new(temp_dir.clone()));
+    mgr.force_disk_write_error.store(true, Ordering::Release);
+    // 持有写盘锁，让重排任务在释放内存锁后停在持久化阶段，以便注入并发变更。
+    let write_guard = mgr.store_disk_write_lock.lock().await;
+    let reorder_mgr = Arc::clone(&mgr);
+    let reorder_task = tokio::spawn(async move {
+      reorder_mgr
+        .reorder_accounts("*", vec![format!("muse:{u2}"), format!("muse:{u1}")])
+        .await
+    });
+    let mut reached_write_gate = false;
+    for _ in 0..200 {
+      let snap = mgr.get_snapshot().await;
+      if snap.accounts.first().is_some_and(|acc| acc.uuid == u2) {
+        reached_write_gate = true;
+        break;
+      }
+      tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert!(reached_write_gate, "重排应先完成内存重排并停在写盘阶段");
+    {
+      let mut locked = mgr.inner.lock().await;
+      assert_eq!(locked.store.accounts[0].uuid, u2);
+      locked.store.accounts[0].alias = "Two Updated".to_owned();
+      locked.store.accounts[0].sidebar_group = Some("并发分组".to_owned());
+      locked.store.accounts.push(make_test_account(ProviderId::muse(), u3, "Three"));
+    }
+    drop(write_guard);
+    let err = reorder_task.await.unwrap().unwrap_err();
+    assert!(err.contains("失败"));
+    mgr.force_disk_write_error.store(false, Ordering::Release);
+
+    let rolled_back = mgr.get_snapshot().await;
+    let uuids: Vec<&str> = rolled_back.accounts.iter().map(|a| a.uuid.as_str()).collect();
+    assert_eq!(uuids, vec![u1, u2, u3]);
+    let updated = rolled_back.accounts.iter().find(|a| a.uuid == u2).unwrap();
+    assert_eq!(updated.alias, "Two Updated");
+    assert_eq!(updated.sidebar_group.as_deref(), Some("并发分组"));
+    assert_eq!(
+      rolled_back.accounts.iter().find(|a| a.uuid == u1).unwrap().alias,
+      "One"
+    );
+    assert_eq!(
+      rolled_back.accounts.iter().find(|a| a.uuid == u3).unwrap().alias,
+      "Three"
+    );
+    let _ = std::fs::remove_dir_all(&temp_dir);
+  }
+
+  #[tokio::test]
+  async fn workspace_profile_fast_path_skips_proxy_validation_and_rolls_back_on_write_error() {
+    let temp_dir =
+      std::env::temp_dir().join(format!("maam-profile-fast-path-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&temp_dir).unwrap();
+    let store_path = temp_dir.join("accounts.json");
+    let u1 = "00000000-0000-4000-8000-000000000031";
+
+    let mut muse_acc = make_test_account(ProviderId::muse(), u1, "Muse 账号");
+    muse_acc.agent_name = Some("Muse Agent 名称".to_owned());
+    // 缺代理地址的 manual 老账号（webrtc_guard 未写入）也不应被纯资料更新阻断。
+    muse_acc.proxy_mode = Some("manual".to_owned());
+    muse_acc.proxy_url = None;
+    muse_acc.webrtc_guard = None;
+    let initial = AccountsStoreFile {
+      version: crate::storage::STORE_VERSION,
+      accounts: vec![muse_acc],
+      last_committed: None,
+      pending_cleanup: Vec::new(),
+      pending_login_clear: Vec::new(),
+      group_chats: Default::default(),
+      external_agents: Vec::new(),
+      cue_direct_chats: Default::default(),
+      proxy_pools: Vec::new(),
+      custom_providers: Vec::new(),
+      prompt_templates: Vec::new(),
+      notes: Vec::new(),
+      scheduled_tasks: Vec::new(),
+      usage_metrics: Vec::new(),
+      settings: AppSettings::default(),
+    };
+    save_store_atomic(&store_path, &initial).unwrap();
+
+    let mgr = Arc::new(SessionManager::new(temp_dir.clone()));
+    {
+      let mut locked = mgr.inner.lock().await;
+      locked.store.accounts[0].proxy_mode = Some("manual".to_owned());
+      locked.store.accounts[0].proxy_url = None;
+      locked.store.accounts[0].proxy_pool_id = None;
+      locked.store.accounts[0].webrtc_guard = None;
+    }
+    let snap = mgr
+      .update_account_workspace_settings_with_app(
+        None,
+        "muse",
+        u1,
+        AccountWorkspacePatch {
+          sidebar_group: Some("  主力\r\n工作  ".to_owned()),
+          ..Default::default()
+        },
+      )
+      .await
+      .unwrap();
+    let saved = snap.accounts.iter().find(|a| a.uuid == u1).unwrap();
+    assert_eq!(saved.sidebar_group.as_deref(), Some("主力工作"));
+    assert_eq!(saved.alias, "Muse 账号");
+    assert_eq!(saved.agent_name.as_deref(), Some("Muse Agent 名称"));
+    assert_eq!(saved.proxy_mode.as_deref(), Some("manual"));
+    assert_eq!(saved.proxy_url, None);
+    assert_eq!(saved.webrtc_guard, None);
+    let on_disk = crate::storage::load_or_migrate_store(&store_path).store;
+    assert_eq!(on_disk.accounts[0].sidebar_group.as_deref(), Some("主力工作"));
+
+    mgr.force_disk_write_error.store(true, Ordering::Release);
+    let err = mgr
+      .update_account_workspace_settings_with_app(
+        None,
+        "muse",
+        u1,
+        AccountWorkspacePatch {
+          sidebar_group: Some("备用".to_owned()),
+          ..Default::default()
+        },
+      )
+      .await
+      .unwrap_err();
+    assert!(err.contains("失败"));
+    mgr.force_disk_write_error.store(false, Ordering::Release);
+    let rolled_back = mgr.get_snapshot().await;
+    assert_eq!(
+      rolled_back.accounts[0].sidebar_group.as_deref(),
+      Some("主力工作")
+    );
+    assert_eq!(rolled_back.accounts[0].webrtc_guard, None);
+
+    // 缺 pool_id 的 pool 老账号同样不触发代理校验门禁。
+    {
+      let mut locked = mgr.inner.lock().await;
+      locked.store.accounts[0].proxy_mode = Some("pool".to_owned());
+      locked.store.accounts[0].proxy_url = None;
+      locked.store.accounts[0].proxy_pool_id = None;
+    }
+    let pool_snap = mgr
+      .update_account_workspace_settings_with_app(
+        None,
+        "muse",
+        u1,
+        AccountWorkspacePatch {
+          sidebar_group: Some("日常聊天".to_owned()),
+          ..Default::default()
+        },
+      )
+      .await
+      .unwrap();
+    assert_eq!(
+      pool_snap.accounts[0].sidebar_group.as_deref(),
+      Some("日常聊天")
+    );
     let _ = std::fs::remove_dir_all(&temp_dir);
   }
 

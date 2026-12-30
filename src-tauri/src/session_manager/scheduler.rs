@@ -1684,6 +1684,7 @@ mod scheduler_tests {
       tags: Vec::new(),
       color: None,
       default_role: None,
+      sidebar_group: None,
       proxy_auto_align: None,
       proxy_dns_remote: None,
       proxy_block_ipv6: None,
